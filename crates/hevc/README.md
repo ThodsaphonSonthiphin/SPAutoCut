@@ -141,6 +141,16 @@ with ffmpeg; tests print a message and skip when ffmpeg is absent).
   is the reference (`coarse_12_bit_streams_match_the_encoders_reconstruction`). Draft mode (`draft_mode_changes_only_flagged_non_reference_pictures`):
   on B-pyramid / weighted fixtures, single- and frame-threaded, every unflagged picture is
   bit-exact and only flagged pictures differ.
+- JCT-VC RExt conformance (`tests/jctvc_rext.rs`): the 49 range-extension streams of H.265.1
+  (fetched from the ITU-T site into `target/fixtures/hevc-rext-jctvc/`, never committed; the
+  test's header says how) are decoded at 1 thread and the default pool and the MD5 of the output
+  compared with the HM reference decoder's that each package carries. **35 match** (every RExt
+  tool the decoder takes: 4:0:0 to 4:4:4 at 8 to 14 bits, different luma and chroma depths, CCP,
+  explicit RDPCM including 600 pictures of 2560x1600 4:4:4, persistent Rice, transform-skip
+  contexts and sizes, quantisation matrices, SAO, IPCM, adjusted 4:2:2 intra angles, WPP and tiles
+  with high-throughput 4:4:4, RGB streams); the other **14 are refused** as `Error::Unsupported`
+  (extended precision processing, CABAC bypass alignment, 16-bit samples). Without the streams the
+  test passes with a note.
 
 ### Fixture matrix (all bit-exact, single- and multi-threaded)
 
@@ -261,13 +271,15 @@ streams that decode. CPU cycles per frame, one thread, release, alternating roun
 
 ## Known gaps
 
-- Refused with `Error::Unsupported` because no available decoder confirms the pictures: extended
-  precision processing and CABAC bypass alignment (ffmpeg implements neither); residual rotation
-  and implicit RDPCM in streams with lossless CUs, chroma QP offset lists of more than one entry
-  and high-precision weighted prediction offsets above 8 bits (ffmpeg decodes each otherwise than
-  this decoder reads the specification). Separately coded colour planes are refused too.
-- The range-extension tools are checked against ffmpeg on synthetic streams only (no encoder at
-  hand writes them); the RExt conformance streams of the JCT-VC suite have not been run.
+- Refused with `Error::Unsupported`: extended precision processing, CABAC bypass alignment and
+  16-bit samples (14 of the 49 JCT-VC RExt conformance streams use them, and their reference MD5s
+  are what an implementation would be checked against; ffmpeg implements none of them); residual
+  rotation and implicit RDPCM in streams with lossless CUs, chroma QP offset lists of more than one
+  entry and high-precision weighted prediction offsets above 8 bits (ffmpeg decodes each otherwise
+  than this decoder reads the specification, and no conformance stream uses them). Separately
+  coded colour planes are refused too.
+- The other range-extension tools match the HM reference on the 35 JCT-VC RExt conformance
+  streams that use them (see Testing), and ffmpeg on the synthetic streams.
 - Tiles and WPP substreams are decoded sequentially (entry points are parsed but the decoder finds
   substream starts itself); parallelism is at the picture level.
 - Error concealment is minimal: missing references are replaced by grey pictures, undecodable

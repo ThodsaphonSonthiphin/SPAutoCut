@@ -2981,6 +2981,7 @@ version = "0.15.0"
 dependencies = [
  "filmcraft-bitstream",
  "filmcraft-testkit",
+ "md-5",
  "rayon",
  "thiserror 2.0.21",
 ]

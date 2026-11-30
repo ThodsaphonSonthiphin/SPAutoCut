@@ -20,3 +20,5 @@ rayon = { workspace = true, optional = true }
 
 [dev-dependencies]
 filmcraft-testkit = { workspace = true }
+# MIT OR Apache-2.0: the JCT-VC conformance packages give the reference output as an MD5
+md-5 = "0.10"
