@@ -94,6 +94,10 @@ impl Enc {
             self.outstanding += 1;
         }
     }
+    /// The alignment before aligned bypass bins (9.3.4.3.6): ivlCurrRange = 256.
+    pub(crate) fn align(&mut self) {
+        self.range = 256;
+    }
     /// `n` bypass bins: the low `n` bits of `v`, most significant first.
     pub(crate) fn bypass_bits(&mut self, v: u32, n: u32) {
         for i in (0..n).rev() {

@@ -542,14 +542,42 @@ fn sao_ctb<S: Sample>(
     }
 }
 
-/// Lanes of the SAO loops (16-bit arithmetic: samples are at most 12 bits, offsets 7 bits).
+/// Lanes of the SAO loops (16-bit arithmetic for samples of at most 12 bits, offsets 7 bits;
+/// deeper samples take the 32-bit loops [`sao_edge_wide`] / [`sao_band_wide`]).
 const SAO_LANES: usize = 16;
+
+/// The largest sample the 16-bit SAO lanes take (12 bits).
+const SAO_NARROW_MAX: i32 = 4095;
+
+/// [`sao_edge_run`] in 32-bit arithmetic, for samples deeper than 12 bits (a 16-bit sample and
+/// its offset leave an `i16`).
+fn sao_edge_wide<S: Sample>(cur: &[S], na: &[S], nb: &[S], out: &mut [S], by_sum: &[i32; 5], max: i32) {
+    for (((o, c), a), b) in out.iter_mut().zip(cur).zip(na).zip(nb) {
+        let (v, a, b) = (c.to_i32(), a.to_i32(), b.to_i32());
+        let s = (v > a) as i32 - (v < a) as i32 + (v > b) as i32 - (v < b) as i32;
+        let off = if s == 0 { 0 } else { by_sum.get((s + 2) as usize).copied().unwrap_or(0) };
+        *o = S::from_i32((v + off).clamp(0, max));
+    }
+}
+
+/// [`sao_band_run`] in 32-bit arithmetic, for samples deeper than 12 bits.
+fn sao_band_wide<S: Sample>(src: &[S], out: &mut [S], shift: u32, (band_pos, offs): (i32, [i32; 4]), max: i32) {
+    for (o, s) in out.iter_mut().zip(src) {
+        let v = s.to_i32();
+        let k = ((v >> shift) - band_pos) & 31;
+        let off = offs.get(k as usize).copied().unwrap_or(0);
+        *o = S::from_i32((v + off).clamp(0, max));
+    }
+}
 
 /// Edge offset of a run of samples whose two neighbours (`na`, `nb`) are all usable: per lane
 /// the sum of the two neighbour signs selects the offset (no table lookup), so the loop
 /// vectorises; bit-exact with the per-sample form.
 #[inline(always)]
 fn sao_edge_run<S: Sample>(cur: &[S], na: &[S], nb: &[S], out: &mut [S], by_sum: &[i32; 5], max: i32) {
+    if max > SAO_NARROW_MAX {
+        return sao_edge_wide(cur, na, nb, out, by_sum, max);
+    }
     let o = by_sum.map(|v| v as i16);
     let max = max as i16;
     let lane = |v: i16, a: i16, b: i16| -> S {
@@ -588,6 +616,9 @@ fn lanes_mut<S>(s: &mut [S], i: usize) -> Option<&mut [S; SAO_LANES]> {
 /// four offsets per lane.
 #[inline(always)]
 fn sao_band_run<S: Sample>(src: &[S], out: &mut [S], shift: u32, (band_pos, offs): (i32, [i32; 4]), max: i32) {
+    if max > SAO_NARROW_MAX {
+        return sao_band_wide(src, out, shift, (band_pos, offs), max);
+    }
     let o = offs.map(|v| v as i16);
     let (bp, max) = (band_pos as i16, max as i16);
     let lane = |v: i16| -> S {

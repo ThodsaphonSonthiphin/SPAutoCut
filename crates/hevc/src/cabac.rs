@@ -228,6 +228,15 @@ impl<'a> Cabac<'a> {
         r
     }
 
+    /// The alignment process before aligned bypass decoding (9.3.4.3.6, with
+    /// cabac_bypass_alignment_enabled_flag): ivlCurrRange = 256, so the bypass bins that follow
+    /// are the bits of the stream as they are. Bypass decoding leaves the range alone, and the
+    /// context-coded bins after them continue from 256.
+    #[inline]
+    pub fn align_bypass(&mut self) {
+        self.range = 256;
+    }
+
     pub fn decode_terminate(&mut self) -> u32 {
         self.range -= 2;
         let scaled = (self.range as u64) << self.bits;
@@ -314,6 +323,9 @@ mod tests {
                 self.outstanding += 1;
             }
         }
+        fn align(&mut self) {
+            self.range = 256;
+        }
         fn terminate_flush(&mut self) -> Vec<u8> {
             // encode terminate bin = 1 then flush (9.3.4.5)
             self.range -= 2;
@@ -328,6 +340,62 @@ mod tests {
             }
             self.bits.chunks(8).map(|c| c.iter().fold(0u8, |a, &b| (a << 1) | b as u8)).collect()
         }
+    }
+
+    /// Runs of bypass bins after the alignment process (ivlCurrRange 256) decode as written, and
+    /// so do the context-coded bins after them, at random places in a random bin sequence.
+    #[test]
+    fn aligned_bypass_runs_round_trip() {
+        let mut seed = 0x1234_5678u32;
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        let dummy = Cabac::new(&[0, 0, 0, 0], 0, 30, 1).unwrap();
+        let mut enc = Enc::new(&dummy.ctx);
+        // (aligned?, bins of a bypass run, or one context-coded bin (ctx, bin))
+        let mut ops: Vec<(bool, Vec<u32>, Option<(usize, u32)>)> = Vec::new();
+        for _ in 0..3000 {
+            if rnd() % 3 == 0 {
+                let aligned = rnd() % 2 == 0;
+                let run: Vec<u32> = (0..1 + rnd() % 16).map(|_| rnd() & 1).collect();
+                if aligned {
+                    enc.align();
+                }
+                for &b in &run {
+                    enc.bypass(b);
+                }
+                ops.push((aligned, run, None));
+            } else {
+                let ctx = (rnd() % 16) as usize;
+                let bin = if rnd() % 10 < 8 { (ctx & 1) as u32 } else { 1 - (ctx & 1) as u32 };
+                enc.encode(ctx, bin);
+                ops.push((false, Vec::new(), Some((ctx, bin))));
+            }
+        }
+        let bytes = enc.terminate_flush();
+        let mut dec = Cabac::new(&bytes, 0, 30, 1).unwrap();
+        for (i, (aligned, run, coded)) in ops.iter().enumerate() {
+            if let Some((ctx, bin)) = coded {
+                assert_eq!(dec.decode_decision(*ctx), *bin, "op {i}");
+                continue;
+            }
+            if *aligned {
+                dec.align_bypass();
+            }
+            // half of the runs bin by bin, half at once
+            if i % 2 == 0 {
+                let got: Vec<u32> = run.iter().map(|_| dec.decode_bypass()).collect();
+                assert_eq!(&got, run, "op {i}");
+            } else {
+                let v = dec.decode_bypass_bits(run.len() as u32);
+                let want = run.iter().fold(0, |a, &b| (a << 1) | b);
+                assert_eq!(v, want, "op {i}");
+            }
+        }
+        assert_eq!(dec.decode_terminate(), 1);
     }
 
     #[test]

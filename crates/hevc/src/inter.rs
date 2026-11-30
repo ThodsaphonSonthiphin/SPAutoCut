@@ -336,11 +336,13 @@ fn put_bi_w<S: Sample, const W: usize>(p0: &[i16], p1: &[i16], w: usize, h: usiz
 }
 
 /// Explicit weighted prediction, one list (8-265). `o` is the offset already scaled to the bit depth.
-pub fn put_weighted_uni<S: Sample>(p: &[i16], w: usize, h: usize, bd: u32, log2wd: u32, wt: i32, o: i32, dst: &mut [S], ds: usize) {
+/// `p`: 16-bit prediction samples, or the 32-bit ones of pictures deeper than 12 bits.
+#[allow(clippy::too_many_arguments)]
+pub fn put_weighted_uni<S: Sample, P: Copy + Into<i32>>(p: &[P], w: usize, h: usize, bd: u32, log2wd: u32, wt: i32, o: i32, dst: &mut [S], ds: usize) {
     let max = (1i32 << bd) - 1;
     for r in 0..h {
         for c in 0..w {
-            let v = p[r * w + c] as i32 * wt;
+            let v = p[r * w + c].into() * wt;
             let v = if log2wd >= 1 { ((v + (1 << (log2wd - 1))) >> log2wd) + o } else { v + o };
             dst[r * ds + c] = S::from_i32(v.max(0).min(max));
         }
@@ -348,9 +350,9 @@ pub fn put_weighted_uni<S: Sample>(p: &[i16], w: usize, h: usize, bd: u32, log2w
 }
 
 /// Explicit weighted bi-prediction (8-266).
-pub fn put_weighted_bi<S: Sample>(
-    p0: &[i16],
-    p1: &[i16],
+pub fn put_weighted_bi<S: Sample, P: Copy + Into<i32>>(
+    p0: &[P],
+    p1: &[P],
     w: usize,
     h: usize,
     bd: u32,
@@ -366,8 +368,120 @@ pub fn put_weighted_bi<S: Sample>(
     for r in 0..h {
         for c in 0..w {
             let i = r * w + c;
-            let v = (p0[i] as i32 * w0 + p1[i] as i32 * w1 + ((o0 + o1 + 1) << log2wd)) >> (log2wd + 1);
+            let v = (p0[i].into() * w0 + p1[i].into() * w1 + ((o0 + o1 + 1) << log2wd)) >> (log2wd + 1);
             dst[r * ds + c] = S::from_i32(v.max(0).min(max));
+        }
+    }
+}
+
+/// Scratch of the 32-bit prediction path of pictures deeper than 12 bits, whose intermediate
+/// prediction samples (up to 2^20 at 16 bits) do not fit the 16-bit path: the edge-replicated
+/// reference window, the first-pass rows and the prediction samples of each list.
+pub struct DeepScratch<S> {
+    win: Vec<S>,
+    tmp: Vec<i32>,
+    pub pred: [Vec<i32>; 2],
+}
+
+impl<S> Default for DeepScratch<S> {
+    fn default() -> Self {
+        DeepScratch { win: Vec::new(), tmp: Vec::new(), pred: [Vec::new(), Vec::new()] }
+    }
+}
+
+/// [`mc_luma`] for pictures deeper than 12 bits, into `sc.pred[list]` (32-bit samples).
+#[allow(clippy::too_many_arguments)]
+pub fn mc_luma_deep<S: Sample>(f: &Frame, x: i32, y: i32, mv: [i16; 2], w: usize, h: usize, sc: &mut DeepScratch<S>, list: usize) {
+    let (fx, fy) = ((mv[0] & 3) as usize, (mv[1] & 3) as usize);
+    let (xi, yi) = (x + (mv[0] as i32 >> 2), y + (mv[1] as i32 >> 2));
+    let (Some(hf), Some(vf)) = (LUMA_FILTER.get(fx), LUMA_FILTER.get(fy)) else { return };
+    predict_deep::<S, 8>(f, 0, (xi - 3, yi - 3), (fx, fy), (hf, vf), (w, h), f.bit_depth, sc, list);
+}
+
+/// [`mc_chroma`] for pictures deeper than 12 bits, into `sc.pred[list]`.
+#[allow(clippy::too_many_arguments)]
+pub fn mc_chroma_deep<S: Sample>(f: &Frame, c: usize, x: i32, y: i32, mv: [i32; 2], w: usize, h: usize, sc: &mut DeepScratch<S>, list: usize) {
+    let (fx, fy) = ((mv[0] & 7) as usize, (mv[1] & 7) as usize);
+    let (xi, yi) = (x + (mv[0] >> 3), y + (mv[1] >> 3));
+    let (Some(hf), Some(vf)) = (CHROMA_FILTER.get(fx), CHROMA_FILTER.get(fy)) else { return };
+    predict_deep::<S, 4>(f, c + 1, (xi - 1, yi - 1), (fx, fy), (hf, vf), (w, h), f.bit_depth_c, sc, list);
+}
+
+/// Fractional sample interpolation (8.5.3.3.3) of a w x h block of plane `c` whose filter window
+/// starts at (x0, y0), in 32-bit arithmetic: shift1 = Min(4, BitDepth - 8), shift2 = 6 and
+/// shift3 = Max(2, 14 - BitDepth).
+#[allow(clippy::too_many_arguments)]
+fn predict_deep<S: Sample, const T: usize>(
+    f: &Frame,
+    c: usize,
+    (x0, y0): (i32, i32),
+    (fx, fy): (usize, usize),
+    (hf, vf): (&[i8; T], &[i8; T]),
+    (w, h): (usize, usize),
+    bd: u32,
+    sc: &mut DeepScratch<S>,
+    list: usize,
+) {
+    let DeepScratch { win, tmp, pred } = sc;
+    let Some(out) = pred.get_mut(list) else { return };
+    out.clear();
+    out.resize(w * h, 0);
+    if w == 0 || h == 0 {
+        return;
+    }
+    let (ww, wh) = (w + T - 1, h + T - 1);
+    win.clear();
+    win.resize(ww * wh, S::default());
+    f.copy_block::<S>(c, x0, y0, ww, wh, win, ww);
+    let win: &[S] = win;
+    let at = |x: usize, y: usize| win.get(y * ww + x).map_or(0, |s| s.to_i32());
+    let shift1 = bd.saturating_sub(8).min(4);
+    let shift3 = 14u32.saturating_sub(bd).max(2);
+    let m = T / 2 - 1;
+    if fx != 0 && fy != 0 {
+        tmp.clear();
+        tmp.resize(w * wh, 0);
+        for (y, t) in tmp.chunks_mut(w).enumerate() {
+            for (x, t) in t.iter_mut().enumerate() {
+                *t = hf.iter().enumerate().map(|(k, &f)| f as i32 * at(x + k, y)).sum::<i32>() >> shift1;
+            }
+        }
+    }
+    let tmp: &[i32] = tmp;
+    for (y, o) in out.chunks_mut(w).enumerate() {
+        for (x, o) in o.iter_mut().enumerate() {
+            *o = match (fx, fy) {
+                (0, 0) => at(x + m, y + m) << shift3,
+                (_, 0) => hf.iter().enumerate().map(|(k, &f)| f as i32 * at(x + k, y + m)).sum::<i32>() >> shift1,
+                (0, _) => vf.iter().enumerate().map(|(k, &f)| f as i32 * at(x + m, y + k)).sum::<i32>() >> shift1,
+                _ => vf.iter().enumerate().map(|(k, &f)| f as i32 * tmp.get((y + k) * w + x).copied().unwrap_or(0)).sum::<i32>() >> 6,
+            };
+        }
+    }
+}
+
+/// Default weighted prediction, one list (8-262), of 32-bit prediction samples:
+/// shift1 = Max(2, 14 - bitDepth).
+pub fn put_uni_deep<S: Sample>(p: &[i32], w: usize, h: usize, bd: u32, dst: &mut [S], ds: usize) {
+    let shift = 14u32.saturating_sub(bd).max(2);
+    let (off, max) = (1i32 << (shift - 1), (1i32 << bd) - 1);
+    for r in 0..h {
+        let (Some(src), Some(d)) = (p.get(r * w..r * w + w), dst.get_mut(r * ds..r * ds + w)) else { return };
+        for (d, &v) in d.iter_mut().zip(src) {
+            *d = S::from_i32(((v + off) >> shift).clamp(0, max));
+        }
+    }
+}
+
+/// Default weighted bi-prediction (8-263) of 32-bit prediction samples:
+/// shift2 = Max(3, 15 - bitDepth).
+pub fn put_bi_deep<S: Sample>(p0: &[i32], p1: &[i32], w: usize, h: usize, bd: u32, dst: &mut [S], ds: usize) {
+    let shift = 15u32.saturating_sub(bd).max(3);
+    let (off, max) = (1i32 << (shift - 1), (1i32 << bd) - 1);
+    for r in 0..h {
+        let (Some(a), Some(b), Some(d)) = (p0.get(r * w..r * w + w), p1.get(r * w..r * w + w), dst.get_mut(r * ds..r * ds + w)) else { return };
+        for ((d, &a), &b) in d.iter_mut().zip(a).zip(b) {
+            *d = S::from_i32(((a + b + off) >> shift).clamp(0, max));
         }
     }
 }

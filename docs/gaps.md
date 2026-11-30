@@ -77,8 +77,7 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
   cross-component prediction, chroma QP offsets, SAO offset scaling) decode, bit-exact with ffmpeg
   on randomised synthetic streams (AV107) (`crates/hevc/README.md`).
 - **Missing:** H.264 4:4:4, lossless, monochrome and interlaced field / MBAFF coding (1080i
-  camera and broadcast H.264); HEVC separately coded colour planes, extended precision processing
-  and CABAC bypass alignment, and the RExt uses ffmpeg decodes differently (rotation / implicit
+  camera and broadcast H.264); HEVC separately coded colour planes and the RExt uses ffmpeg decodes differently (rotation / implicit
   RDPCM with lossless CUs, chroma QP offset lists of several entries, high-precision weighted
   prediction offsets above 8 bits), which are refused rather than decoded unverified.
 - **Evidence:** #626 (Panasonic Lumix 4K 10-bit 4:2:2 MOV). Windows Media Foundation and Linux

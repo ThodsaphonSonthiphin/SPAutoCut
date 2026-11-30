@@ -1,9 +1,10 @@
 //! Clean-room pure-Rust H.265 / HEVC decoder, implemented from ITU-T Rec. H.265 (ISO/IEC 23008-2).
 //!
-//! Supported: Main, Main 10, Main 12, Main 4:2:2 10 / 12, Main 4:4:4 (10, 12) and monochrome
-//! profiles (4:2:0, 4:2:2, 4:4:4 and 4:0:0 at 8 to 12 bits) and the range-extension coding tools
-//! (residual DPCM, transform-skip rotation / contexts / sizes, persistent Rice adaptation,
-//! cross-component prediction, chroma QP offsets, SAO offset scaling, intra smoothing off; see the
+//! Supported: Main, Main 10, Main 12, Main 4:2:2 10 / 12, Main 4:4:4 (10, 12, 16 Intra), High
+//! Throughput 4:4:4 16 Intra and monochrome profiles (4:2:0, 4:2:2, 4:4:4 and 4:0:0 at 8 to 16
+//! bits) and the range-extension coding tools (residual DPCM, transform-skip rotation / contexts /
+//! sizes, persistent Rice adaptation, cross-component prediction, chroma QP offsets, SAO offset
+//! scaling, intra smoothing off, extended precision processing, CABAC bypass alignment; see the
 //! README for the uses refused), all coding tools of those profiles: CABAC, coding / transform
 //! quadtrees, AMP, PCM,
 //! transform skip, scaling lists, sign data hiding, 35 intra modes with strong intra smoothing,

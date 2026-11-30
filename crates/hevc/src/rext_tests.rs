@@ -3,7 +3,8 @@
 //! explicit residual DPCM, intra smoothing off, persistent Rice adaptation (with WPP and several
 //! slices), cross-component prediction, chroma QP offset lists, SAO offset scaling and
 //! high-precision weighted-prediction offsets, in 4:2:0, 4:2:2, 4:4:4 and monochrome at 8 to 12
-//! bits. Block structure, prediction modes, motion, cbfs and coefficients are random; the encoder
+//! bits. Extended precision processing and CABAC bypass alignment, which ffmpeg does not
+//! implement, are checked at 8 bits against the same stream without them. Block structure, prediction modes, motion, cbfs and coefficients are random; the encoder
 //! derives every context the way the decoder does (9.3.4.2) and computes no pictures. Each
 //! stream is decoded by ffmpeg, the oracle, and by this decoder single- and multi-threaded, and
 //! every plane of every picture must agree sample for sample (a stream that ffmpeg reports
@@ -70,7 +71,8 @@ struct Cfg {
     smoothing_off: bool,
     high_precision: bool,
     persistent_rice: bool,
-    /// The tools this decoder refuses (for the refusal tests).
+    /// Extended precision processing and CABAC bypass alignment (ffmpeg implements neither: their
+    /// streams are compared with the same stream without them).
     extended_precision: bool,
     bypass_alignment: bool,
     // SPS / PPS
@@ -91,6 +93,9 @@ struct Cfg {
     slice_rows: usize,
     /// Large coefficient levels (Rice parameters past 4).
     big_levels: bool,
+    /// Now and then a block of one level past 2^14 (with Rice parameter 0, the limited EGk escape
+    /// of extended precision processing).
+    huge_levels: bool,
 }
 
 impl Cfg {
@@ -130,6 +135,7 @@ impl Cfg {
             wpp: false,
             slice_rows: 0,
             big_levels: false,
+            huge_levels: false,
         }
     }
     /// Every range-extension tool the chroma format and depth allow, without lossless CUs.
@@ -210,6 +216,9 @@ struct Usage {
     rice_above_4: usize,
     intra_4x4_chroma: usize,
     weighted: usize,
+    /// Sub-blocks whose bypass bins were aligned, levels written with the limited EGk escape.
+    aligned: usize,
+    escapes: usize,
 }
 
 fn ptl(w: &mut BitWriter) {
@@ -829,7 +838,7 @@ impl PicEnc<'_> {
                     *v = ((*v as i64 * 16 * scale + (1 << (shift - 1))) >> shift).clamp(-32768, 32767) as i32;
                 }
                 if ts {
-                    transform::transform_skip(&mut r, n, 20 - bd);
+                    transform::transform_skip(&mut r, n, 20 - bd, false);
                 } else {
                     transform::inverse_transform(&mut r, n, self.cu_intra && c == 0 && n == 4, n - 1, n - 1, 20 - bd);
                 }
@@ -910,7 +919,9 @@ impl PicEnc<'_> {
         // random coefficients: few to many, mostly small levels (smaller in lossless and
         // transform-skipped blocks, whose residual DPCM accumulates them)
         let mut coef = vec![0i32; n * n];
+        let huge = self.c.huge_levels && !(bypass || ts) && self.rng.chance(15);
         let count = match self.rng.below(4) {
+            _ if huge => 1,
             0 => 1,
             1 => 1 + self.rng.below(4),
             2 => 1 + self.rng.below((n * n / 4) as u32),
@@ -927,6 +938,7 @@ impl PicEnc<'_> {
                 (self.rng.below(n as u32), self.rng.below(n as u32))
             };
             let mag = match self.rng.below(100) {
+                _ if huge => self.rng.range(16_400, 30_000),
                 _ if big_block => self.rng.range(40, 3000),
                 0..=59 => 1,
                 60..=79 => 2,
@@ -1102,6 +1114,26 @@ impl PicEnc<'_> {
             if let Some(k) = first_g1 {
                 e.decision(GT2 + ctx_set + if c > 0 { 4 } else { 0 }, (levels[k].abs() > 2) as u32);
             }
+            // escapeDataPresent: a coeff_abs_level_remaining follows; with bypass alignment the
+            // sign and remaining bins are then aligned
+            let base_thresh = |k: usize, a: i32| {
+                let mut base = if k < 8 { 1 + (a > 1) as i32 } else { 1 };
+                if Some(k) == first_g1 {
+                    base += (a > 2) as i32;
+                }
+                let thresh = if k < 8 { if Some(k) == first_g1 { 3 } else { 2 } } else { 1 };
+                (base, thresh)
+            };
+            let escape = levels.iter().enumerate().any(|(k, &l)| {
+                let (base, thresh) = base_thresh(k, l.abs());
+                base == thresh
+            });
+            if self.c.bypass_alignment && escape {
+                e.align();
+                self.usage.aligned += 1;
+            }
+            // log2TransformRange of extended precision processing
+            let limited = self.c.extended_precision.then(|| ((if c == 0 { self.c.bd_y } else { self.c.bd_c }) + 6).max(15));
             for (k, &l) in levels.iter().enumerate() {
                 if !(sign_hidden && k == nsig - 1) {
                     e.bypass((l < 0) as u32);
@@ -1112,15 +1144,11 @@ impl PicEnc<'_> {
             let mut update_stat = self.c.persistent_rice;
             for (k, &l) in levels.iter().enumerate() {
                 let a = l.abs();
-                let mut base = if k < 8 { 1 + (a > 1) as i32 } else { 1 };
-                if Some(k) == first_g1 {
-                    base += (a > 2) as i32;
-                }
-                let thresh = if k < 8 { if Some(k) == first_g1 { 3 } else { 2 } } else { 1 };
+                let (base, thresh) = base_thresh(k, a);
                 if base == thresh {
                     let rem = (a - base) as u32;
                     self.usage.rice_above_4 += (rice > 4) as usize;
-                    level_remaining(e, rem, rice);
+                    self.usage.escapes += level_remaining(e, rem, rice, limited) as usize;
                     if update_stat {
                         update_stat = false;
                         let stat = e.ctx[sb_type];
@@ -1151,9 +1179,29 @@ fn exp_golomb(e: &mut Enc, mut v: u32, mut k: u32) {
     e.bypass_bits(v, k);
 }
 
+/// The limited k-th order Exp-Golomb binarization (9.3.3.4) of `v` with riceParam `k`,
+/// log2TransformRange `range` and maxPreExtLen `max_pre`; true when it took the escape.
+fn limited_exp_golomb(e: &mut Enc, v: u32, k: u32, range: u32, max_pre: u32) -> bool {
+    let code = v >> k;
+    let mut pre = 0;
+    while pre < max_pre && code > (2 << pre) - 2 {
+        pre += 1;
+        e.bypass(1);
+    }
+    let escape_len = if pre == max_pre {
+        range
+    } else {
+        e.bypass(0);
+        pre + k
+    };
+    e.bypass_bits(v - (((1 << pre) - 1) << k), escape_len);
+    pre == max_pre
+}
+
 /// coeff_abs_level_remaining (9.3.3.11): a TR prefix of up to four bins with cMax 4 << rice, then
-/// an EG(rice + 1) suffix.
-fn level_remaining(e: &mut Enc, v: u32, rice: u32) {
+/// an EG(rice + 1) suffix, or with extended precision processing (`limited`: log2TransformRange)
+/// the limited EGk one with maxPreExtLen 28 - log2TransformRange. True when that took its escape.
+fn level_remaining(e: &mut Enc, v: u32, rice: u32, limited: Option<u32>) -> bool {
     let prefix = v >> rice;
     if prefix < 4 {
         for _ in 0..prefix {
@@ -1161,11 +1209,17 @@ fn level_remaining(e: &mut Enc, v: u32, rice: u32) {
         }
         e.bypass(0);
         e.bypass_bits(v & ((1 << rice) - 1), rice);
-    } else {
-        for _ in 0..4 {
-            e.bypass(1);
+        return false;
+    }
+    for _ in 0..4 {
+        e.bypass(1);
+    }
+    match limited {
+        Some(range) => limited_exp_golomb(e, v - (4 << rice), rice + 1, range, 28 - range),
+        None => {
+            exp_golomb(e, v - (4 << rice), rice + 1);
+            false
         }
-        exp_golomb(e, v - (4 << rice), rice + 1);
     }
 }
 
@@ -1331,6 +1385,8 @@ fn encode_picture(c: &Cfg, poc: u32, rng: &mut Rng, usage: &mut Usage) -> Vec<u8
         (&mut usage.rice_above_4, u.rice_above_4),
         (&mut usage.intra_4x4_chroma, u.intra_4x4_chroma),
         (&mut usage.weighted, u.weighted),
+        (&mut usage.aligned, u.aligned),
+        (&mut usage.escapes, u.escapes),
     ] {
         *total += add;
     }
@@ -1520,9 +1576,10 @@ fn refusal(c: &Cfg) -> Option<String> {
 /// unsupported, never decoded to unverified pictures: ffmpeg, the oracle, decodes each of these
 /// streams otherwise than this decoder reads the specification (lossless CUs: no residual
 /// rotation and keeping the intra boundary filters; cu_chroma_qp_offset_idx, which it reports as
-/// untested; weighted-prediction offsets above 8 bits scaled as 8-bit ones), and extended
-/// precision and CABAC bypass alignment it does not implement. The same streams without the
-/// refused combination decode (the tests above).
+/// untested; weighted-prediction offsets above 8 bits scaled as 8-bit ones), and no conformance
+/// stream uses them. The same streams without the refused combination decode (the tests above).
+/// (Extended precision and CABAC bypass alignment, which ffmpeg does not implement either, are
+/// checked against the JCT-VC conformance streams, `tests/jctvc_rext.rs`.)
 #[test]
 fn unverifiable_range_extension_uses_are_refused() {
     let base = |n| Cfg { pictures: 3, ..Cfg::base(n) };
@@ -1531,8 +1588,6 @@ fn unverifiable_range_extension_uses_are_refused() {
         (Cfg { implicit_rdpcm: true, ..base("implicit_lossless") }, "implicit RDPCM with lossless"),
         (Cfg { chroma_qp_offsets: Some((1, vec![(-3, 4), (6, -2)])), ..base("cqo_list") }, "chroma QP offset lists of more than one entry"),
         (Cfg { weighted: true, high_precision: true, bd_y: 10, bd_c: 10, ..base("hp_offsets_10") }, "high-precision weighted prediction offsets"),
-        (Cfg { extended_precision: true, ..base("extended_precision") }, "extended_precision_processing_flag"),
-        (Cfg { bypass_alignment: true, ..base("bypass_alignment") }, "cabac_bypass_alignment_enabled_flag"),
     ];
     for (c, what) in cases {
         let err = refusal(&c).unwrap_or_else(|| panic!("{}: decoded", c.name));
@@ -1548,6 +1603,39 @@ fn unverifiable_range_extension_uses_are_refused() {
     ] {
         assert_eq!(refusal(&c), None, "{}", c.name);
     }
+}
+
+/// Extended precision processing and CABAC bypass alignment change how levels are written, not
+/// what they are, and at 8 bits (log2TransformRange 15) extended precision leaves the scaling and
+/// transforms as they are: a stream that uses them decodes to the pictures of the same stream
+/// without them, which ffmpeg confirms. Levels past 2^14 with Rice parameter 0 take the limited
+/// EGk escape; the aligned bins run through WPP substreams and inter pictures.
+#[test]
+fn extended_precision_and_bypass_alignment_parse_like_the_plain_stream() {
+    let plain = [
+        Cfg { pictures: 3, seed: 0xe9_0001, big_levels: true, huge_levels: true, ..Cfg::base("ext_444_8") },
+        Cfg { pictures: 3, seed: 0xe9_0002, huge_levels: true, wpp: true, ..Cfg::all_tools("ext_420_8_all", 1, 8) },
+        Cfg { pictures: 2, seed: 0xe9_0003, chroma: 0, huge_levels: true, intra_only: true, ..Cfg::base("ext_400_8") },
+    ];
+    let (mut aligned, mut escapes) = (0, 0);
+    for p in plain {
+        check(&p);
+        let want = decode_all(&stream(&p).0, 1);
+        for (ext, align) in [(true, false), (false, true), (true, true)] {
+            let c = Cfg { extended_precision: ext, bypass_alignment: align, ..p.clone() };
+            let (s, usage) = stream(&c);
+            aligned += usage.aligned;
+            escapes += usage.escapes;
+            for threads in [1, 4] {
+                let got = decode_all(&s, threads);
+                assert_eq!(got.len(), want.len(), "{} ext {ext} align {align}: pictures", c.name);
+                for (a, b) in got.iter().zip(&want) {
+                    assert!(a.y == b.y && a.u == b.u && a.v == b.v, "{} ext {ext} align {align} threads {threads}: poc {} differs", c.name, a.poc);
+                }
+            }
+        }
+    }
+    assert!(aligned > 1000 && escapes > 50, "aligned sub-blocks {aligned}, escapes {escapes}");
 }
 
 /// Range-extension fields beyond their SPS limits are invalid (7.4.3.3.2): SAO offset scales

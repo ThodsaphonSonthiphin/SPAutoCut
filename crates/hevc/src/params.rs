@@ -714,17 +714,6 @@ impl Sps {
         if self.chroma_format_idc > 3 {
             return unsupported(format!("chroma_format_idc {}", self.chroma_format_idc));
         }
-        if self.bit_depth_luma > 12 || self.bit_depth_chroma > 12 {
-            return unsupported(format!("bit depth {}/{}", self.bit_depth_luma, self.bit_depth_chroma));
-        }
-        // Range-extension tools that no available decoder implements, so their output could not
-        // be verified: refused rather than decoded to unchecked pictures.
-        if self.rext.extended_precision_processing {
-            return unsupported("extended_precision_processing_flag");
-        }
-        if self.rext.cabac_bypass_alignment {
-            return unsupported("cabac_bypass_alignment_enabled_flag");
-        }
         if self.extension_flags & 0x7f != 0 {
             return unsupported("SPS multilayer / 3D / SCC extensions");
         }

@@ -11,33 +11,15 @@
 //! hash. HM writes the cropped planes Y, Cb, Cr (luma only for 4:0:0) at one byte a sample when
 //! luma and chroma are 8-bit, else two little-endian bytes: the layout of [`Picture`]'s planes.
 //!
-//! Every stream the decoder takes must match; the streams that use what it refuses
-//! (extended precision processing, CABAC bypass alignment, 16-bit samples) must be refused with
-//! [`Error::Unsupported`], never decoded wrong or crash.
+//! Every stream must match, at one thread and the default pool: 4:0:0 to 4:4:4 at 8 to 16 bits,
+//! with every range-extension tool, extended precision processing and CABAC bypass alignment
+//! among them.
 
 mod common;
 
 use filmcraft_hevc::{Decoder, Error, Picture};
 use md5::{Digest, Md5};
 use std::path::{Path, PathBuf};
-
-/// Streams whose coding tools the decoder refuses, and the refusal each must give.
-const REFUSED: &[(&str, &str)] = &[
-    ("EXTPREC_HIGHTHROUGHPUT_444_16_INTRA_8BIT_RExt_Sony_1", "cabac_bypass_alignment"),
-    ("EXTPREC_HIGHTHROUGHPUT_444_16_INTRA_10BIT_RExt_Sony_1", "cabac_bypass_alignment"),
-    ("EXTPREC_HIGHTHROUGHPUT_444_16_INTRA_12BIT_RExt_Sony_1", "cabac_bypass_alignment"),
-    ("EXTPREC_HIGHTHROUGHPUT_444_16_INTRA_16BIT_RExt_Sony_1", "bit depth 16"),
-    ("EXTPREC_MAIN_444_16_INTRA_8BIT_RExt_Sony_1", "extended_precision_processing"),
-    ("EXTPREC_MAIN_444_16_INTRA_10BIT_RExt_Sony_1", "extended_precision_processing"),
-    ("EXTPREC_MAIN_444_16_INTRA_12BIT_RExt_Sony_1", "extended_precision_processing"),
-    ("EXTPREC_MAIN_444_16_INTRA_16BIT_RExt_Sony_1", "bit depth 16"),
-    ("GENERAL_16b_400_RExt_Sony_1", "bit depth 16"),
-    ("GENERAL_16b_444_RExt_Sony_2", "bit depth 16"),
-    ("GENERAL_16b_444_highThroughput_RExt_Sony_2", "bit depth 16"),
-    ("WAVETILES_RExt_Sony_2", "bit depth 16"),
-    ("WPP_AND_TILE_AND_CABAC_BYPASS_ALIGN_1_HIGH_TP_444_14BIT_RExt_Apple_2", "cabac_bypass_alignment"),
-    ("WPP_AND_TILE_AND_CABAC_EXT_PREC_1_HIGH_TP_444_14BIT_RExt_Apple_2", "extended_precision_processing"),
-];
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -115,7 +97,7 @@ fn rext_conformance_streams_match_the_reference_decoder() {
         eprintln!("skipped: no RExt conformance streams in {}", root.display());
         return;
     }
-    let (mut matched, mut refused, mut failures) = (0usize, 0usize, Vec::new());
+    let (mut matched, mut failures) = (0usize, Vec::new());
     for dir in &packages {
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut all = Vec::new();
@@ -127,28 +109,24 @@ fn rext_conformance_streams_match_the_reference_decoder() {
             continue;
         };
         let expected = reference_md5s(&all);
-        let refusal = REFUSED.iter().find(|(n, _)| *n == name).map(|(_, why)| *why);
+        if expected.is_empty() {
+            failures.push(format!("{name}: no reference MD5 in the package"));
+            continue;
+        }
         // one thread and the default pool: the picture-level threading must not change a sample
         for threads in [1, 0] {
-            match (decode_md5(bit, threads), refusal) {
-                (Ok((md5, n)), None) if expected.contains(&md5) => {
+            match decode_md5(bit, threads) {
+                Ok((md5, n)) if expected.contains(&md5) => {
                     if threads == 0 {
                         matched += 1;
-                        eprintln!("ok       {name} ({n} pictures)");
+                        eprintln!("ok  {name} ({n} pictures)");
                     }
                 }
-                (Ok((md5, n)), None) => failures.push(format!("{name} ({threads} threads): {n} pictures, MD5 {md5}, reference {expected:?}")),
-                (Ok(_), Some(why)) => failures.push(format!("{name}: decoded although it uses {why}; check it and take it off REFUSED")),
-                (Err(Error::Unsupported(what)), Some(why)) if what.contains(why) => {
-                    if threads == 0 {
-                        refused += 1;
-                        eprintln!("refused  {name} ({what})");
-                    }
-                }
-                (Err(e), _) => failures.push(format!("{name} ({threads} threads): {e}")),
+                Ok((md5, n)) => failures.push(format!("{name} ({threads} threads): {n} pictures, MD5 {md5}, reference {expected:?}")),
+                Err(e) => failures.push(format!("{name} ({threads} threads): {e}")),
             }
         }
     }
-    eprintln!("{matched} streams match the reference, {refused} refused as expected, {} failures", failures.len());
+    eprintln!("{matched} of {} streams match the reference, {} failures", packages.len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

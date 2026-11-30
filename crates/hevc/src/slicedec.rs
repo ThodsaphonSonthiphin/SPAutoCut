@@ -260,6 +260,13 @@ pub struct RextTools {
     pub log2_max_ts: u32,
     /// log2_sao_offset_scale_luma / _chroma.
     pub sao_scale: [u32; 2],
+    /// extended_precision_processing_flag.
+    pub extended_precision: bool,
+    /// log2TransformRange of luma and chroma (CoeffMin / CoeffMax, 7.4.3.2.2): Max(15,
+    /// BitDepth + 6) with extended precision processing, else 15.
+    pub log2_range: [u32; 2],
+    /// cabac_bypass_alignment_enabled_flag.
+    pub bypass_alignment: bool,
 }
 
 impl RextTools {
@@ -276,6 +283,9 @@ impl RextTools {
             ccp: p.cross_component_prediction && sps.chroma_array_type() == 3,
             log2_max_ts: p.log2_max_transform_skip_size,
             sao_scale: [p.log2_sao_offset_scale_luma, p.log2_sao_offset_scale_chroma],
+            extended_precision: s.extended_precision_processing,
+            log2_range: [sps.bit_depth_luma, sps.bit_depth_chroma].map(|bd| if s.extended_precision_processing { (bd + 6).max(15) } else { 15 }),
+            bypass_alignment: s.cabac_bypass_alignment,
         }
     }
 }
@@ -333,6 +343,8 @@ pub struct SliceDecoder<'a, S> {
     pub pred0: Vec<i16>,
     pub pred1: Vec<i16>,
     pub mc: crate::inter::McScratch,
+    /// Prediction of pictures deeper than 12 bits (32-bit intermediate samples).
+    pub deep: crate::inter::DeepScratch<S>,
     pub refs_buf: Refs,
     /// Collocated picture for TMVP.
     pub col: Option<RefPic>,
@@ -467,6 +479,7 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
             pred0: vec![0; 64 * 64],
             pred1: vec![0; 64 * 64],
             mc: Default::default(),
+            deep: Default::default(),
             refs_buf: Refs::default(),
             col,
             no_backward_pred,
@@ -1342,9 +1355,14 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
         let last_pos = scan_pos(2, scan_idx, lx & 3, ly & 3);
         // scaling (8.6.3), applied as each coefficient is decoded; `nz` collects the scaled
         // coefficients for `reconstruct`
+        // bdShift = BitDepth + Log2(nTbS) + 10 - log2TransformRange, the results clipped to
+        // CoeffMin..CoeffMax (8.6.3; 16 bits without extended precision processing)
         let bd = if c == 0 { self.pic.bd_y } else { self.pic.bd_c };
-        let bd_shift = bd + log2 - 5;
+        let range = rx.log2_range[(c > 0) as usize];
+        let bd_shift = (bd + log2 + 10).saturating_sub(range).max(1);
         let round = 1i64 << (bd_shift - 1);
+        let (coeff_min, coeff_max) = transform::coeff_range(range);
+        let limited = rx.extended_precision.then_some(range);
         let scale = (LEVEL_SCALE[(qp % 6) as usize] as i64) << (qp / 6);
         let matrix = match &self.pic.scaling {
             Some(s) if !bypass && !(ts && n > 4) => {
@@ -1424,6 +1442,9 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
             let mut gt1 = [0u8; 16];
             let mut first_g1: Option<usize> = None;
             let c_off_g1 = if c > 0 { 16 } else { 0 };
+            // escapeDataPresent (7.3.8.11): some coeff_abs_level_remaining follows (a level past
+            // the eight greater1 flags, a second greater1 flag or a greater2 flag of 1)
+            let mut escape = nsig > 8;
             for k in 0..nsig.min(8) {
                 let inc = ctx_set * 4 + g1ctx.min(3) as usize + c_off_g1;
                 let f = self.c.decode_decision(GT1 + inc);
@@ -1432,6 +1453,8 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
                     g1ctx = 0;
                     if first_g1.is_none() {
                         first_g1 = Some(k);
+                    } else {
+                        escape = true;
                     }
                 } else if g1ctx > 0 {
                     g1ctx += 1;
@@ -1439,9 +1462,14 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
             }
             prev_g1 = Some(g1ctx);
             let mut gt2 = 0u8;
-            if let Some(k) = first_g1 {
+            if first_g1.is_some() {
                 gt2 = self.c.decode_decision(GT2 + ctx_set + if c > 0 { 4 } else { 0 }) as u8;
-                let _ = k;
+                escape |= gt2 == 1;
+            }
+            // cabac_bypass_alignment_enabled_flag: the sign and remaining-level bins of a
+            // sub-block with escape data are decoded aligned (9.3.4.3.6)
+            if rx.bypass_alignment && escape {
+                self.c.align_bypass();
             }
             // signs
             let last_sig_pos = sig[0] as i32;
@@ -1462,7 +1490,7 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
                 let thresh = if k < 8 { if Some(k) == first_g1 { 3 } else { 2 } } else { 1 };
                 let mut level = base;
                 if base == thresh {
-                    let rem = self.coeff_abs_level_remaining(rice)?;
+                    let rem = self.coeff_abs_level_remaining(rice, limited)?;
                     if update_stat {
                         update_stat = false;
                         let stat = self.c.ctx[sb_type];
@@ -1496,7 +1524,7 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
                 let i = yc * n + xc;
                 if !bypass {
                     let f = m.map_or(16, |m| m.get(i).map_or(16, |&f| f as i64));
-                    v = ((v as i64 * f * scale + round) >> bd_shift).clamp(-32768, 32767) as i32;
+                    v = ((v as i64 * f * scale + round) >> bd_shift).clamp(coeff_min, coeff_max) as i32;
                 }
                 // (each position is decoded once, so at most n * n of them)
                 if let Some(slot) = self.nz.get_mut(nnz) {
@@ -1510,10 +1538,16 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
         self.reconstruct(x0, y0, log2, c, ts, rdpcm, nnz, max_x, max_y)
     }
 
-    fn coeff_abs_level_remaining(&mut self, rice: u32) -> Result<i32> {
+    /// coeff_abs_level_remaining (9.3.3.11) with Rice parameter `rice`; `limited`: the
+    /// log2TransformRange of extended precision processing, whose suffix is the limited EGk
+    /// binarization (9.3.3.4).
+    fn coeff_abs_level_remaining(&mut self, rice: u32, limited: Option<u32>) -> Result<i32> {
         // (persistent Rice adaptation lets cRiceParam grow past 4; a conforming stream keeps
         // its levels within 16 bits, far below this)
         ensure!(rice <= 24, "Rice parameter out of range");
+        if let Some(range) = limited {
+            return self.level_remaining_limited(rice, range);
+        }
         let mut prefix = 0u32;
         while prefix < 32 && self.bypass() == 1 {
             prefix += 1;
@@ -1528,6 +1562,32 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
         }
     }
 
+    /// coeff_abs_level_remaining with extended precision processing: a TR prefix of up to four
+    /// bins (cMax 4 << cRiceParam), then the limited EGk suffix (9.3.3.4) with riceParam
+    /// cRiceParam + 1 and maxPreExtLen 28 - log2TransformRange, whose longest codeword (the
+    /// escape: maxPreExtLen ones and log2TransformRange bits) keeps the level within 32 bins.
+    fn level_remaining_limited(&mut self, rice: u32, range: u32) -> Result<i32> {
+        let mut prefix = 0u32;
+        while prefix < 4 && self.bypass() == 1 {
+            prefix += 1;
+        }
+        if prefix < 4 {
+            return Ok(((prefix << rice) + self.bypass_bits(rice)) as i32);
+        }
+        let k = rice + 1;
+        let max_pre = 28u32.saturating_sub(range);
+        let mut pre = 0u32;
+        while pre < max_pre && self.bypass() == 1 {
+            pre += 1;
+        }
+        let escape_len = if pre == max_pre { range } else { pre + k };
+        ensure!(escape_len <= 32 && pre + k < 48, "coeff_abs_level_remaining too large");
+        let bits = self.bypass_bits(escape_len) as u64;
+        let v = (4u64 << rice) + (((1u64 << pre) - 1) << k) + bits;
+        ensure!(v <= i32::MAX as u64 / 2, "coeff_abs_level_remaining too large");
+        Ok(v as i32)
+    }
+
     /// Transform of the scaled coefficients `nz[..nnz]` (bounded by `max_x` / `max_y`) and
     /// addition to the prediction; `rdpcm`: residual DPCM along the rows (false) or columns.
     fn reconstruct(&mut self, x0: i32, y0: i32, log2: u32, c: usize, ts: bool, rdpcm: Option<bool>, nnz: usize, max_x: usize, max_y: usize) -> Result<()> {
@@ -1538,14 +1598,17 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
         let (stride, max) = (if c == 0 { self.pic.width } else { self.pic.cwidth }, (1i32 << bd) - 1);
         let off = y0 as usize * stride + x0 as usize;
         let plane = &mut self.pic.planes[c];
-        let bd_shift = 20 - bd;
+        // bdShift = Max(20 - bitDepth, extended_precision_processing_flag ? 11 : 0) (8.6.2)
+        let ext = self.rx.extended_precision;
+        let range = self.rx.log2_range[(c > 0) as usize];
+        let bd_shift = 20u32.saturating_sub(bd).max(if ext { 11 } else { 1 });
         let nz = self.nz.get(..nnz).unwrap_or_default();
         // cross-component prediction: the luma residual is kept, the chroma one gets it added
         let keep_y = c == 0 && self.keep_res_y;
         let res_scale = if c > 0 { self.res_scale[c - 1] } else { 0 };
         if !bypass && !ts && max_x == 0 && max_y == 0 && !dst && !keep_y && res_scale == 0 {
             // DC only: every residual sample is the same, added straight to the prediction
-            let v = transform::inverse_dc(nz.first().map_or(0, |&(_, v)| v), bd_shift);
+            let v = transform::inverse_dc(nz.first().map_or(0, |&(_, v)| v), bd_shift, range);
             match n {
                 4 => add_dc::<S, 4>(plane, off, stride, v, max),
                 8 => add_dc::<S, 8>(plane, off, stride, v, max),
@@ -1578,7 +1641,9 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
         }
         if !bypass {
             if ts {
-                transform::transform_skip(coeffs, n, bd_shift);
+                transform::transform_skip(coeffs, n, bd_shift, ext);
+            } else if range > 15 {
+                transform::inverse_transform_wide(coeffs, n, dst, max_x, max_y, bd_shift, range);
             } else {
                 transform::inverse_transform(coeffs, n, dst, max_x, max_y, bd_shift);
             }
@@ -1747,6 +1812,8 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
                     continue;
                 }
             }
+            // deeper than 12 bits: 32-bit intermediate prediction samples
+            let deep = bd > 12;
             let mut lists = [false; 2];
             for l in 0..2 {
                 if !f.pred(l) {
@@ -1754,7 +1821,16 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
                 }
                 lists[l] = true;
                 let frame = &self.refs[l][f.ref_idx[l] as usize].frame;
-                let buf = if l == 0 || !bi { &mut self.pred0 } else { &mut self.pred1 };
+                let slot = if l == 0 || !bi { 0 } else { 1 };
+                if deep {
+                    if c == 0 {
+                        inter::mc_luma_deep::<S>(frame, x, y, f.mv[l], bw, bh, &mut self.deep, slot);
+                    } else {
+                        inter::mc_chroma_deep::<S>(frame, c - 1, x, y, inter::chroma_mv(f.mv[l], (sx, sy)), bw, bh, &mut self.deep, slot);
+                    }
+                    continue;
+                }
+                let buf = if slot == 0 { &mut self.pred0 } else { &mut self.pred1 };
                 if c == 0 {
                     inter::mc_luma::<S>(frame, x, y, f.mv[l], bw, bh, buf, &mut self.mc);
                 } else {
@@ -1763,15 +1839,18 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
             }
             let stride = if c == 0 { self.pic.width } else { self.pic.cwidth };
             let dst = &mut self.pic.planes[c][y as usize * stride + x as usize..];
+            let [d0, d1] = &self.deep.pred;
             let Some(pwt) = pwt else {
-                if bi {
-                    inter::put_bi(&self.pred0, &self.pred1, bw, bh, bd, dst, stride);
-                } else {
-                    inter::put_uni(&self.pred0, bw, bh, bd, dst, stride);
+                match (deep, bi) {
+                    (false, true) => inter::put_bi(&self.pred0, &self.pred1, bw, bh, bd, dst, stride),
+                    (false, false) => inter::put_uni(&self.pred0, bw, bh, bd, dst, stride),
+                    (true, true) => inter::put_bi_deep(d0, d1, bw, bh, bd, dst, stride),
+                    (true, false) => inter::put_uni_deep(d0, bw, bh, bd, dst, stride),
                 }
                 continue;
             };
-            let shift1 = 14 - bd;
+            // shift1 = Max(2, 14 - bitDepth) (8.5.3.3.4.3)
+            let shift1 = 14u32.saturating_sub(bd).max(2);
             let log2wd = if c == 0 { pwt.luma_log2_denom } else { pwt.chroma_log2_denom } + shift1;
             let get = |l: usize| -> (i32, i32) {
                 let e = &pwt.l[l][f.ref_idx[l] as usize];
@@ -1782,11 +1861,19 @@ impl<'a, S: Sample> SliceDecoder<'a, S> {
             if bi {
                 let (w0, o0) = get(0);
                 let (w1, o1) = get(1);
-                inter::put_weighted_bi(&self.pred0, &self.pred1, bw, bh, bd, log2wd, w0, w1, o0, o1, dst, stride);
+                if deep {
+                    inter::put_weighted_bi(d0, d1, bw, bh, bd, log2wd, w0, w1, o0, o1, dst, stride);
+                } else {
+                    inter::put_weighted_bi(&self.pred0, &self.pred1, bw, bh, bd, log2wd, w0, w1, o0, o1, dst, stride);
+                }
             } else {
                 let l = if lists[0] { 0 } else { 1 };
                 let (wt, o) = get(l);
-                inter::put_weighted_uni(&self.pred0, bw, bh, bd, log2wd, wt, o, dst, stride);
+                if deep {
+                    inter::put_weighted_uni(d0, bw, bh, bd, log2wd, wt, o, dst, stride);
+                } else {
+                    inter::put_weighted_uni(&self.pred0, bw, bh, bd, log2wd, wt, o, dst, stride);
+                }
             }
         }
     }

@@ -35,9 +35,12 @@ and fixture generators.
 | 4:4:4 (Main 4:4:4 / Main 4:4:4 10, RExt profiles without RExt tools, what libx265 writes): chroma at full resolution through intra (chroma modes per prediction block, 4x4 chroma blocks, neighbour filtering and the mode-dependent scan of 8x8 chroma blocks), inter (4-tap chroma filter at the luma vector), 32x32 chroma transforms and scaling lists, the 4:4:4 chroma cbfs at every depth, deblocking on the 8x8 chroma grid and SAO; 8-12-bit | done (bit-exact on 41 8-, 10- and 12-bit libx265 fixtures) |
 | Monochrome (Main 4:0:0 / 4:0:0 10 / 4:0:0 12, `chroma_format_idc` 0): luma only, no chroma syntax (modes, cbfs, residuals, PCM samples, SAO, weights) or planes; `Picture::chroma` is `C400` with empty `u` / `v` planes, and the chroma depth is the luma depth | done (bit-exact on 14 libx265 fixtures) |
 | 12-bit (Main 12, Main 4:2:2 12, Main 4:4:4 12, Monochrome 12, RExt profiles without RExt tools): QpBdOffset 24, interpolation shifts 4 / 2, weighted prediction offsets << 4, deblocking tc / beta << 4, SAO band shift 7 with unscaled offsets (`log2_sao_offset_scale` 0) | done (bit-exact on 27 libx265 fixtures, and on 4 coarse x265 streams against the encoder's own reconstruction) |
+| 13- to 16-bit (Main 4:4:4 16 Intra, Monochrome 16, High Throughput 4:4:4 16 Intra): interpolation shifts Min(4, BitDepth - 8) / Max(2, 14 - BitDepth) and the matching weighted-prediction shifts, through a 32-bit prediction path (the 16-bit one holds 8- to 12-bit pictures); SAO in 32-bit lanes | done (bit-exact on the 6 16-bit JCT-VC RExt conformance streams, intra and inter) |
+| Extended precision processing (`extended_precision_processing_flag`): coefficients and transform intermediates within CoeffMin..CoeffMax (2^Max(15, BitDepth + 6)), the scaling and transform shifts that go with them, 64-bit transform sums, coeff_abs_level_remaining's limited EGk suffix (9.3.3.4) | done (bit-exact on the 9 conformance streams that use it, 8 to 16 bits) |
+| CABAC bypass alignment (`cabac_bypass_alignment_enabled_flag`): ivlCurrRange 256 before the sign and remaining-level bins of a sub-block with escape data | done (bit-exact on the 5 conformance streams that use it) |
 | Separate colour planes (`separate_colour_plane_flag`: three monochrome-coded planes with their own slices) | not supported (`Error::Unsupported`) |
 | Range-extension coding tools (SPS / PPS range extensions): transform skip up to 32x32 (`log2_max_transform_skip_block_size`), transform-skip rotation and contexts, implicit (intra) and explicit (inter) RDPCM with their sign-hiding exception, intra smoothing off, persistent Rice adaptation (StatCoeff kept with the contexts, so slices, tiles, WPP and dependent slices start, store and synchronise it as they do the contexts; Rice parameters past 4), cross-component prediction (4:4:4; residuals without coded chroma coefficients included), chroma QP offset lists of one entry (`cu_chroma_qp_offset_flag`), SAO offset scaling (`log2_sao_offset_scale`), high-precision weighted prediction offsets at 8 bits | done (bit-exact with ffmpeg on randomised synthetic streams in every chroma format at 8-12 bits, `src/rext_tests.rs`) |
-| Range-extension uses no available decoder confirms: residual rotation or implicit RDPCM together with lossless (transquant bypass) CUs (ffmpeg neither rotates their residuals nor drops their intra boundary filters), chroma QP offset lists of more than one entry (ffmpeg's `cu_chroma_qp_offset_idx`, which it reports as untested, parses otherwise), high-precision weighted prediction offsets above 8 bits (ffmpeg scales them as 8-bit offsets), extended precision processing and CABAC bypass alignment (ffmpeg implements neither) | refused (`Error::Unsupported`) |
+| Range-extension uses no available decoder confirms: residual rotation or implicit RDPCM together with lossless (transquant bypass) CUs (ffmpeg neither rotates their residuals nor drops their intra boundary filters), chroma QP offset lists of more than one entry (ffmpeg's `cu_chroma_qp_offset_idx`, which it reports as untested, parses otherwise), high-precision weighted prediction offsets above 8 bits (ffmpeg scales them as 8-bit offsets) | refused (`Error::Unsupported`) |
 | SCC, multilayer (SHVC / MV-HEVC), 3D extensions | not supported (layers > 0 are ignored) |
 
 ## API
@@ -144,13 +147,17 @@ with ffmpeg; tests print a message and skip when ffmpeg is absent).
 - JCT-VC RExt conformance (`tests/jctvc_rext.rs`): the 49 range-extension streams of H.265.1
   (fetched from the ITU-T site into `target/fixtures/hevc-rext-jctvc/`, never committed; the
   test's header says how) are decoded at 1 thread and the default pool and the MD5 of the output
-  compared with the HM reference decoder's that each package carries. **35 match** (every RExt
-  tool the decoder takes: 4:0:0 to 4:4:4 at 8 to 14 bits, different luma and chroma depths, CCP,
-  explicit RDPCM including 600 pictures of 2560x1600 4:4:4, persistent Rice, transform-skip
-  contexts and sizes, quantisation matrices, SAO, IPCM, adjusted 4:2:2 intra angles, WPP and tiles
-  with high-throughput 4:4:4, RGB streams); the other **14 are refused** as `Error::Unsupported`
-  (extended precision processing, CABAC bypass alignment, 16-bit samples). Without the streams the
-  test passes with a note.
+  compared with the HM reference decoder's that each package carries. **All 49 match**: 4:0:0 to
+  4:4:4 at 8 to 16 bits, different luma and chroma depths, CCP, explicit RDPCM including 600
+  pictures of 2560x1600 4:4:4, persistent Rice, transform-skip contexts and sizes, quantisation
+  matrices, SAO, IPCM, adjusted 4:2:2 intra angles, WPP and tiles with high-throughput 4:4:4, RGB
+  streams, extended precision processing (8 to 16 bits), CABAC bypass alignment and 16-bit intra
+  and inter pictures. Without the streams the test passes with a note.
+- **Extended precision and bypass alignment, synthetic** (`src/rext_tests.rs`): ffmpeg implements
+  neither, so at 8 bits, where extended precision leaves the scaling and transforms as they are,
+  streams written with them (levels past 2^14 taking the limited EGk escape, aligned bins through
+  WPP and inter pictures) must decode to the pictures of the same streams without them, which
+  ffmpeg confirms.
 
 ### Fixture matrix (all bit-exact, single- and multi-threaded)
 
@@ -271,15 +278,15 @@ streams that decode. CPU cycles per frame, one thread, release, alternating roun
 
 ## Known gaps
 
-- Refused with `Error::Unsupported`: extended precision processing, CABAC bypass alignment and
-  16-bit samples (14 of the 49 JCT-VC RExt conformance streams use them, and their reference MD5s
-  are what an implementation would be checked against; ffmpeg implements none of them); residual
-  rotation and implicit RDPCM in streams with lossless CUs, chroma QP offset lists of more than one
-  entry and high-precision weighted prediction offsets above 8 bits (ffmpeg decodes each otherwise
-  than this decoder reads the specification, and no conformance stream uses them). Separately
-  coded colour planes are refused too.
-- The other range-extension tools match the HM reference on the 35 JCT-VC RExt conformance
-  streams that use them (see Testing), and ffmpeg on the synthetic streams.
+- Refused with `Error::Unsupported`: residual rotation and implicit RDPCM in streams with lossless
+  CUs, chroma QP offset lists of more than one entry and high-precision weighted prediction
+  offsets above 8 bits (ffmpeg decodes each otherwise than this decoder reads the specification,
+  and no conformance stream uses them). Separately coded colour planes are refused too.
+- Every other range-extension tool, extended precision processing, CABAC bypass alignment and
+  16-bit samples among them, matches the HM reference on all 49 JCT-VC RExt conformance streams
+  (see Testing), and ffmpeg on the synthetic streams.
+- 13- to 16-bit pictures take a plain 32-bit prediction path (scalar loops, not the vectorised
+  16-bit one): correct, not fast.
 - Tiles and WPP substreams are decoded sequentially (entry points are parsed but the decoder finds
   substream starts itself); parallelism is at the picture level.
 - Error concealment is minimal: missing references are replaced by grey pictures, undecodable
