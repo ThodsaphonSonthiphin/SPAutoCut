@@ -17,6 +17,7 @@
 </p>
 
 <p align="center">
+  <a href="#tutorial-series">Tutorial series</a> ·
   <a href="#run-it">Run it</a> ·
   <a href="#use-it-with-ai">Use it with AI</a> ·
   <a href="#what-autocut-adds">What AutoCut adds</a> ·
@@ -44,6 +45,48 @@ in 57 minutes; local tools were working for 39 of them, and the cloud model wrot
 tokens, about half of what the same brief took a week earlier. The
 [blog post](https://www.h4hacks.com/2026/11/blog-post_21.html) has the full numbers and what they
 do and do not show.
+
+<br>
+
+## Tutorial series
+
+A three-part, Malayalam walkthrough of AutoCut and FrameAtlas, from a simple agent-assisted setup
+to an editable first draft and advanced 360° editing. The series was produced through agentic mode,
+using local media tools and the creator’s own consented voice clone, with human instructions and review.
+
+The episodes are currently private review copies. Playback will become available when they are published.
+GitHub does not play YouTube embeds inline; click a preview below to watch on YouTube.
+
+<table>
+  <tr>
+    <td width="33%" valign="top" align="center">
+      <a href="https://www.youtube.com/watch?v=C6BSTwD-U9w"><img src="https://img.youtube.com/vi/C6BSTwD-U9w/hqdefault.jpg" alt="Episode 1: Set up AutoCut and FrameAtlas with an agent" width="280"></a><br>
+      <b><a href="https://www.youtube.com/watch?v=C6BSTwD-U9w">1. Start here: setup</a></b><br>
+      Choose a work folder, ask the agent to prepare the tools, and open a small test project.
+    </td>
+    <td width="33%" valign="top" align="center">
+      <a href="https://www.youtube.com/watch?v=IIAoS1qG0nc"><img src="https://img.youtube.com/vi/IIAoS1qG0nc/hqdefault.jpg" alt="Episode 2: Ask an agent to make your first editable video" width="280"></a><br>
+      <b><a href="https://www.youtube.com/watch?v=IIAoS1qG0nc">2. Make your first video</a></b><br>
+      Find footage with FrameAtlas, let local tools build the draft, and make a manual adjustment.
+    </td>
+    <td width="33%" valign="top" align="center">
+      <a href="https://www.youtube.com/watch?v=5TUhWzgYufY"><img src="https://img.youtube.com/vi/5TUhWzgYufY/hqdefault.jpg" alt="Episode 3: Insta360 multi-view editing, stabilization and voice isolation" width="280"></a><br>
+      <b><a href="https://www.youtube.com/watch?v=5TUhWzgYufY">3. One camera, many views</a></b><br>
+      Reframe 360° footage, build collages, stabilize, compare voice isolation, and apply selective blur.
+    </td>
+  </tr>
+</table>
+
+All three have 4K versions and separate subtitles in Malayalam, English, Hindi, Tamil, Telugu,
+Kannada, Arabic, Spanish, Portuguese, French and German. The nine translations beyond Malayalam
+and English use YouTube’s automatic translation. Dubbed-audio availability is controlled separately
+by YouTube; subtitles do not guarantee a dub in every language.
+
+The setup demonstration reuses tools already installed on a Mac. First-time installation can require
+additional downloads, sign-ins and permissions. Start from the [agent guide](docs/autocut-agent-guide.md)
+and [FrameAtlas repository](https://github.com/moheshmohan/FrameAtlas) for current instructions.
+Local processing can reduce repeated media analysis and cloud context; the saving varies with the
+project and is not a fixed token-reduction benchmark.
 
 <br>
 
