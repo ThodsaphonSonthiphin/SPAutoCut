@@ -54,8 +54,8 @@ A three-part, Malayalam walkthrough of AutoCut and FrameAtlas, from a simple age
 to an editable first draft and advanced 360° editing. The series was produced through agentic mode,
 using local media tools and the creator’s own consented voice clone, with human instructions and review.
 
-The episodes are currently private review copies. Playback will become available when they are published.
-GitHub does not play YouTube embeds inline; click a preview below to watch on YouTube.
+Watch the episodes below, or read the [tutorial series on H4hacks](https://www.h4hacks.com/2026/12/blog-post.html).
+GitHub does not play YouTube embeds inline; click a preview to watch on YouTube.
 
 <table>
   <tr>
