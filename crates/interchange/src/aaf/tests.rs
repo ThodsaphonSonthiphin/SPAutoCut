@@ -689,3 +689,96 @@ fn flattened_selectors_and_nested_scopes_are_reported() {
         assert_eq!(q.audio_tracks[0].items.len(), 1, "the input is still read");
     }
 }
+
+/// The sound slot (A1) of the first composition below a file's root.
+fn a1_components(root: &mut Obj) -> &mut Vec<Obj> {
+    let comp = compositions_mut(strong_mut(root, pid::ROOT_HEADER)).into_iter().next().unwrap();
+    let slot = objs_mut(comp, pid::SLOTS)
+        .iter_mut()
+        .find(|slot| slot.strong(pid::SEGMENT).is_some_and(|g| g.class == cls::SEQUENCE && g.weak_key(pid::DATA_DEFINITION) == Some(&ddef::SOUND[..])))
+        .unwrap();
+    objs_mut(strong_mut(slot, pid::SEGMENT), pid::COMPONENTS)
+}
+
+/// `0x9D2EA893…` is MonoAudioPan and `0x9D2EA894…` MonoAudioGain (craft-libs f2c6c09fcb). The ids
+/// are spelled out here, apart from the writer's. The writer emits MonoAudioGain; the reader takes
+/// MonoAudioPan with a single Amplitude parameter (how FilmCraft and AutoCut wrote gain before
+/// AV183) as gain, and bypasses a real pan around it with a warning instead of reading its
+/// balance as the clip's gain.
+#[test]
+fn mono_gain_and_pan_preserve_the_underlying_edit() {
+    let tail = [0x8a, 0x38, 0x00, 0x50, 0x04, 0x0e, 0xf7, 0xd2];
+    let gain_id = ids::guid(0x9d2ea894, 0x0968, 0x11d3, tail);
+    let pan_id = ids::guid(0x9d2ea893, 0x0968, 0x11d3, tail);
+    let pan_parameter = ids::guid(0xe4962322, 0x2267, 0x11d3, [0x8a, 0x4c, 0, 0x50, 4, 0x0e, 0xf7, 0xd2]);
+    let op = |id: store::Auid| Value::Weak(path::OPERATION_DEFS.to_vec(), pid::IDENTIFICATION, id.to_vec());
+    let (p, s) = project();
+    let (bytes, _) = export(&p, s, &AafOptions::default()).unwrap();
+    let expected = read::read(&bytes, &mut Report::default()).unwrap();
+    let gains: Vec<_> = expected.compositions[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.items)
+        .filter_map(|i| if let comp::CItem::Clip(c) = i { c.gain.clone() } else { None })
+        .collect();
+    assert_eq!(gains.len(), 1, "the -3 dB clip");
+    for inner_id in [gain_id, pan_id] {
+        let mut root = store::read(&bytes).unwrap();
+        let components = a1_components(&mut root);
+        let inner = components.iter_mut().find(|c| c.class == cls::OPERATION_GROUP).unwrap();
+        assert_eq!(inner.weak_key(pid::OPERATION), Some(gain_id.as_slice()), "the writer emits MonoAudioGain");
+        inner.set(pid::OPERATION, op(inner_id));
+        let mut pan = inner.clone();
+        pan.set(pid::OPERATION, op(pan_id));
+        let balance = &mut objs_mut(&mut pan, pid::PARAMETERS)[0];
+        balance.set(pid::PARAMETER_DEFINITION, Value::Data(pan_parameter.to_vec()));
+        balance.set(pid::CONSTANT_VALUE, Value::Data(write::indirect(def::TYPE_RATIONAL, &store::rational(0, 1))));
+        pan.set(pid::INPUT_SEGMENTS, Value::StrongVec(vec![inner.clone()]));
+        *inner = pan;
+        let mut report = Report::default();
+        let got = read::read(&store::write(&root, filmcraft_cfb::Version::V4).unwrap(), &mut report).unwrap();
+        assert_eq!(got.compositions, expected.compositions);
+        assert_eq!(got.sources, expected.sources);
+        assert!(report.mentions("other than audio gain"), "pan is bypassed and must be reported: {report}");
+    }
+}
+
+/// An outer gain group combines with the clip's own gain instead of replacing it (craft-libs
+/// bd23083f16): two writer-made gain groups nested around the first A1 clip, the inner one under
+/// the id FilmCraft used before AV183. Both groups have the same length.
+#[test]
+fn nested_mono_gain_preserves_the_inner_edit() {
+    use crate::comp::{CItem, Gain};
+    let (p, s) = project();
+    let (bytes, _) = export(&p, s, &AafOptions::default()).unwrap();
+    let base = read::read(&bytes, &mut Report::default()).unwrap();
+    let track = base.compositions[0].tracks.iter().position(|t| t.kind == comp::CKind::Sound).unwrap();
+    let [CItem::Clip(first), _, CItem::Clip(last)] = base.compositions[0].tracks[track].items.as_slice() else { panic!("expected two clips") };
+    assert_eq!(first.len, last.len, "both groups have the same length");
+    let len = first.len;
+    let ramp = |end| Gain::Varying { linear: true, points: vec![(Tick::ZERO, 0.0), (len, end)] };
+    for (inner, outer, expected, warn) in [
+        (Gain::Constant(0.5), Gain::Constant(0.25), Gain::Constant(0.125), false),
+        (ramp(1.0), Gain::Constant(0.5), ramp(0.5), false),
+        (Gain::Constant(0.5), ramp(1.0), ramp(0.5), false),
+        (ramp(1.0), ramp(0.5), ramp(1.0), true),
+    ] {
+        let mut doc = base.clone();
+        let [CItem::Clip(first), _, CItem::Clip(last)] = doc.compositions[0].tracks[track].items.as_mut_slice() else { panic!("expected two clips") };
+        first.gain = Some(inner);
+        last.gain = Some(outer);
+        let mut root = store::read(&write::write(&doc, filmcraft_cfb::Version::V4, &mut Report::default()).unwrap()).unwrap();
+        let components = a1_components(&mut root);
+        let mut wrapper = components[2].clone();
+        assert_eq!(wrapper.class, cls::OPERATION_GROUP);
+        components[0].set(pid::OPERATION, Value::Weak(path::OPERATION_DEFS.to_vec(), pid::IDENTIFICATION, def::MONO_AUDIO_PAN.to_vec()));
+        wrapper.set(pid::INPUT_SEGMENTS, Value::StrongVec(vec![components[0].clone()]));
+        components[0] = wrapper;
+
+        let mut report = Report::default();
+        let got = read::read(&store::write(&root, filmcraft_cfb::Version::V4).unwrap(), &mut report).unwrap();
+        let CItem::Clip(first) = &got.compositions[0].tracks[track].items[0] else { panic!("expected the nested clip") };
+        assert_eq!(first.gain.as_ref(), Some(&expected));
+        assert_eq!(report.mentions("nested audio gains could not be combined"), warn, "{report}");
+    }
+}

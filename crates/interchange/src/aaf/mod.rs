@@ -13,7 +13,9 @@
 //!   (Cross Dissolve → `VideoDissolve_2`, Dip to Black → `VideoFadeToBlack`, audio crossfades →
 //!   `MonoAudioDissolve`; the FilmCraft effect id is kept in a tagged value),
 //! - clip volume as a `MonoAudioGain` **OperationGroup** around the source clip with an
-//!   `Amplitude` **ConstantValue** or **VaryingValue** (keyframes as control points),
+//!   `Amplitude` **ConstantValue** or **VaryingValue** (keyframes as control points); FilmCraft
+//!   and AutoCut before AV183 wrote it under the `MonoAudioPan` id, which import still reads as
+//!   gain when its only parameter is `Amplitude` (a real pan is never read as gain),
 //! - sequence markers as **CommentMarker**s in an event slot;
 //!
 //! a **CompositionMob** without a usage code for every nested sequence, built the same way (a
@@ -30,7 +32,8 @@
 //! `ids::SOURCE_START_TAG`) are read the way they were written.
 //!
 //! Import reads the same structures (and the common variations: sequences inside sequences,
-//! selectors, operation groups around clips, legacy data definitions, essence groups, and Premiere
+//! selectors, operation groups around clips (nested gains multiply when one of them is
+//! constant), legacy data definitions, essence groups, and Premiere
 //! Pro's one video slot holding a nested scope with a segment per video track) into FilmCraft
 //! sequences (a composition that others use becomes a nested sequence), media items (linked by path; embedded audio is returned as WAV files for the
 //! caller to write) and markers.
