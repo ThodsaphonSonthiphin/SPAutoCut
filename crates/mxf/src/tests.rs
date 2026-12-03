@@ -504,3 +504,72 @@ fn a_drop_frame_timecode_at_the_end_of_the_range_formats() {
     }
     assert_eq!(Timecode { start: 107_892, rounded_base: 30, drop_frame: true }.format(), "01:00:00;00");
 }
+
+/// Replaces the first occurrence of `from` in `bytes` by `to` (the same length).
+fn replace_fixture_set(bytes: &mut [u8], from: &[u8], to: &[u8]) {
+    assert_eq!(from.len(), to.len());
+    let at = bytes.windows(from.len()).position(|w| w == from).unwrap();
+    bytes[at..at + to.len()].copy_from_slice(to);
+}
+
+/// [`build`] with one picture of `size` bytes, an unknown duration (so the picture is clip-wrapped)
+/// and an index whose EditUnitByteCount is 1 (in place of the index edit rate).
+fn one_byte_edit_units(size: usize) -> Vec<u8> {
+    let mut bytes = build(1, |_| vec![0; size], &[], &[]);
+    replace_fixture_set(&mut bytes, &[0x3f, 0x0b, 0, 8, 0, 0, 0, 25, 0, 0, 0, 1], &[0x3f, 0x05, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1]);
+    for seq in [21, 23] {
+        replace_fixture_set(&mut bytes, &sequence(seq, PICTURE_DEF, 1, seq + 10), &sequence(seq, PICTURE_DEF, -1, seq + 10));
+    }
+    replace_fixture_set(&mut bytes, &source_clip(31, PICTURE_DEF, 1, umid(2), 2), &source_clip(31, PICTURE_DEF, -1, umid(2), 2));
+    bytes
+}
+
+#[test]
+fn a_one_byte_edit_unit_cannot_split_a_clip_into_millions_of_pictures() {
+    // One picture KLV one byte longer than the edit-unit budget, indexed by a 1-byte EditUnitByteCount.
+    let plain = one_byte_edit_units(file::MAX_CLIP_EDIT_UNITS as usize + 1);
+    let file = open(plain.as_slice()).unwrap();
+    assert!(file.warnings.iter().any(|w| w.contains("edit units")), "{:?}", file.warnings);
+    let picture = file.tracks.iter().find(|t| t.kind == TrackKind::Picture).unwrap();
+    assert!(picture.samples.is_empty() && picture.display_order.is_empty());
+    assert_eq!(picture.wrapping, Wrapping::Clip);
+    assert!(file.track_of_kind(TrackKind::Sound).is_some());
+    // Without the sound, nothing playable is left.
+    let mut picture_only = plain.clone();
+    for at in picture_only.windows(16).enumerate().filter_map(|(i, k)| (k == SND_KEY).then_some(i)).collect::<Vec<_>>() {
+        picture_only[at + 12] = 0x7f;
+    }
+    match open(picture_only.as_slice()) {
+        Err(Error::Unsupported(text)) => assert!(text.contains("edit units"), "{text}"),
+        other => panic!("{:?}", other.map(|f| f.warnings)),
+    }
+    // Within the budget, the clip still splits into one picture per edit unit.
+    let small = one_byte_edit_units(100);
+    let file = open(small.as_slice()).unwrap();
+    let picture = file.tracks.iter().find(|t| t.kind == TrackKind::Picture).unwrap();
+    assert_eq!(picture.samples.len(), 100);
+    assert!(!file.warnings.iter().any(|w| w.contains("edit units")), "{:?}", file.warnings);
+}
+
+#[test]
+fn clip_wrapped_picture_tracks_share_an_edit_unit_budget() {
+    // Two picture tracks on the same clip-wrapped element, each half the budget plus one.
+    let size = file::MAX_CLIP_EDIT_UNITS as usize / 2 + 1;
+    let mut bytes = one_byte_edit_units(size);
+    replace_fixture_set(&mut bytes, &sequence(22, SOUND_DEF, 1, 32), &sequence(22, PICTURE_DEF, -1, 32));
+    replace_fixture_set(&mut bytes, &source_clip(32, SOUND_DEF, 1, umid(2), 3), &source_clip(32, PICTURE_DEF, -1, umid(2), 3));
+    replace_fixture_set(&mut bytes, &sequence(24, SOUND_DEF, 1, 34), &sequence(24, PICTURE_DEF, -1, 34));
+    replace_fixture_set(&mut bytes, &track(14, 3, 0x1601_0300, 24), &track(14, 3, 0x1501_0500, 24));
+
+    let file = open(&bytes).unwrap();
+    assert_eq!(file.tracks.len(), 2);
+    let first = &file.tracks[0];
+    let second = &file.tracks[1];
+    assert_eq!(first.kind, TrackKind::Picture);
+    assert_eq!(second.kind, TrackKind::Picture);
+    assert_eq!(first.samples.len(), size);
+    assert_eq!(first.display_order.len(), size);
+    assert!(second.samples.is_empty() && second.display_order.is_empty());
+    assert_eq!(second.wrapping, Wrapping::Clip);
+    assert!(file.warnings.iter().any(|w| w.contains("edit units")), "{:?}", file.warnings);
+}
