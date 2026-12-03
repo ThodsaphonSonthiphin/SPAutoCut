@@ -208,6 +208,14 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
                 }
             }),
         );
+        // macOS colour-matches the picture to each display once its Metal layer says what it is
+        // (sRGB); wgpu leaves it untagged and resets it on resize, so this runs every frame
+        cc.egui_ctx.on_end_pass(
+            "display-color",
+            Arc::new(|_| {
+                filmcraft_platform::display_color::tag_windows_srgb();
+            }),
+        );
         // the voice model (Voice Isolation, Enhance Voice) from <data dir>/models, on first use
         filmcraft_engine::voice_fx::install_loader();
         let mut session = Session::default();
