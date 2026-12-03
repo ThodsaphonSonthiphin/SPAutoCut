@@ -788,7 +788,9 @@ impl Av1Decoder {
 }
 
 /// An AV1 picture as a frame, its colour from `colour` (primaries, transfer, matrix, full range:
-/// a container's) or else the sequence header's.
+/// a container's) or else the sequence header's. A 4:4:4 picture with the identity matrix
+/// (`matrix_coefficients` 0) carries G, B and R planes: it becomes an RGBA frame, as the AVIF
+/// reader and VP9's RGB profiles do, not planes read as Y'CbCr.
 pub(crate) fn av1_frame(p: filmcraft_av1::Picture, colour: Option<(u8, u8, u8, bool)>) -> VideoFrame {
     use std::sync::Arc;
     let w = p.width as usize;
@@ -796,6 +798,17 @@ pub(crate) fn av1_frame(p: filmcraft_av1::Picture, colour: Option<(u8, u8, u8, b
     let (primaries, transfer, matrix, full) = colour.unwrap_or((p.color_primaries, p.transfer_characteristics, p.matrix_coefficients, p.full_range));
     // (shared with the hardware decoders: `hw_frame::av1_color`)
     let color = crate::hw_frame::av1_color(p.width, p.height, matrix, transfer, primaries, full);
+    if matrix == 0
+        && !p.mono_chrome
+        && (p.subsampling_x, p.subsampling_y) == (0, 0)
+        && let Some(rgba) = av1_gbr_rgba(&p, full)
+    {
+        // RGB code values, full range; a transfer the stream leaves unspecified is sRGB's
+        let transfer = filmcraft_color::Transfer::from_code(transfer).unwrap_or(filmcraft_color::Transfer::Srgb);
+        let mut frame = VideoFrame::rgba8(p.width, p.height, rgba);
+        frame.color = filmcraft_color::ColorInfo { range: filmcraft_color::Range::Full, transfer, ..color };
+        return frame;
+    }
     let chroma = match (p.subsampling_x, p.subsampling_y) {
         (1, 1) => filmcraft_frame::Chroma::C420,
         (1, 0) => filmcraft_frame::Chroma::C422,
@@ -815,6 +828,23 @@ pub(crate) fn av1_frame(p: filmcraft_av1::Picture, colour: Option<(u8, u8, u8, b
         filmcraft_frame::PixelData::Yuv16 { planes: [Arc::new(y), Arc::new(u), Arc::new(v)], chroma, bits: p.bit_depth as u32, alpha: None }
     };
     VideoFrame { width: p.width, height: p.height, data, color, par: (1, 1), pts: filmcraft_time::Tick::ZERO }
+}
+
+/// The RGBA of a 4:4:4 AV1 picture coded with the identity matrix: its planes are G, B and R.
+/// Limited-range codes are stretched to full range; deeper samples are rounded to 8 bits. `None`
+/// when a plane is smaller than the picture.
+pub(crate) fn av1_gbr_rgba(p: &filmcraft_av1::Picture, full: bool) -> Option<Vec<u8>> {
+    let n = (p.width as usize).saturating_mul(p.height as usize);
+    let [g, b, r] = &p.planes;
+    if g.len() < n || b.len() < n || r.len() < n {
+        return None;
+    }
+    let depth = u32::from(p.bit_depth.clamp(8, 16));
+    let max = (1u32 << depth) - 1;
+    // limited range: 16-235 at 8 bits, scaled to the depth
+    let (lo, hi) = if full { (0, max) } else { (16 << (depth - 8), 235 << (depth - 8)) };
+    let to8 = |v: u16| ((u32::from(v).clamp(lo, hi) - lo) * 255 + (hi - lo) / 2).checked_div(hi - lo).unwrap_or(0).min(255) as u8;
+    Some(g.iter().zip(b).zip(r).take(n).flat_map(|((&g, &b), &r)| [to8(r), to8(g), to8(b), 255]).collect())
 }
 
 impl VideoDecoder for Av1Decoder {

@@ -768,24 +768,11 @@ fn av1_picture(name: &str, av1c: &[u8], data: &[u8], colour: Option<(u8, u8, u8,
     }
     let (w, h) = (p.width, p.height);
     if matrix == 0 && !p.mono_chrome && (p.subsampling_x, p.subsampling_y) == (0, 0) {
-        return Ok(Pic { w, h, rgba: gbr_rgba(&p, full)? });
+        let rgba = crate::video::av1_gbr_rgba(&p, full).ok_or_else(|| MediaError::Decode("AV1 picture planes are smaller than the picture".into()))?;
+        return Ok(Pic { w, h, rgba });
     }
     let frame = crate::video::av1_frame(p, Some((primaries, transfer, matrix, full)));
     Ok(Pic { w, h, rgba: frame.to_rgba8() })
-}
-
-/// The RGBA of a 4:4:4 AV1 picture coded with the identity matrix: its planes are G, B and R.
-fn gbr_rgba(p: &filmcraft_av1::Picture, full: bool) -> Result<Vec<u8>> {
-    let n = (p.width as usize).saturating_mul(p.height as usize);
-    let [g, b, r] = &p.planes;
-    if g.len() < n || b.len() < n || r.len() < n {
-        return Err(MediaError::Decode("AV1 picture planes are smaller than the picture".into()));
-    }
-    let max = (1u32 << p.bit_depth.clamp(8, 16)) - 1;
-    // limited range: 16–235 at 8 bits, scaled to the depth
-    let (lo, hi) = if full { (0, max) } else { (16 << (p.bit_depth.clamp(8, 16) - 8), 235 << (p.bit_depth.clamp(8, 16) - 8)) };
-    let to8 = |v: u16| ((u32::from(v).clamp(lo, hi) - lo) * 255 + (hi - lo) / 2).checked_div(hi - lo).unwrap_or(0).min(255) as u8;
-    Ok(g.iter().zip(b).zip(r).take(n).flat_map(|((&g, &b), &r)| [to8(r), to8(g), to8(b), 255]).collect())
 }
 
 /// The clean aperture `[width, height, horizontal offset, vertical offset]` of `pic` (ISO/IEC

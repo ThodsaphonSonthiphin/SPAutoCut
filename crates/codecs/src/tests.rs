@@ -705,6 +705,45 @@ fn vp9_random_access_ignores_bogus_sync_flags() {
     }
 }
 
+/// AV1 4:4:4 with the identity matrix (`matrix_coefficients` 0) carries G, B and R planes: the
+/// frame shows those colours, as the AVIF reader does, not the planes read as Y'CbCr (AV189). No
+/// AV1 encoder at hand writes 4:4:4 GBR (libsvtav1 is 4:2:0 only), so the decoded picture is
+/// built here.
+#[test]
+fn av1_gbr_pictures_become_rgb() {
+    use filmcraft_frame::PixelData;
+    let pic = |bit_depth: u8, full: bool, [r, g, b]: [u16; 3]| filmcraft_av1::Picture {
+        width: 4,
+        height: 2,
+        bit_depth,
+        subsampling_x: 0,
+        subsampling_y: 0,
+        mono_chrome: false,
+        planes: [vec![g; 8], vec![b; 8], vec![r; 8]],
+        color_primaries: 1,
+        transfer_characteristics: 13,
+        matrix_coefficients: 0,
+        full_range: full,
+        pts: 0,
+        draft: false,
+    };
+    let rgb = |f: &filmcraft_frame::VideoFrame| f.to_rgba8()[..4].to_vec();
+    let f = crate::video::av1_frame(pic(8, true, [0xe0, 0x80, 0x20]), None);
+    assert!(matches!(f.data, PixelData::Rgba8(_)), "{}", f.format_label());
+    assert_eq!(rgb(&f), [0xe0, 0x80, 0x20, 255]);
+    assert_eq!((f.color.range, f.color.transfer), (filmcraft_color::Range::Full, filmcraft_color::Transfer::Srgb));
+    // 10 bits, full and limited range
+    assert_eq!(rgb(&crate::video::av1_frame(pic(10, true, [1023, 512, 0]), None)), [255, 128, 0, 255]);
+    assert_eq!(rgb(&crate::video::av1_frame(pic(10, false, [940, 64, 502]), None)), [255, 0, 128, 255]);
+    // the container's colour wins: a Y'CbCr matrix there means Y'CbCr planes
+    let f = crate::video::av1_frame(pic(8, true, [0xe0, 0x80, 0x20]), Some((1, 13, 1, true)));
+    assert!(matches!(f.data, PixelData::Yuv8 { .. }));
+    // short planes (never from the decoder) are not read past their end
+    let mut short = pic(8, true, [1, 2, 3]);
+    short.planes[2].truncate(3);
+    let _ = crate::video::av1_frame(short, None);
+}
+
 /// VP9 RGB (profile 1, colour space sRGB; planes G, B, R) decodes to RGBA in the right order.
 #[test]
 fn mkv_vp9_rgb() {
