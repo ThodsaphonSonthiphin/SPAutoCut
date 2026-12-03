@@ -50,3 +50,22 @@ export's `MixStream` continues its own state). The exported files are bit-identi
 (`settings_tests::loudness_mix_store_leaves_exported_files_bit_identical` hashes WAV, FLAC, AAC,
 MP3 and H.264 + AAC exports with and without the store). `examples/bench_loudness.rs` times WAV,
 AAC and H.264 exports with loudness on and off and prints a hash of each file.
+
+## Threads: background jobs on their own pool, AV191
+
+`export` runs on the rayon pool it is called in, so the determinism tests can run it on pools of
+any size and get the same file; its frames render on a pool of the export's own with as many
+threads (`Exporter::render_pool`, see `job.rs`), which leaves the caller's pool to the encoding
+side. Background jobs (exports, the export queue, Render Previews and proxies) call it through
+`on_own_threads`, which runs them on the background pool: one thread per core, made on first use
+and shared by every background job, so an export and Render Previews at once split the cores
+rather than each taking them all. A job capped below the cores (`max_threads`) gets a pool of
+that many threads of its own and, as before, no render pool or decode-ahead thread. From a plain
+thread they would otherwise run on the global pool, where the monitors render their frames, and
+those frames would queue behind the export's work for as long as it ran.
+
+Each thread of those pools runs the hook of `register_background_thread_start` as it starts, and
+so do the render pool and decode-ahead thread of an export run there: on macOS
+`filmcraft-platform` lowers them to the default QoS class at relative priority −15
+([ADR 0002](../../docs/adr/0002-background-thread-priority.md)). Render pools stay per export:
+frame tasks of two exports on one shared pool could wait on each other's GPU renderers.

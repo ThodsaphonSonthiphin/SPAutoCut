@@ -85,6 +85,7 @@ same-file = "1.0.6"
 
 [dev-dependencies]
 filmcraft-testkit = { workspace = true }
+rayon = { workspace = true }
 # test templates made in code (with the `effectcraft` feature)
 filmcraft-effectcraft = { workspace = true, features = ["test-support"] }
 filmcraft-dng = { workspace = true, features = ["writer"] }

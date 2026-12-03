@@ -524,6 +524,136 @@ fn max_threads_does_not_change_the_file() {
     }
 }
 
+// ------------------------------------------------------------------ background jobs (AV191)
+
+#[test]
+fn own_threads_are_a_pool_of_their_own() {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let (n, name) = on_own_threads(0, || (rayon::current_num_threads(), std::thread::current().name().map(str::to_owned)));
+    assert_eq!(n, cores, "one thread per core unless asked");
+    assert!(name.as_deref().is_some_and(|n| n.starts_with("filmcraft-export-")), "{name:?}");
+    assert_eq!(on_own_threads(2, rayon::current_num_threads), 2.min(cores));
+    assert_eq!(on_own_threads(u32::MAX, rayon::current_num_threads), cores, "never more threads than cores");
+}
+
+/// Two background jobs at once (an export and Render Previews) split the cores: each made a pool of
+/// one thread per core, so together they ran twice as many threads as there are cores.
+#[test]
+fn background_jobs_share_one_pool() {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // a pool per job would run every job on a thread never seen before
+    let threads: std::collections::HashSet<_> = (0..=cores).map(|_| on_own_threads(0, || std::thread::current().id())).collect();
+    assert!(threads.len() <= cores, "{} threads for {} jobs on {cores} cores", threads.len(), cores + 1);
+    let together = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..2).map(|_| s.spawn(|| on_own_threads(0, rayon::current_num_threads))).collect();
+        jobs.into_iter().filter_map(|j| j.join().ok()).collect::<Vec<_>>()
+    });
+    assert_eq!(together, vec![cores, cores], "both jobs on the same pool of one thread per core");
+}
+
+/// A shared pool that could not be made (no threads to be had) was remembered as none for good, so
+/// every later background job rendered on the global pool beside the monitors.
+#[test]
+fn a_shared_pool_that_could_not_be_made_is_tried_again() {
+    let slot = std::sync::Mutex::new(None);
+    assert_eq!(crate::background::made_once(&slot, || None::<u32>), None);
+    assert_eq!(crate::background::made_once(&slot, || Some(7)).as_deref(), Some(&7), "tried again");
+    assert_eq!(crate::background::made_once(&slot, || Some(8)).as_deref(), Some(&7), "made once it worked");
+}
+
+/// Threads that ran the background hook, with their names (every test of this binary registers the
+/// same hook: a second registration replaces the first).
+static STARTED: std::sync::Mutex<Vec<(std::thread::ThreadId, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn note_background_start() {
+    let t = std::thread::current();
+    STARTED.lock().unwrap().push((t.id(), t.name().unwrap_or("").to_string()));
+}
+
+fn ran_the_hook(id: std::thread::ThreadId) -> bool {
+    STARTED.lock().unwrap().iter().any(|(t, _)| *t == id)
+}
+
+#[test]
+fn own_threads_run_the_background_hook_as_they_start() {
+    // a capped job makes its pool now, after the hook is in; the shared pool may have been made by
+    // another test before it
+    if std::thread::available_parallelism().map_or(1, |n| n.get()) < 2 {
+        return;
+    }
+    crate::register_background_thread_start(note_background_start);
+    let workers: std::collections::HashSet<_> = on_own_threads(1, || (0..64).into_par_iter().map(|_| std::thread::current().id()).collect());
+    assert!(!workers.is_empty() && workers.iter().all(|w| ran_the_hook(*w)), "every thread of the pool ran the hook");
+    assert!(!ran_the_hook(std::thread::current().id()), "the calling thread keeps its priority");
+}
+
+/// Remembers every thread that asked for a source: its id and name.
+struct Asking<'a> {
+    inner: &'a SourceMap,
+    threads: std::sync::Mutex<std::collections::HashMap<std::thread::ThreadId, String>>,
+}
+
+impl SourceProvider for Asking<'_> {
+    fn source(&self, item: ItemId) -> Option<SharedSource> {
+        let t = std::thread::current();
+        self.threads.lock().unwrap().insert(t.id(), t.name().unwrap_or("").to_string());
+        self.inner.source(item)
+    }
+}
+
+/// An export run as a background job keeps AutoCut's render pool, decode-ahead thread and
+/// encoding side: its frames render on the export's own pool, every thread of the job (the
+/// background pool's, the render pool's, the decode-ahead thread) runs the background hook, and
+/// the file is the one an export from a plain thread writes, whose threads do not run it.
+#[test]
+fn a_background_export_keeps_its_render_pool_and_lowers_all_its_threads() {
+    crate::register_background_thread_start(note_background_start);
+    let (p, seq, m) = project();
+    let settings = |name: &str| ExportSettings { format: Format::H264, path: tmp(name), include_audio: true, ..Default::default() };
+    let run = |background: bool, s: &ExportSettings| {
+        let asking = Asking { inner: &m, threads: Default::default() };
+        // from a thread of its own, as the engine runs a job
+        std::thread::scope(|t| {
+            t.spawn(|| {
+                let export = || export(&p, seq, s, &asking, &Progress::default());
+                if background { on_own_threads(0, export) } else { export() }
+            })
+            .join()
+            .unwrap()
+        })
+        .unwrap();
+        asking.threads.into_inner().unwrap()
+    };
+    let plain = settings("bg-plain.mp4");
+    let asked = run(false, &plain);
+    assert!(asked.values().any(|n| n.starts_with("filmcraft-export-render-")), "frames rendered on {asked:?}");
+    assert!(asked.keys().all(|t| !ran_the_hook(*t)), "an export from a plain thread ran the hook on {asked:?}");
+    let job = settings("bg-job.mp4");
+    let asked = run(true, &job);
+    assert!(asked.values().any(|n| n.starts_with("filmcraft-export-render-")), "frames rendered on {asked:?}");
+    assert!(asked.keys().all(|t| ran_the_hook(*t)), "a thread of the job kept its priority: {asked:?}");
+    assert!(std::fs::read(&job.path).unwrap() == std::fs::read(&plain.path).unwrap(), "the background pool changed the file");
+}
+
+/// A job capped below the cores keeps to its cap on its own pool (no render pool, no decode-ahead
+/// thread), and gives the same file.
+#[test]
+fn a_capped_background_export_keeps_to_its_cap() {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    if cores < 3 {
+        return;
+    }
+    let (p, seq, m) = project();
+    let noting = Noting::new(&m);
+    let settings = ExportSettings { format: Format::Mjpeg, path: tmp("bg-capped.mov"), include_audio: false, max_threads: 2, ..Default::default() };
+    on_own_threads(settings.max_threads, || export(&p, seq, &settings, &noting, &Progress::default())).unwrap();
+    assert_eq!(noting.most.load(Ordering::SeqCst), 2);
+    assert!(noting.threads.lock().unwrap().len() <= 2, "{} threads asked for frames", noting.threads.lock().unwrap().len());
+    let uncapped = ExportSettings { max_threads: 0, path: tmp("bg-uncapped.mov"), ..settings.clone() };
+    on_own_threads(0, || export(&p, seq, &uncapped, &m, &Progress::default())).unwrap();
+    assert!(std::fs::read(&settings.path).unwrap() == std::fs::read(&uncapped.path).unwrap(), "the cap changed the file");
+}
+
 #[test]
 fn max_threads_is_a_setting_of_the_json_interface() {
     let s: ExportSettings = serde_json::from_str(r#"{"format":"mjpeg","maxThreads":2}"#).unwrap();

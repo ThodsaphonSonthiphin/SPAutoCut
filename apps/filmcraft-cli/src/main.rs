@@ -1536,8 +1536,16 @@ fn register_gpu_frame_renderer() {
 }
 
 fn register_hardware_decoders() -> filmcraft_platform::Availability {
-    filmcraft_platform::register()
+    let available = filmcraft_platform::register();
+    // Headless exports have no monitors to make way for: their background-pool threads keep the
+    // normal priority (ADR 0002 lowers them in the app). Lowered, a 20 s 1080p H.264 export took
+    // 20-30 % longer here while other builds kept the machine busy (AV191).
+    filmcraft_export::register_background_thread_start(keep_thread_priority);
+    available
 }
+
+/// The CLI's background-thread hook: the thread keeps its priority.
+fn keep_thread_priority() {}
 
 /// `path` made absolute against the working directory, as the project stores it. Unlike
 /// `canonicalize`, `std::path::absolute` keeps symlinks and adds no Windows verbatim `\\?\`

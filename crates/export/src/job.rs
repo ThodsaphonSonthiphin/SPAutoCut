@@ -71,6 +71,13 @@
 //!   The file does not change: where a frame is drawn does not change its pixels. With
 //!   [`ExportSettings::max_threads`] set the export keeps to the pool it was capped to: no pool of
 //!   its own, and no thread decoding ahead (below), so it uses no more threads than asked.
+//! * **Background jobs** ([`crate::on_own_threads`]) call the export on the shared background
+//!   pool, which is then the caller's pool: the encoding side runs there, the frames on the
+//!   export's render pool, as above. The render pool and the decode-ahead thread of such an export
+//!   run the background-thread hook as they start, like the background pool's own threads (the
+//!   platform layer lowers their priority, ADR 0002); an export called from any other thread
+//!   keeps its priority. Render pools stay per export: frame tasks of two exports on one pool could
+//!   wait on each other's GPU renderers (`tests/renderer_reentrancy.rs`).
 //!
 //! # Decoding ahead
 //!
@@ -164,14 +171,27 @@ pub(crate) fn overlap_batch(batch: i64, frame_bytes: u64, budget: u64) -> i64 {
 }
 
 /// A thread pool for one export's frames (see "A pool of its own for the render" in the module
-/// docs): as many threads as the pool the export is called from (rayon's global pool, or the one
-/// a caller installed). `None` where no thread can be started (wasm, or the system refused):
-/// frames then render on the caller's pool, as before.
+/// docs): as many threads as the pool the export is called from (rayon's global pool, the shared
+/// background pool, or the one a caller installed). The threads of a background job's export run
+/// the background-thread hook as they start ([`crate::register_background_thread_start`]). `None`
+/// where no thread can be started (wasm, or the system refused): frames then render on the
+/// caller's pool, as before.
 fn build_render_pool() -> Option<Arc<rayon::ThreadPool>> {
     if cfg!(target_arch = "wasm32") {
         return None;
     }
-    rayon::ThreadPoolBuilder::new().num_threads(rayon::current_num_threads()).thread_name(|i| format!("filmcraft-export-render-{i}")).build().ok().map(Arc::new)
+    let background = crate::background::on_background_thread();
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(rayon::current_num_threads())
+        .thread_name(|i| format!("filmcraft-export-render-{i}"))
+        .start_handler(move |_| {
+            if background {
+                crate::background::enter_background_thread();
+            }
+        })
+        .build()
+        .ok()
+        .map(Arc::new)
 }
 
 /// Run `f` (a frame render) on `pool`, or right here when there is none.
@@ -229,7 +249,12 @@ fn warm_ahead<'scope>(
     pictures: &'scope Arc<crate::ahead::Pictures>,
     cancel: &'scope AtomicBool,
 ) {
+    // a background job's thread, like the one that makes it (ADR 0002)
+    let background = crate::background::on_background_thread();
     let spawned = std::thread::Builder::new().name("filmcraft-export-decode-ahead".into()).spawn_scoped(ts, move || {
+        if background {
+            crate::background::enter_background_thread();
+        }
         let _ = catch_unwind(AssertUnwindSafe(|| {
             for fi in from..to {
                 if cancel.load(Ordering::Relaxed) {

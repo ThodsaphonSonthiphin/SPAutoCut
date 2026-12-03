@@ -19,6 +19,8 @@ mod aac_out;
 pub use aac_out::encode_m4a;
 mod ahead;
 mod audio_out;
+mod background;
+pub use background::{on_own_threads, register_background_thread_start};
 mod captions_out;
 mod chapters_out;
 mod deflate;
@@ -2354,17 +2356,30 @@ pub fn encode_still_with(format: Format, rgba: Vec<u8>, w: u32, h: u32, alpha: b
 
 /// A pool of `max_threads` threads to run an export on, or `None` when it should run where it is:
 /// no cap (0), a cap that is not below the pool the caller is in already, or no threads to spare
-/// (the browser).
+/// (the browser). Called from a background job's thread, its threads are the job's too
+/// ([`on_own_threads`]).
 fn capped_pool(max_threads: u32) -> Option<rayon::ThreadPool> {
     let cap = max_threads as usize;
     if cap == 0 || cap >= rayon::current_num_threads() || cfg!(target_arch = "wasm32") {
         return None;
     }
-    rayon::ThreadPoolBuilder::new().num_threads(cap).thread_name(|i| format!("filmcraft-export-{i}")).build().ok()
+    let background = background::on_background_thread();
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(cap)
+        .thread_name(|i| format!("filmcraft-export-{i}"))
+        .start_handler(move |_| {
+            if background {
+                background::enter_background_thread();
+            }
+        })
+        .build()
+        .ok()
 }
 
 /// Run an export (blocking; call from a worker thread). With `settings.max_threads` set it runs on
 /// a pool of that many threads, so its rendering and software encoding use at most that many cores.
+/// `export` renders on the rayon pool it is called in (the determinism tests run it on pools of any
+/// size and get the same file); background jobs call it through [`on_own_threads`].
 pub fn export(project: &Arc<Project>, seq: ItemId, settings: &ExportSettings, sources: &dyn SourceProvider, progress: &Progress) -> Result<Report> {
     match capped_pool(settings.max_threads) {
         Some(pool) => pool.install(|| export_here(project, seq, settings, sources, progress)),
