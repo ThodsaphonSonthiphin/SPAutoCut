@@ -876,6 +876,8 @@ pub(crate) struct Sent {
 
 struct Snapshot {
     project: Arc<Project>,
+    /// The media pool the project's stored paths resolve through ([`crate::doc_path`]).
+    media: Arc<crate::MediaPool>,
     revision: u64,
     path: Option<String>,
     /// The file at `path` as the session last opened or saved it ([`JournalMeta::based_on`]).
@@ -1002,8 +1004,8 @@ impl Persistence {
         })
     }
 
-    pub(crate) fn send_dirty(&self, project: Arc<Project>, revision: u64, path: Option<String>, based_on: Option<FileStamp>) {
-        let _ = self.tx.send(Msg::Dirty(Snapshot { project, revision, path, based_on }));
+    pub(crate) fn send_dirty(&self, project: Arc<Project>, media: Arc<crate::MediaPool>, revision: u64, path: Option<String>, based_on: Option<FileStamp>) {
+        let _ = self.tx.send(Msg::Dirty(Snapshot { project, media, revision, path, based_on }));
     }
 
     pub(crate) fn send_clean(&self) {
@@ -1229,7 +1231,10 @@ impl Worker {
     fn write_journal(&mut self) {
         let Some(s) = &self.latest else { return };
         let t0 = Instant::now();
-        let bytes = filmcraft_format::encode(&s.project, false);
+        // Recovery installs the snapshot with `meta.project_path` as its document: stored paths
+        // are relative to the project's own file (#3067).
+        let stored = crate::doc_path::project_for_document(&s.project, s.path.as_deref(), |p| s.media.follow(p));
+        let bytes = filmcraft_format::encode(&stored, false);
         let serialize_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let t1 = Instant::now();
         let unix = unix_now();
@@ -1268,7 +1273,7 @@ impl Worker {
     fn auto_save(&mut self) -> Result<PathBuf, String> {
         let Some(s) = &self.latest else { return Err("nothing to save".into()) };
         // (owned: saving the project below updates `self.latest`)
-        let (project, revision, project_path) = (s.project.clone(), s.revision, s.path.clone());
+        let (project, media, revision, project_path) = (s.project.clone(), s.media.clone(), s.revision, s.path.clone());
         let scratch =
             crate::project_tools::trusted_scratch(project.settings.scratch.auto_save.as_deref(), project_path.as_deref(), &self.prefs.scratch_folders);
         let (dir, name) = match (&project_path, scratch) {
@@ -1283,11 +1288,15 @@ impl Worker {
             }
             (None, _) => (self.data_dir.join(names::AUTO_SAVE_DIR), project.name.clone()),
         };
+        let unix = unix_now();
         let t0 = Instant::now();
-        let bytes = filmcraft_format::encode(&project, false);
+        // Stored paths are relative to the file holding them: the timestamped copy in the
+        // auto-save folder, and the project file when Auto Save also saves the project (#3067).
+        let dst = dir.join(names::auto_save_name(&name, unix, (self.local_offset)(unix)));
+        let stored = crate::doc_path::project_for_document(&project, dst.to_str(), |p| media.follow(p));
+        let bytes = filmcraft_format::encode(&stored, false);
         let serialize_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let t1 = Instant::now();
-        let unix = unix_now();
         let r = names::write_auto_save(&dir, &name, unix, (self.local_offset)(unix), &bytes, self.prefs.max_versions as usize);
         let write_ms = t1.elapsed().as_secs_f64() * 1000.0;
         match r {
@@ -1297,6 +1306,8 @@ impl Worker {
                 if self.prefs.save_current_project
                     && let Some(p) = &project_path
                 {
+                    let stored = crate::doc_path::project_for_document(&project, Some(p.as_str()), |x| media.follow(x));
+                    let bytes = filmcraft_format::encode(&stored, false);
                     match filmcraft_format::atomic_write(Path::new(p), &bytes) {
                         Ok(()) => {
                             // later journals of this state build on the file just written

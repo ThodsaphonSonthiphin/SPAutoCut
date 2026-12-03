@@ -121,6 +121,129 @@ fn new_project_answers_with_its_name_and_revision() {
     assert_eq!(r["name"], "Untitled", "the default name");
 }
 
+/// Media paths are stored relative to the project file, so the project and the media beside it
+/// keep working when the folder moves to another drive, share or machine (#3067). Files from
+/// older builds hold absolute paths and open the same as before.
+#[test]
+fn media_paths_are_stored_relative_to_the_project_file() {
+    let d = temp_dir("rel-paths");
+    let media = d.join("media");
+    std::fs::create_dir_all(&media).unwrap();
+    let clip = media.join("clip.mov");
+    crate::media_test_util::make_movie(&clip, filmcraft_media::DemoScene::OceanSunset, 64, 36, 4);
+    let mut s = Session::default();
+    let r = s.execute("file.import", json!({"paths": [clip.to_string_lossy()]})).unwrap();
+    assert_eq!(r["errors"], json!([]), "{r}");
+    let item = filmcraft_project::ItemId(r["items"][0].as_u64().unwrap());
+    let proj = d.join("cut.fcproj");
+    s.execute("file.saveAs", json!({"path": proj.to_string_lossy()})).unwrap();
+    // the file holds the relative form; the session keeps the path it imported
+    let loaded = filmcraft_format::decode(&std::fs::read(&proj).unwrap()).unwrap();
+    let m = loaded.project.item(item).and_then(|i| i.as_media()).unwrap();
+    assert_eq!(m.media, filmcraft_project::MediaRef::File { path: "media/clip.mov".into() });
+    assert!(
+        matches!(&s.project.item(item).unwrap().as_media().unwrap().media, filmcraft_project::MediaRef::File { path } if path == clip.to_string_lossy().as_ref())
+    );
+    // Save As to another folder rebases the stored path, it does not blindly copy it.
+    let other = d.join("nested").join("saveas.fcproj");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    s.execute("file.saveAs", json!({"path": other.to_string_lossy()})).unwrap();
+    let loaded = filmcraft_format::decode(&std::fs::read(&other).unwrap()).unwrap();
+    let m = loaded.project.item(item).and_then(|i| i.as_media()).unwrap();
+    assert_eq!(m.media, filmcraft_project::MediaRef::File { path: "../media/clip.mov".into() });
+    // Move the whole folder: the moved project opens with its media found.
+    // Windows does not rename a folder with files open in it: close the session first.
+    drop(s);
+    let moved = temp_dir("rel-paths-moved");
+    std::fs::remove_dir(&moved).unwrap();
+    std::fs::rename(&d, &moved).unwrap();
+    let mut t = Session::default();
+    let r = t.execute("file.open", json!({"path": moved.join("cut.fcproj").to_string_lossy()})).unwrap();
+    assert_eq!(r["missingMedia"], json!(0), "{r}");
+    let m = t.project.item(item).and_then(|i| i.as_media()).unwrap();
+    assert_eq!(m.media, filmcraft_project::MediaRef::File { path: moved.join("media").join("clip.mov").to_string_lossy().into_owned() });
+    assert!(t.media.full_res_source(&t.project, item, &*t.services).is_some(), "the moved media opens");
+    assert_eq!(t.media.offline_status(item), None);
+    // the Save As copy in the moved folder finds it too
+    let mut n = Session::default();
+    let r = n.execute("file.open", json!({"path": moved.join("nested").join("saveas.fcproj").to_string_lossy()})).unwrap();
+    assert_eq!(r["missingMedia"], json!(0), "{r}");
+    // A file written by an older build holds absolute paths; it opens and finds its media too.
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(moved.join("cut.fcproj")).unwrap()).unwrap();
+    doc["project"]["items"][item.0.to_string()]["kind"]["Media"]["media"]["File"]["path"] = json!(moved.join("media").join("clip.mov").to_string_lossy());
+    let old = moved.join("old.fcproj");
+    std::fs::write(&old, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let mut u = Session::default();
+    let r = u.execute("file.open", json!({"path": old.to_string_lossy()})).unwrap();
+    assert_eq!(r["missingMedia"], json!(0), "{r}");
+    let _ = std::fs::remove_dir_all(&moved);
+}
+
+/// A project an older build saved holds absolute media paths: it opens with exactly those paths in
+/// the session and every item reads its file, as before AV192; a path to a file that is not there
+/// stays as stored and reads as missing; and the project file is left untouched until it is saved.
+/// Saving then stores the media beside it relative to it, and the media elsewhere the way that
+/// resolves back to the same file.
+#[test]
+fn projects_with_absolute_media_paths_open_and_resolve_as_before() {
+    let d = temp_dir("abs-paths");
+    let (inside, outside) = (d.join("project").join("media"), d.join("library"));
+    std::fs::create_dir_all(&inside).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let (a, b) = (inside.join("a.mov"), outside.join("b.mov"));
+    crate::media_test_util::make_movie(&a, filmcraft_media::DemoScene::OceanSunset, 64, 36, 4);
+    crate::media_test_util::make_movie(&b, filmcraft_media::DemoScene::CityNight, 64, 36, 4);
+    let gone = outside.join("gone.mov");
+    let mut s = Session::default();
+    let r = s.execute("file.import", json!({"paths": [a.to_string_lossy(), b.to_string_lossy()]})).unwrap();
+    assert_eq!(r["errors"], json!([]), "{r}");
+    let ids: Vec<filmcraft_project::ItemId> = r["items"].as_array().unwrap().iter().map(|v| filmcraft_project::ItemId(v.as_u64().unwrap())).collect();
+    assert_eq!(ids.len(), 2);
+    let proj = d.join("project").join("cut.fcproj");
+    s.execute("file.saveAs", json!({"path": proj.to_string_lossy()})).unwrap();
+    // the project as an older build wrote it: every path absolute, one of them to a missing file
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&proj).unwrap()).unwrap();
+    let file = |id: filmcraft_project::ItemId| format!("/project/items/{}/kind/Media/media/File/path", id.0);
+    *doc.pointer_mut(&file(ids[0])).unwrap() = json!(a.to_string_lossy());
+    *doc.pointer_mut(&file(ids[1])).unwrap() = json!(b.to_string_lossy());
+    let old = d.join("project").join("old.fcproj");
+    let bytes = serde_json::to_vec(&doc).unwrap();
+    std::fs::write(&old, &bytes).unwrap();
+    let mut missing = doc.clone();
+    *missing.pointer_mut(&file(ids[1])).unwrap() = json!(gone.to_string_lossy());
+    let old_missing = d.join("project").join("old-missing.fcproj");
+    std::fs::write(&old_missing, serde_json::to_vec(&missing).unwrap()).unwrap();
+
+    let mut t = Session::default();
+    let r = t.execute("file.open", json!({"path": old.to_string_lossy()})).unwrap();
+    assert_eq!(r["missingMedia"], json!(0), "{r}");
+    for (id, path) in ids.iter().zip([&a, &b]) {
+        let m = t.project.item(*id).and_then(|i| i.as_media()).unwrap();
+        assert_eq!(m.media, filmcraft_project::MediaRef::File { path: path.to_string_lossy().into_owned() }, "the stored absolute path, as it was");
+        assert_eq!(t.media.follow(&path.to_string_lossy()), Ok(path.to_string_lossy().into_owned()));
+        assert!(t.media.full_res_source(&t.project, *id, &*t.services).is_some(), "{} opens", path.display());
+    }
+    assert_eq!(std::fs::read(&old).unwrap(), bytes, "opening does not rewrite the file");
+
+    let mut u = Session::default();
+    let r = u.execute("file.open", json!({"path": old_missing.to_string_lossy()})).unwrap();
+    assert_eq!(r["missingMedia"], json!(1), "{r}");
+    let m = u.project.item(ids[1]).and_then(|i| i.as_media()).unwrap();
+    assert_eq!(m.media, filmcraft_project::MediaRef::File { path: gone.to_string_lossy().into_owned() }, "a missing file keeps its stored path");
+
+    // saved again: beside the project relative to it, elsewhere relative too where that resolves back
+    t.execute("file.save", json!({})).unwrap();
+    let loaded = filmcraft_format::decode(&std::fs::read(&old).unwrap()).unwrap();
+    let stored = |id: filmcraft_project::ItemId| match &loaded.project.item(id).and_then(|i| i.as_media()).unwrap().media {
+        filmcraft_project::MediaRef::File { path } => path.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(stored(ids[0]), "media/a.mov");
+    let b_stored = stored(ids[1]);
+    assert_eq!(crate::doc_path::resolve(&b_stored, Some(&old)), Ok(b.to_string_lossy().into_owned()), "{b_stored}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Opening the demo after a saved project must not keep that path: Save would overwrite it.
 #[test]
 fn open_demo_project_clears_saved_path_so_save_does_not_overwrite() {

@@ -312,6 +312,19 @@ have no identity, so relinking them skips the fingerprint check.
   `craft-docpath`); a relative path is taken from the document's folder. Other paths (another
   computer, a device) count as missing: the item shows the offline slate, the open says why, and
   the Link Media dialog lists it. A file imported or linked in this session is opened as given.
+- **Paths are written relative to the file** (AV192, upstream #3067). Save, Save As, Save a Copy,
+  auto-saves, the recovery journal, project templates, Export Selection as Project and the
+  Project Manager write each media and proxy path relative to the file they write (`media/a.mov`,
+  `../Footage/b.mov`) whenever that resolves back to the same file, so a project folder moved
+  with its media to another folder, drive or computer opens with its media found. A path with
+  no relative form (on Windows another drive, or another share) stays absolute; on macOS and
+  Linux every local path has one, so media elsewhere on the disk or on another volume is written
+  relative too (`../../Volumes/Drive/b.mov`). At open every stored path is resolved to its
+  file, so the session holds absolute paths; a project written by an older build (absolute
+  paths) opens and resolves exactly as before. Interchange exports (FCP XML, EDL, AAF, ALE…)
+  write the resolved absolute files, since other apps open them. A project file moved on its
+  own, without its media, finds that media missing until Link Media reconnects it (an older
+  build's absolute paths kept working there).
 
 ### Link Media
 

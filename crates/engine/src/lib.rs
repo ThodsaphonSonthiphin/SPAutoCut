@@ -1036,7 +1036,7 @@ impl Session {
             return;
         }
         if dirty {
-            p.send_dirty(self.project.clone(), self.revision, self.path.clone(), cur.based_on.clone());
+            p.send_dirty(self.project.clone(), self.media.clone(), self.revision, self.path.clone(), cur.based_on.clone());
         } else {
             p.send_clean();
         }
