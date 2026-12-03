@@ -30,8 +30,14 @@ impl Tick {
     pub const MAX: Tick = Tick(i64::MAX / 4);
     pub const MIN: Tick = Tick(i64::MIN / 4);
 
+    /// Seconds to ticks, rounded to the nearest tick and clamped to [`Tick::MIN`]..=[`Tick::MAX`].
+    /// Infinities clamp to the matching bound, and NaN gives [`Tick::ZERO`].
     pub fn from_seconds_f64(s: f64) -> Tick {
-        Tick((s * TICKS_PER_SECOND as f64).round() as i64)
+        let ticks = (s * TICKS_PER_SECOND as f64).round();
+        if ticks.is_nan() {
+            return Tick::ZERO;
+        }
+        Tick((ticks as i64).clamp(Tick::MIN.0, Tick::MAX.0))
     }
     pub fn seconds(self) -> f64 {
         self.0 as f64 / TICKS_PER_SECOND as f64
@@ -420,6 +426,10 @@ pub fn format_timecode_frames(frame: i64, rate: FrameRate, drop_frame: bool) -> 
 }
 
 /// Format a tick according to a display mode.
+///
+/// [`TimeDisplay::AudioSamples`] pads the sample field to the digit count of `sample_rate - 1`, with
+/// at least five digits, so every position at one sample rate has the same width
+/// (`00:00:01:000000` at 192 kHz).
 pub fn format_time(t: Tick, rate: FrameRate, drop_frame: bool, display: TimeDisplay, sample_rate: i64) -> String {
     let frame = rate.frame_at(t);
     match display {
@@ -437,7 +447,8 @@ pub fn format_time(t: Tick, rate: FrameRate, drop_frame: bool, display: TimeDisp
             let tps = TICKS_PER_SECOND.unsigned_abs();
             let secs = a / tps;
             let rem = Tick((a % tps) as i64).to_units_floor(sample_rate);
-            format!("{}{:02}:{:02}:{:02}:{rem:05}", if neg { "-" } else { "" }, secs / 3600, (secs / 60) % 60, secs % 60)
+            let width = sample_field_width(sample_rate);
+            format!("{}{:02}:{:02}:{:02}:{rem:0width$}", if neg { "-" } else { "" }, secs / 3600, (secs / 60) % 60, secs % 60)
         }
         TimeDisplay::Seconds => {
             let s = format!("{:.3}", t.seconds());
@@ -445,6 +456,12 @@ pub fn format_time(t: Tick, rate: FrameRate, drop_frame: bool, display: TimeDisp
             if s == "-0.000" { "0.000".to_string() } else { s }
         }
     }
+}
+
+/// Digits in the sample field of [`TimeDisplay::AudioSamples`]: the digit count of
+/// `sample_rate - 1`, at least five.
+fn sample_field_width(sample_rate: i64) -> usize {
+    sample_rate.saturating_sub(1).checked_ilog10().map_or(1, |d| d as usize + 1).max(5)
 }
 
 /// Error from [`parse_timecode`].
@@ -733,6 +750,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn seconds_outside_the_tick_range_clamp_to_its_bounds() {
+        let beyond = Tick::MAX.seconds() * 2.0;
+        assert_eq!(Tick::from_seconds_f64(beyond), Tick::MAX);
+        assert_eq!(Tick::from_seconds_f64(-beyond), Tick::MIN);
+        assert_eq!(Tick::from_seconds_f64(f64::INFINITY), Tick::MAX);
+        assert_eq!(Tick::from_seconds_f64(f64::NEG_INFINITY), Tick::MIN);
+        assert!(Tick::from_seconds_f64(Tick::MAX.seconds()) <= Tick::MAX);
+        assert!(Tick::from_seconds_f64(Tick::MIN.seconds()) >= Tick::MIN);
+        assert_eq!(Tick::from_seconds_f64(f64::NAN), Tick::ZERO);
+        assert_eq!(Tick::from_seconds_f64(1.5), Tick(TICKS_PER_SECOND * 3 / 2));
+    }
+
+    #[test]
+    fn audio_samples_width_follows_the_sample_rate() {
+        let r = FrameRate::FPS_24;
+        let last_sample = |rate: i64| Tick::from_units(rate - 1, rate);
+        for rate in SAMPLE_RATES.iter().copied().chain([176_400]) {
+            let first = format_time(Tick::ZERO, r, false, TimeDisplay::AudioSamples, rate);
+            let last = format_time(last_sample(rate), r, false, TimeDisplay::AudioSamples, rate);
+            assert_eq!(first.len(), last.len(), "rate {rate}: `{first}` and `{last}` differ in width");
+        }
+        assert_eq!(format_time(Tick::ZERO, r, false, TimeDisplay::AudioSamples, 192_000), "00:00:00:000000");
+        assert_eq!(format_time(last_sample(192_000), r, false, TimeDisplay::AudioSamples, 192_000), "00:00:00:191999");
+        assert_eq!(format_time(last_sample(176_400), r, false, TimeDisplay::AudioSamples, 176_400), "00:00:00:176399");
+        assert_eq!(format_time(last_sample(96_000), r, false, TimeDisplay::AudioSamples, 96_000), "00:00:00:95999");
+        assert_eq!(format_time(Tick(-TICKS_PER_SECOND), r, false, TimeDisplay::AudioSamples, 96_000), "-00:00:01:00000");
+        assert_eq!(format_time(Tick(TICKS_PER_SECOND), r, false, TimeDisplay::AudioSamples, 192_000), "00:00:01:000000");
+        assert_eq!(format_time(Tick::ZERO, r, false, TimeDisplay::AudioSamples, 0), "00:00:00:00000");
+        assert_eq!(format_time(Tick::ZERO, r, false, TimeDisplay::AudioSamples, i64::MIN), "00:00:00:00000");
+        assert_eq!(format_time(Tick::ZERO, r, false, TimeDisplay::AudioSamples, 1_000_000), "00:00:00:000000");
+        assert_eq!(format_time(Tick::ZERO, r, false, TimeDisplay::AudioSamples, 1_000_001), "00:00:00:0000000");
     }
 
     #[test]
