@@ -92,8 +92,9 @@ impl WavSource {
                     }
                     fmt = Some((tag, ch, rate, bits));
                 }
-                // ds64: riffSize u64, dataSize u64, sampleCount u64, ...
-                b"ds64" if clen >= 16 => {
+                // ds64: riffSize u64, dataSize u64, sampleCount u64, ... EBU Tech 3306 places it
+                // first after WAVE: the sizes come from the first one, a later one is ignored.
+                b"ds64" if clen >= 16 && ds64_data.is_none() => {
                     let b = read_range(&*reader, body + 8, 8).map_err(io)?;
                     ds64_data = Some(u64::from(le32(&b, 0)) | u64::from(le32(&b, 4)) << 32);
                 }
@@ -360,5 +361,43 @@ mod tests {
         let mut wav = write_wav16(&[0.0; 2], 1, 48_000);
         wav[24..28].copy_from_slice(&(crate::MAX_AUDIO_SAMPLE_RATE + 1).to_le_bytes());
         assert!(WavSource::parse("fast.wav", wav.into()).is_err());
+    }
+
+    /// A `ds64` chunk body: RIFF size, data size, sample count, an empty table.
+    fn ds64(riff: u64, data: u64, samples: u64) -> Vec<u8> {
+        let mut v = b"ds64".to_vec();
+        v.extend_from_slice(&28u32.to_le_bytes());
+        for n in [riff, data, samples] {
+            v.extend_from_slice(&n.to_le_bytes());
+        }
+        v.extend_from_slice(&0u32.to_le_bytes());
+        v
+    }
+
+    /// `wav` (from [`write_wav16`]) as RF64: `ds64` right after WAVE with the real sizes, then
+    /// `fmt `, `extra` and `data` with the size sentinel.
+    fn rf64(wav: &[u8], extra: &[u8]) -> Vec<u8> {
+        let pcm = &wav[44..];
+        let mut v = b"RF64\xff\xff\xff\xffWAVE".to_vec();
+        let riff = (4 + 36 + 24 + extra.len() + 8 + pcm.len()) as u64;
+        v.extend(ds64(riff, pcm.len() as u64, pcm.len() as u64 / 4));
+        v.extend_from_slice(&wav[12..36]);
+        v.extend_from_slice(extra);
+        v.extend_from_slice(b"data\xff\xff\xff\xff");
+        v.extend_from_slice(pcm);
+        v
+    }
+
+    /// craft-libs 21d0cd6a4a: with a second `ds64` before `data`, the data size comes from the
+    /// first one, the one right after WAVE.
+    #[test]
+    fn rf64_data_size_comes_from_the_first_ds64_chunk() {
+        let wav = write_wav16(&[0.25; 600], 2, 48_000);
+        let src = WavSource::parse("rf64.wav", rf64(&wav, &[]).into()).unwrap();
+        assert_eq!(src.info().duration, Tick::from_units(300, 48_000));
+        // A later ds64 chunk that gives the data 4 bytes, one frame.
+        let src = WavSource::parse("two.wav", rf64(&wav, &ds64(0, 4, 1)).into()).unwrap();
+        assert_eq!(src.info().duration, Tick::from_units(300, 48_000));
+        assert!((src.audio(299, 1, 48_000).unwrap().channels[1][0] - 0.25).abs() < 1e-3);
     }
 }
