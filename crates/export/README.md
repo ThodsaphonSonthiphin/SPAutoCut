@@ -38,3 +38,15 @@ markers is exported as before. MXF and ADTS `.aac` files carry no chapters.
 
 An AV1 MP4 export lists `av01` among the `ftyp` compatible brands, as AV1-ISOBMFF §2.1 asks of a
 conformant file (`job::compatible_brands`). Other codecs, and MOV files, keep the muxer's list.
+
+## Loudness Normalization mixes the range once, AV190
+
+With Export ▸ Effects ▸ Loudness Normalization on, the measuring pass, up to four limiter
+refinement passes and the export each mixed the whole range. The first pass now streams the folded
+mix to a temporary file (`mix_store`: interleaved little-endian `f32`, created owner-only on Unix,
+removed after delivery or a cancel) and every later pass reads it back. If the file cannot be
+created, written or read, that mix is done live (after a failed read every later mix is, so the
+export's `MixStream` continues its own state). The exported files are bit-identical
+(`settings_tests::loudness_mix_store_leaves_exported_files_bit_identical` hashes WAV, FLAC, AAC,
+MP3 and H.264 + AAC exports with and without the store). `examples/bench_loudness.rs` times WAV,
+AAC and H.264 exports with loudness on and off and prints a hash of each file.

@@ -23,6 +23,7 @@ mod captions_out;
 mod chapters_out;
 mod deflate;
 mod job;
+mod mix_store;
 mod mp3_out;
 mod mxf_out;
 mod pace;

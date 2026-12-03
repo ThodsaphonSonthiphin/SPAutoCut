@@ -1596,6 +1596,260 @@ fn loudness_normalization_corrects_limiter_loss_and_bounds_impossible_targets() 
     assert_eq!(reads_at_cancel.get(), Some(reads.load(Ordering::Relaxed)));
 }
 
+/// A 4 s sequence whose audio clip (Studio Reverb on it) reads through [`CrestSource`], which
+/// counts the source `audio()` reads.
+fn store_fixture() -> (Arc<Project>, ItemId, SourceMap, Arc<std::sync::atomic::AtomicUsize>) {
+    let mut p = Project::new("store");
+    let r = filmcraft_time::FrameRate::FPS_24;
+    let dur = Tick(4 * TICKS_PER_SECOND);
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let g = GeneratorSource::new(Generator::Tone { hz: 440.0, db: -6.0 }, 64, 36, r, dur);
+    let info = g.info().clone();
+    let item = p.add_item(
+        "tone",
+        Label::Iris,
+        ItemKind::Media(MediaClip {
+            media: MediaRef::Generator(g.generator.clone()),
+            info,
+            interpret: Default::default(),
+            mark_in: None,
+            mark_out: None,
+            markers: vec![],
+            offline: false,
+            proxy: None,
+            identity: None,
+        }),
+        None,
+    );
+    let mut sources = SourceMap::default();
+    sources.0.insert(item, Arc::new(CrestSource(Arc::new(g), reads.clone())) as Arc<dyn MediaSource>);
+    let seq = p.new_sequence("s", SequenceSettings { width: 64, height: 36, frame_rate: r, ..Default::default() }, 1, 1, None);
+    let mut clip = p.make_track_item(item, TrackKind::Audio, Tick::ZERO, TimeRange::new(Tick::ZERO, r.tick_of(96)), r).unwrap();
+    clip.effects.extend(filmcraft_project::find_effect("studio_reverb").map(|d| d.instance()));
+    p.sequence_mut(seq).unwrap().audio_tracks[0].items.push(clip);
+    (Arc::new(p), seq, sources, reads)
+}
+
+/// The export range of the store tests: 3.5 s, so four measuring chunks (the last one short).
+fn store_range() -> TimeRange {
+    TimeRange::new(Tick::ZERO, Tick(7 * TICKS_PER_SECOND / 2))
+}
+
+/// Loudness Normalization on (-14 LUFS, -2 dBTP) with `channels` output channels.
+fn loudness_settings(channels: u32) -> ExportSettings {
+    let mut settings = ExportSettings::default();
+    settings.audio.channels = channels;
+    settings.effects.loudness = LoudnessNormalization { enabled: true, target_lufs: -14.0, true_peak_dbtp: -2.0 };
+    settings
+}
+
+/// The bit patterns of planar samples, so comparisons are exact (NaN and -0.0 included).
+fn planar_bits(planar: &[Vec<f32>]) -> Vec<Vec<u32>> {
+    planar.iter().map(|c| c.iter().map(|v| v.to_bits()).collect()).collect()
+}
+
+/// `measure`, then the output in one `rest` (or `pull`s of `chunk` samples).
+fn export_audio(
+    f: &(Arc<Project>, ItemId, SourceMap, Arc<std::sync::atomic::AtomicUsize>),
+    settings: &ExportSettings,
+    chunk: Option<usize>,
+    configure: impl FnOnce(&mut audio_out::AudioOut),
+    between: impl FnOnce(),
+) -> Vec<Vec<f32>> {
+    let (p, seq, sources, _) = f;
+    let mut audio = audio_out::AudioOut::new(p.clone(), *seq, settings, store_range()).unwrap();
+    configure(&mut audio);
+    audio.measure(settings, sources, &|| false).unwrap();
+    between();
+    let Some(chunk) = chunk else {
+        return audio.rest(sources).unwrap();
+    };
+    let mut out: Vec<Vec<f32>> = Vec::new();
+    while audio.remaining() > 0 {
+        let until = audio.out + chunk as i64;
+        if let Some(buf) = audio.pull(until, sources) {
+            out.resize(buf.len(), Vec::new());
+            for (o, b) in out.iter_mut().zip(buf) {
+                o.extend(b);
+            }
+        }
+    }
+    out
+}
+
+/// The files in `dir`.
+fn files_of(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect()
+}
+
+#[test]
+fn loudness_normalization_mixes_the_range_once() {
+    let f = store_fixture();
+    let (p, seq, sources, reads) = &f;
+    // the baseline: one plain pass over the range in the same 1 s chunks the measuring pass uses
+    let mut plain = audio_out::AudioOut::new(p.clone(), *seq, &ExportSettings::default(), store_range()).unwrap();
+    while plain.remaining() > 0 {
+        let until = plain.out + plain.sr as i64;
+        plain.pull(until, sources);
+    }
+    let one_pass = reads.swap(0, Ordering::Relaxed);
+    assert!(one_pass > 0);
+
+    let settings = loudness_settings(2);
+    export_audio(&f, &settings, None, |_| {}, || {});
+    let with_store = reads.swap(0, Ordering::Relaxed);
+    export_audio(&f, &settings, None, audio_out::AudioOut::disable_store, || {});
+    let without_store = reads.swap(0, Ordering::Relaxed);
+    assert!(without_store > with_store, "live passes mix repeatedly: {without_store} vs {with_store}");
+    assert_eq!(with_store, one_pass, "measure + rest must read the sources like one plain pass");
+}
+
+#[test]
+fn loudness_mix_store_output_is_bit_identical_to_live_mixing() {
+    for channels in [1, 2, 6] {
+        let f = store_fixture();
+        let settings = loudness_settings(channels);
+        for chunk in [None, Some(1000)] {
+            let live = export_audio(&f, &settings, chunk, audio_out::AudioOut::disable_store, || {});
+            let stored = export_audio(&f, &settings, chunk, |_| {}, || {});
+            assert_eq!(live.len(), channels as usize);
+            assert_eq!(live[0].len(), 168_000);
+            assert_eq!(planar_bits(&live), planar_bits(&stored), "channels={channels} chunk={chunk:?}");
+        }
+    }
+}
+
+#[test]
+fn loudness_mix_store_falls_back_when_the_file_cannot_be_made() {
+    let f = store_fixture();
+    let settings = loudness_settings(2);
+    let dir = Scratch::new("mixstore-missing");
+    let missing = dir.0.join("not-there");
+    let live = export_audio(&f, &settings, None, audio_out::AudioOut::disable_store, || {});
+    let stored = export_audio(&f, &settings, None, |a| a.set_store_dir(missing.clone()), || {});
+    assert_eq!(planar_bits(&live), planar_bits(&stored));
+    assert!(!missing.exists());
+}
+
+#[test]
+fn loudness_mix_store_falls_back_when_the_file_cannot_be_read() {
+    let f = store_fixture();
+    let settings = loudness_settings(2);
+    for chunk in [None, Some(1000)] {
+        let dir = Scratch::new("mixstore-truncated");
+        let live = export_audio(&f, &settings, chunk, audio_out::AudioOut::disable_store, || {});
+        let stored = export_audio(
+            &f,
+            &settings,
+            chunk,
+            |a| a.set_store_dir(dir.0.clone()),
+            || {
+                let files = files_of(&dir.0);
+                assert_eq!(files.len(), 1, "{files:?}");
+                std::fs::OpenOptions::new().write(true).open(&files[0]).unwrap().set_len(0).unwrap();
+            },
+        );
+        assert_eq!(planar_bits(&live), planar_bits(&stored), "chunk={chunk:?}");
+    }
+}
+
+/// The store holds the user's programme audio: on Unix it is created readable by its owner only.
+#[cfg(unix)]
+#[test]
+fn loudness_mix_store_file_is_private_to_its_owner() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = store_fixture();
+    let (p, seq, sources, _) = &f;
+    let settings = loudness_settings(2);
+    let dir = Scratch::new("mixstore-private");
+    let mut audio = audio_out::AudioOut::new(p.clone(), *seq, &settings, store_range()).unwrap();
+    audio.set_store_dir(dir.0.clone());
+    audio.measure(&settings, sources, &|| false).unwrap();
+    let files = files_of(&dir.0);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let mode = std::fs::metadata(&files[0]).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "group/other bits set: {mode:o}");
+}
+
+#[test]
+fn loudness_mix_store_file_is_removed_after_delivery_and_after_cancel() {
+    let f = store_fixture();
+    let (p, seq, sources, _) = &f;
+    let settings = loudness_settings(2);
+
+    // delivered: the file exists after measuring and is gone once the range has been pulled
+    let dir = Scratch::new("mixstore-delivered");
+    let mut audio = audio_out::AudioOut::new(p.clone(), *seq, &settings, store_range()).unwrap();
+    audio.set_store_dir(dir.0.clone());
+    audio.measure(&settings, sources, &|| false).unwrap();
+    assert_eq!(files_of(&dir.0).len(), 1);
+    audio.rest(sources).unwrap();
+    assert!(files_of(&dir.0).is_empty(), "{:?}", files_of(&dir.0));
+
+    // cancelled in the first pass, after a chunk was written
+    let dir = Scratch::new("mixstore-cancelled");
+    let mut audio = audio_out::AudioOut::new(p.clone(), *seq, &settings, store_range()).unwrap();
+    audio.set_store_dir(dir.0.clone());
+    let polls = std::cell::Cell::new(0);
+    let cancel = || {
+        polls.set(polls.get() + 1);
+        polls.get() > 2
+    };
+    assert!(matches!(audio.measure(&settings, sources, &cancel), Err(ExportError::Cancelled)));
+    assert!(files_of(&dir.0).is_empty(), "{:?}", files_of(&dir.0));
+
+    // cancelled during a refinement pass
+    let dir = Scratch::new("mixstore-cancelled-late");
+    let mut audio = audio_out::AudioOut::new(p.clone(), *seq, &settings, store_range()).unwrap();
+    audio.set_store_dir(dir.0.clone());
+    let polls = std::cell::Cell::new(0);
+    let cancel = || {
+        polls.set(polls.get() + 1);
+        polls.get() > 6
+    };
+    assert!(matches!(audio.measure(&settings, sources, &cancel), Err(ExportError::Cancelled)));
+    assert!(files_of(&dir.0).is_empty(), "{:?}", files_of(&dir.0));
+}
+
+/// FNV-1a of a file's bytes.
+fn file_hash(path: &str) -> u64 {
+    std::fs::read(path).unwrap().iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// Whole loudness-normalised exports hash the same with the mix store (AV190) as with every pass
+/// mixed live, as before it: WAV, AAC and FLAC audio, an H.264 + AAC MP4 (the stepped exporter, whose
+/// audio is pulled a group of frames at a time) and MP3, in stereo and 5.1.
+#[test]
+fn loudness_mix_store_leaves_exported_files_bit_identical() {
+    let (p, seq, sources, _) = store_fixture();
+    let dir = Scratch::new("mixstore-files");
+    let cases = [
+        (Format::Wav, "wav", 2),
+        (Format::Wav, "wav", 6),
+        (Format::Flac, "flac", 2),
+        (Format::Aac, "m4a", 2),
+        (Format::Mp3, "mp3", 2),
+        (Format::H264, "mp4", 2),
+        (Format::H264, "mp4", 6),
+    ];
+    for (format, ext, channels) in cases {
+        let mut hashes = Vec::new();
+        for off in [true, false] {
+            let mut s = loudness_settings(channels);
+            s.format = format;
+            s.range = Some(store_range());
+            s.path = dir.path(&format!("{}-{channels}-{}.{ext}", format.id(), if off { "live" } else { "stored" }));
+            audio_out::set_store_off_on_this_thread(off);
+            let r = export(&p, seq, &s, &sources, &Progress::default());
+            audio_out::set_store_off_on_this_thread(false);
+            r.unwrap();
+            hashes.push(file_hash(&s.path));
+        }
+        eprintln!("{} {channels} ch: live {:016x}, stored {:016x}", format.label(), hashes[0], hashes[1]);
+        assert_eq!(hashes[0], hashes[1], "{} with {channels} channels: the stored mix changed the file", format.label());
+    }
+}
+
 /// 32-bit integer and float audio in every container that takes them, read back by ffprobe (an
 /// external oracle) and, where FilmCraft imports the format, by FilmCraft's own readers.
 #[test]
