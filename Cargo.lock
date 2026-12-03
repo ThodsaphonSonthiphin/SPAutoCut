@@ -2941,6 +2941,7 @@ dependencies = [
 name = "filmcraft-gpu"
 version = "0.15.0"
 dependencies = [
+ "bytemuck",
  "filmcraft-color",
  "filmcraft-export",
  "filmcraft-frame",

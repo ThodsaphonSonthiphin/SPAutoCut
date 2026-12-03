@@ -121,7 +121,10 @@ impl Display {
         let gpu = if gpu {
             let instance = eframe::wgpu::Instance::default();
             let adapter = pollster::block_on(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions::default())).ok();
-            adapter.and_then(|a| pollster::block_on(a.request_device(&eframe::wgpu::DeviceDescriptor::default())).ok()).map(|(d, q)| {
+            // the app's device: the compositor's optional features where the adapter has them
+            let desc =
+                |a: &eframe::wgpu::Adapter| eframe::wgpu::DeviceDescriptor { required_features: filmcraft_gpu::optional_features(a), ..Default::default() };
+            adapter.and_then(|a| pollster::block_on(a.request_device(&desc(&a))).ok()).map(|(d, q)| {
                 let c = filmcraft_gpu::GpuCompositor::new(&d, &q);
                 (c, d)
             })
@@ -133,6 +136,12 @@ impl Display {
 
     pub fn gpu_available(&self) -> bool {
         self.gpu.is_some()
+    }
+
+    /// Whether the compositor uploads 16-bit planes as they are: the frame server prepares plans
+    /// for that, as in the app ([`FrameServer::set_raw_16bit`]).
+    pub fn uploads_raw_16bit(&self) -> bool {
+        self.gpu.as_ref().is_some_and(|(c, _)| c.uploads_raw_16bit())
     }
 
     fn target(&self, seq: ItemId) -> Target {
@@ -797,6 +806,7 @@ pub fn cli_main() {
                 server.set_profiling(true);
                 let bench = Bench { server, refresh_hz: args.refresh, seconds: args.seconds, draft: false };
                 let mut display = Display::new(args.gpu);
+                bench.server.set_raw_16bit(display.uploads_raw_16bit());
                 if args.gpu && display.gpu.is_none() {
                     eprintln!("no GPU adapter; using the CPU path");
                 }

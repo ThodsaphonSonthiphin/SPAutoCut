@@ -227,6 +227,7 @@ pub fn playback(o: &Opts) -> Vec<Value> {
             let mut bench = new_bench(&s, seconds);
             bench.draft = draft;
             let mut display = Display::new(o.gpu);
+            bench.server.set_raw_16bit(display.uploads_raw_16bit());
             let path = if display.gpu_available() { "gpu" } else { "cpu" };
             let hw0 = filmcraft_codecs::hw::hw_stats();
             let r = bench.play(&s, seq, &mut display, scale, Tick::ZERO, &format!("{scenario} {res} #{}", rep + 1));
@@ -267,6 +268,7 @@ pub fn scrub(o: &Opts) -> Vec<Value> {
         for _ in 0..o.repeat {
             let bench = new_bench(&s, 0.0);
             let mut display = Display::new(o.gpu);
+            bench.server.set_raw_16bit(display.uploads_raw_16bit());
             let r = bench.scrub(&s, seq, &mut display, 1.0, seeks, drags, 24, Duration::from_secs(8));
             let positions = (seeks + drags) as f64;
             let row = json!({

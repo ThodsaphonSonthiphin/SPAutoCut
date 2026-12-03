@@ -16,7 +16,7 @@
 //! uses, so an exported frame is the monitor's picture; a transition this device cannot draw
 //! (a shader it rejected) sends the frame to the CPU reference renderer.
 
-use crate::{GpuCompositor, prepare};
+use crate::{GpuCompositor, prepare_with};
 use filmcraft_project::{ItemId, Project};
 use filmcraft_render::plan::{FramePlan, plan_frame};
 use filmcraft_render::{Image, RenderOptions, SourceProvider};
@@ -118,7 +118,8 @@ impl ExportRenderer {
                 }
                 let instance = wgpu::Instance::default();
                 let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-                let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
+                let desc = wgpu::DeviceDescriptor { required_features: crate::optional_features(&adapter), ..Default::default() };
+                let (device, queue) = pollster::block_on(adapter.request_device(&desc)).ok()?;
                 // wgpu's default handler panics on a validation or out-of-memory error; log it and
                 // send the remaining frames to the CPU instead.
                 device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| mark_device_failed(&format!("GPU error: {e}"))));
@@ -148,7 +149,8 @@ impl ExportRenderer {
                 if device_failed() {
                     return None;
                 }
-                let prep = prepare(&plan);
+                // 10-bit planes as their codes where the device takes 16-bit normalized textures
+                let prep = prepare_with(&plan, self.compositor.uploads_raw_16bit());
                 let (w, h, px) = self.compositor.render_export_prepared(&plan, Some(&prep))?;
                 // an error reported while this frame was drawn leaves its pixels untrusted
                 if device_failed() {
@@ -180,7 +182,7 @@ impl ExportRenderer {
                 if device_failed() {
                     return None;
                 }
-                let prep = prepare(&plan);
+                let prep = prepare_with(&plan, self.compositor.uploads_raw_16bit());
                 let (w, h, px) = self.compositor.render_export_rgba8_prepared(&plan, Some(&prep))?;
                 // an error reported while this frame was drawn leaves its pixels untrusted
                 if device_failed() {
@@ -196,7 +198,7 @@ impl ExportRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{f16_to_f32, f32_to_f16};
+    use crate::{f16_to_f32, f32_to_f16, prepare};
     use filmcraft_export::FrameRenderer;
     use filmcraft_media::generators::GeneratorSource;
     use filmcraft_media::{Generator, MediaSource};
@@ -430,7 +432,7 @@ mod tests {
                     assert_eq!(r.compositor.gpu_transitions, before.0 + 1, "{what}: drawn by the GPU stage");
                     assert_eq!(r.compositor.cpu_transitions, before.1, "{what}: no CPU fallback");
                     // the Program monitor's path (composite, then the same accumulator)
-                    r.compositor.composite_prepared(&plan, Some(&prepare(&plan)));
+                    r.compositor.composite_prepared(&plan, Some(&prepare_with(&plan, r.compositor.uploads_raw_16bit())));
                     let (w, h, monitor) = r.compositor.read_accumulator().expect("read-back");
                     assert_eq!((w as usize, h as usize), (export.w, export.h));
                     assert!(monitor == export.px, "{what}: export differs from the monitor");
