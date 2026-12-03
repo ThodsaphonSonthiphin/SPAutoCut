@@ -35,7 +35,7 @@ pub struct BridgeClient {
 }
 
 impl BridgeClient {
-    /// `addr` such as `127.0.0.1:9876` (loopback only). The desktop app requires its token on
+    /// `addr` such as `127.0.0.1:9877` (loopback only). The desktop app requires its token on
     /// every request: `FILMCRAFT_CONTROL_TOKEN` from the environment, else the token the app
     /// wrote for its port ([`crate::control_token::path`]).
     pub fn new(addr: impl Into<String>) -> Result<Self, AutomationError> {
@@ -131,13 +131,29 @@ impl BridgeClient {
             let token = self.credential().await;
             let line = format!("{}\n", json!({"id": id, "token": token, "method": method, "params": params}));
             let res: Result<Value, AutomationError> = async {
-                conn.1.write_all(line.as_bytes()).await.map_err(|e| AutomationError::Bridge(e.to_string()))?;
+                conn.1.write_all(line.as_bytes()).await.map_err(|e| self.transport_error(&e))?;
                 let mut buf = String::new();
-                tokio::time::timeout(Duration::from_secs(90), conn.0.read_line(&mut buf))
+                let n = tokio::time::timeout(Duration::from_secs(90), conn.0.read_line(&mut buf))
                     .await
                     .map_err(|_| AutomationError::Bridge("timeout".into()))?
-                    .map_err(|e| AutomationError::Bridge(e.to_string()))?;
-                serde_json::from_str(&buf).map_err(|e| AutomationError::Bridge(format!("bad reply: {e}")))
+                    .map_err(|e| self.transport_error(&e))?;
+                if n == 0 {
+                    return Err(self.closed_without_reply());
+                }
+                let v: Value = serde_json::from_str(&buf).map_err(|_| AutomationError::Bridge(self.wrong_server()))?;
+                // A reply the app never sends (another program on the port, e.g. a different
+                // tool's server) used to surface as a bare parse or `ok` error. The app echoes the
+                // request's `id` on success; its own `ok: false` rejects (bad token, junk line)
+                // carry none.
+                let known = match v.get("ok") {
+                    Some(Value::Bool(true)) => v.get("id") == Some(&json!(id)),
+                    Some(Value::Bool(false)) => true,
+                    _ => false,
+                };
+                if !known {
+                    return Err(AutomationError::Bridge(self.wrong_server()));
+                }
+                Ok(v)
             }
             .await;
             match res {
@@ -163,6 +179,26 @@ impl BridgeClient {
             }
         }
         Err(AutomationError::Bridge("unreachable".into()))
+    }
+
+    /// The peer answered, but not as the control server does (`{"ok": ...}` per line, a success
+    /// echoing the request's `id`): another program owns the port.
+    fn wrong_server(&self) -> String {
+        format!("{} is not a FilmCraft control server: something else is listening on this port", self.addr)
+    }
+
+    /// The peer hung up without answering (a clean close, or a reset).
+    fn closed_without_reply(&self) -> AutomationError {
+        AutomationError::Bridge(format!("{} closed the connection without a reply", self.addr))
+    }
+
+    /// A failed read or write: a peer that went away is named as such.
+    fn transport_error(&self, e: &std::io::Error) -> AutomationError {
+        if matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::NotConnected) {
+            self.closed_without_reply()
+        } else {
+            AutomationError::Bridge(e.to_string())
+        }
     }
 
     async fn connect(&self) -> Result<Conn, AutomationError> {
@@ -329,6 +365,79 @@ mod tests {
         slow.abort();
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(b.execute("fast", json!({})).await.unwrap(), json!("fast"));
+    }
+
+    /// A stand-in for another program's server (the Blender MCP add-on defaults to a nearby port):
+    /// it answers every line, just never as the control server would.
+    async fn foreign_app(reply: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let reply = reply.to_string();
+        tokio::spawn(async move {
+            while let Ok((s, _)) = listener.accept().await {
+                let reply = reply.clone();
+                tokio::spawn(async move {
+                    let (r, mut w) = s.into_split();
+                    let mut lines = BufReader::new(r).lines();
+                    while let Ok(Some(_)) = lines.next_line().await {
+                        let _ = w.write_all(format!("{reply}\n").as_bytes()).await;
+                    }
+                });
+            }
+        });
+        addr
+    }
+
+    /// A reply that is not the control server's used to surface as `bad reply: ...` (a JSON parse
+    /// error) or a bare `app: error`; the port's real owner is named instead (upstream 6e2c74c09).
+    /// A success must echo the request's id (upstream 34f041558).
+    #[tokio::test]
+    async fn a_reply_from_another_program_is_named() {
+        for reply in [
+            "{\"status\": \"error\", \"message\": \"unknown command\"}",
+            "{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {}}",
+            "not json at all",
+            "{\"ok\": true}",
+            "{\"ok\": true, \"id\": 9999}",
+        ] {
+            let addr = foreign_app(reply).await;
+            let b = BridgeClient::new(addr.clone()).unwrap();
+            let e = b.call("ui.inspect", json!({})).await.unwrap_err().to_string();
+            assert!(e.contains("not a FilmCraft control server") && e.contains(&addr), "{reply}: {e}");
+        }
+    }
+
+    /// The app's own unsolicited rejects (`{"ok": false, "error": ...}`) carry no `id`: they reach
+    /// the caller as the app's error, not as a foreign server.
+    #[tokio::test]
+    async fn an_error_reply_without_an_id_is_the_apps_own_error() {
+        let addr = foreign_app("{\"ok\": false, \"error\": \"too many control connections\"}").await;
+        let b = BridgeClient::new(addr).unwrap();
+        let e = b.call("ui.inspect", json!({})).await.unwrap_err();
+        assert_eq!(e.to_string(), AutomationError::App("too many control connections".into()).to_string());
+    }
+
+    /// A peer that hangs up silently is named too, not "EOF while parsing a value". Closing after
+    /// reading the request sends a clean FIN; closing without reading may send a reset.
+    #[tokio::test]
+    async fn a_connection_closed_without_reply_is_named() {
+        for read_first in [true, false] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap().to_string();
+            tokio::spawn(async move {
+                while let Ok((s, _)) = listener.accept().await {
+                    tokio::spawn(async move {
+                        if read_first {
+                            let (r, _w) = s.into_split();
+                            let _ = BufReader::new(r).lines().next_line().await;
+                        }
+                    });
+                }
+            });
+            let b = BridgeClient::new(addr).unwrap();
+            let e = b.call("ui.inspect", json!({})).await.unwrap_err();
+            assert!(e.to_string().contains("closed the connection without a reply"), "read_first={read_first}: {e}");
+        }
     }
 
     /// Everything else is forwarded unchanged.

@@ -73,7 +73,7 @@ use filmcraft_engine::{Services, Session};
 use filmcraft_time::Tick;
 use serde_json::{Value, json};
 
-pub use control::ControlRequest;
+pub use control::{ControlRequest, ControlStatus};
 use dock::PanelKind;
 use frames::{FrameKey, FrameServer, Target};
 use native_dialogs::FileDialog;
@@ -313,6 +313,9 @@ pub struct FilmcraftApp {
     /// [`MAX_THUMB_TEXTURES`] are freed, least recently used first (#1682).
     thumb_used: HashMap<String, u64>,
     control_rx: Option<Receiver<ControlRequest>>,
+    /// How the `--control` listener came up (set by the host): `ui.inspect` reports it under
+    /// `control`, so a port that failed to bind is visible to agents, not just stderr.
+    pub control_status: Option<ControlStatus>,
     /// One explicit panel reveal; consumed by the custom renderer, never repeated per frame.
     pub(crate) pending_panel_raise: Option<PanelKind>,
     /// Explicit automation mode: native widget input and native menu commands are excluded.
@@ -591,6 +594,7 @@ impl FilmcraftApp {
             textures: HashMap::new(),
             thumb_used: HashMap::new(),
             control_rx: None,
+            control_status: None,
             pending_panel_raise: None,
             control_input_only: false,
             engine_call: false,

@@ -370,7 +370,10 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
             app.ui.show_menu_bar = false;
         }
         if let Some(port) = control_port {
-            let rx = control_server::start(port, cc.egui_ctx.clone());
+            let (rx, error) = control_server::start(port, cc.egui_ctx.clone());
+            // A listener that never came up is reported where an agent will see it: `ui.inspect`
+            // -> `control` (upstream 6e2c74c09).
+            app.control_status = Some(filmcraft_ui_egui::ControlStatus { port, error });
             app = if control_input_only { app.with_control_input_only(rx) } else { app.with_control(rx) };
         }
         Ok(Box::new(app))

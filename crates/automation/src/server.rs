@@ -23,21 +23,25 @@ const MAX_QUEUED_PARSE_ERRORS: usize = 64;
 /// a stream that never sends a newline must not grow a line without end.
 const MAX_MCP_LINE: usize = 1 << 31;
 
-/// Lines of a stream, each at most `max` bytes. Unlike `tokio::io::Lines`, a longer line is not
-/// collected: its bytes are read and dropped up to the newline and it is reported as
-/// `Err(length)`. What has been read of a line is kept in `self`, so a `next_line` future
-/// dropped half way (the other arm of a `select!` won) loses nothing.
+/// Lines of a stream, each at most `max` bytes; the `\n` or `\r\n` does not count, so a line of
+/// `max` bytes reads with either ending (the control channel's rule, craft-libs 5cd5f78e1e).
+/// Unlike `tokio::io::Lines`, a longer line is not collected: its bytes are read and dropped up
+/// to the newline and it is reported as `Err(length)`. What has been read of a line is kept in
+/// `self`, so a `next_line` future dropped half way (the other arm of a `select!` won) loses
+/// nothing.
 struct BoundedLines<R> {
     reader: R,
     max: usize,
     line: Vec<u8>,
     /// Bytes of the current line seen so far, kept or not.
     seen: usize,
+    /// The last byte of the current line seen so far is a `\r`.
+    cr: bool,
 }
 
 impl<R: tokio::io::AsyncBufRead + Unpin> BoundedLines<R> {
     fn new(reader: R, max: usize) -> Self {
-        Self { reader, max, line: Vec::new(), seen: 0 }
+        Self { reader, max, line: Vec::new(), seen: 0, cr: false }
     }
 
     /// The next line without its `\n` or `\r\n`: `Ok(None)` at the end of the stream,
@@ -53,7 +57,11 @@ impl<R: tokio::io::AsyncBufRead + Unpin> BoundedLines<R> {
             let newline = buf.iter().position(|b| *b == b'\n');
             let chunk = buf.get(..newline.unwrap_or(buf.len())).unwrap_or(buf);
             self.seen = self.seen.saturating_add(chunk.len());
-            if self.seen <= self.max {
+            if let Some(last) = chunk.last() {
+                self.cr = *last == b'\r';
+            }
+            // One byte past the bound is kept: it may be the `\r` of a `\r\n`, which does not count.
+            if self.seen <= self.max.saturating_add(1) {
                 self.line.extend_from_slice(chunk);
             } else {
                 self.line = Vec::new();
@@ -68,12 +76,14 @@ impl<R: tokio::io::AsyncBufRead + Unpin> BoundedLines<R> {
 
     /// The line collected so far, and a clean state for the next one.
     fn finish(&mut self) -> std::io::Result<Result<String, usize>> {
-        let (mut line, seen) = (std::mem::take(&mut self.line), std::mem::take(&mut self.seen));
+        let (mut line, mut seen) = (std::mem::take(&mut self.line), std::mem::take(&mut self.seen));
+        if std::mem::take(&mut self.cr) {
+            // A dropped line holds nothing; a kept one ends in that `\r`.
+            line.pop();
+            seen = seen.saturating_sub(1);
+        }
         if seen > self.max {
             return Ok(Err(seen));
-        }
-        if line.last() == Some(&b'\r') {
-            line.pop();
         }
         String::from_utf8(line).map(Ok).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
@@ -4335,6 +4345,22 @@ mod upstream_parse_queue_tests {
         let bad: &[u8] = b"\xff\xfe\n";
         let e = BoundedLines::new(tokio::io::BufReader::new(bad), 16).next_line().await.unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    /// A line of exactly the bound reads with `\n` or `\r\n`, and one byte more is refused with
+    /// either: the line ending does not count (craft-libs 5cd5f78e1e, the control channel's rule).
+    #[tokio::test]
+    async fn bounded_lines_do_not_count_the_line_ending() {
+        let data: &[u8] = b"abcde\r\nabcde\nabcdef\r\nabcdef\nab\r\n\r\nlast\r";
+        for capacity in [1, 3, 64] {
+            let mut lines = BoundedLines::new(tokio::io::BufReader::with_capacity(capacity, data), 5);
+            let mut got = Vec::new();
+            while let Some(line) = lines.next_line().await.unwrap() {
+                got.push(line);
+            }
+            let expected = [Ok("abcde".to_string()), Ok("abcde".into()), Err(6), Err(6), Ok("ab".into()), Ok(String::new()), Ok("last".into())];
+            assert_eq!(got, expected, "buffer of {capacity}");
+        }
     }
 
     /// The writer reads replies in a `select!`, so a read can be dropped half way through a

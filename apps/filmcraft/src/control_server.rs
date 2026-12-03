@@ -4,18 +4,21 @@
 //! (an HTTP request line from a browser's cross-origin `fetch`, a stray `nc`, binary junk) gets
 //! one error reply and the connection is closed, so nothing after it is executed. Lines are
 //! bounded ([`MAX_LINE`]) and so is the number of open connections ([`MAX_CONNECTIONS`]); junk
-//! never reaches the UI thread. Every request must carry the session credential: the one in
-//! `FILMCRAFT_CONTROL_TOKEN`, or (AutoCut) without one, a fresh token written to an owner-only file
-//! for local clients ([`start`]). A request without it is refused before it is dispatched.
+//! never reaches the UI thread. A peer has [`FIRST_REQUEST_TIMEOUT`] in all to send its first
+//! request, so blank lines can't hold a connection slot. Every request must carry the session
+//! credential: the one in `FILMCRAFT_CONTROL_TOKEN`, or (AutoCut) without one, a fresh token
+//! written to an owner-only file for local clients ([`start`]). A request without it is refused
+//! before it is dispatched.
 //! See `docs/control-protocol.md`.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::cell::Cell;
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use filmcraft_automation::control_token;
 use filmcraft_ui_egui::ControlRequest;
@@ -29,20 +32,29 @@ pub const MAX_LINE: usize = 4 * 1024 * 1024;
 pub const MAX_CONNECTIONS: usize = 16;
 /// A peer that stops sending or reading must eventually give back its connection slot.
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(120);
+/// From connecting to its first authenticated request, a peer has this long in all: every read
+/// before that request shares the one deadline, so blank lines or a line sent a byte at a time
+/// don't extend it (clients send their request as soon as they connect).
+const FIRST_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Bytes of a reply buffered before they go to the socket: a small reply is one write, a large one
+/// a few, never a second whole copy in memory.
+const REPLY_BUFFER: usize = 64 * 1024;
 
 /// Start the server on `port`. Its token is `FILMCRAFT_CONTROL_TOKEN` when that is set; otherwise
 /// (AutoCut) a fresh one is made for this run and written to the owner-only token file of the
 /// port ([`control_token::path`]), where the owner's local clients find it, so a launch with just
-/// `FILMCRAFT_CONTROL_PORT` needs no token step.
-pub fn start(port: u16, ctx: egui::Context) -> Receiver<ControlRequest> {
+/// `FILMCRAFT_CONTROL_PORT` needs no token step. Also returns why the server is not listening
+/// (`None` when it is), for `ui.inspect` -> `control`.
+pub fn start(port: u16, ctx: egui::Context) -> (Receiver<ControlRequest>, Option<String>) {
     if let Some(token) = control_token::from_env() {
         return start_with_token(port, ctx, Some(token));
     }
     let token = match control_token::generate() {
         Ok(token) => token,
         Err(e) => {
-            eprintln!("filmcraft: control server disabled: no token: {e}");
-            return channel::<ControlRequest>().1;
+            let why = format!("control server disabled: no token: {e}");
+            eprintln!("filmcraft: {why}");
+            return (channel::<ControlRequest>().1, Some(why));
         }
     };
     let file = control_token::path(port);
@@ -52,27 +64,30 @@ pub fn start(port: u16, ctx: egui::Context) -> Receiver<ControlRequest> {
     start_listener(port, ctx, Some(token), file)
 }
 
-fn start_with_token(port: u16, ctx: egui::Context, token: Option<String>) -> Receiver<ControlRequest> {
+fn start_with_token(port: u16, ctx: egui::Context, token: Option<String>) -> (Receiver<ControlRequest>, Option<String>) {
     start_listener(port, ctx, token, None)
 }
 
 /// Bind `port` and serve it with `token`; then, when `publish` names a file, write the token there
 /// for local clients. The file is written only once the port is this app's, so a second app on a
-/// port in use never replaces the first one's token.
-fn start_listener(port: u16, ctx: egui::Context, token: Option<String>, publish: Option<PathBuf>) -> Receiver<ControlRequest> {
+/// port in use never replaces the first one's token. Returns why the server is not listening
+/// (`None` when it is).
+fn start_listener(port: u16, ctx: egui::Context, token: Option<String>, publish: Option<PathBuf>) -> (Receiver<ControlRequest>, Option<String>) {
     let (tx, rx) = channel::<ControlRequest>();
     // An inherited environment variable shares the credential with the owner's bridge process
     // without exposing it in command-line arguments or logs; a generated one goes to a file only
     // the owner can read.
     let Some(token) = token.filter(|t| control_token::is_valid(t)) else {
-        eprintln!("filmcraft: control server disabled: FILMCRAFT_CONTROL_TOKEN must contain 64 random hex characters (see docs/control-protocol.md)");
-        return rx;
+        let why = "control server disabled: FILMCRAFT_CONTROL_TOKEN must contain 64 random hex characters (see docs/control-protocol.md)";
+        eprintln!("filmcraft: {why}");
+        return (rx, Some(why.into()));
     };
     let listener = match TcpListener::bind(("127.0.0.1", port)) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("filmcraft: control server failed to bind 127.0.0.1:{port}: {e}");
-            return rx;
+            let why = format!("control server could not bind 127.0.0.1:{port}: {}", bind_error(&e));
+            eprintln!("filmcraft: {why}");
+            return (rx, Some(why));
         }
     };
     if let Some(file) = publish {
@@ -86,7 +101,17 @@ fn start_listener(port: u16, ctx: egui::Context, token: Option<String>, publish:
     }
     eprintln!("filmcraft: control server listening on 127.0.0.1:{port}");
     std::thread::spawn(move || accept_loop(listener, tx, ctx, token));
-    rx
+    (rx, None)
+}
+
+/// A bind failure in words a user or agent can act on: a port another program already holds is
+/// named as such.
+fn bind_error(e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::AddrInUse {
+        "the port is already in use (another program is bound to it; pick a free port)".into()
+    } else {
+        e.to_string()
+    }
 }
 
 /// The token file this run wrote, and its token.
@@ -105,7 +130,7 @@ fn accept_loop(listener: TcpListener, tx: Sender<ControlRequest>, ctx: egui::Con
     for mut stream in listener.incoming().flatten() {
         if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
             open.fetch_sub(1, Ordering::SeqCst);
-            let _ = writeln!(stream, "{}", json!({"ok": false, "error": "too many control connections"}));
+            let _ = write_line(&mut stream, &json!({"ok": false, "error": "too many control connections"}));
             continue;
         }
         let tx = tx.clone();
@@ -134,22 +159,86 @@ impl Drop for Slot {
 }
 
 fn serve(stream: TcpStream, tx: &Sender<ControlRequest>, ctx: &egui::Context, token: &str) {
-    if let Err(e) = serve_with_timeout(stream, tx, ctx, token, CONNECTION_TIMEOUT) {
+    if let Err(e) = serve_with_timeouts(stream, tx, ctx, token, FIRST_REQUEST_TIMEOUT, CONNECTION_TIMEOUT) {
         eprintln!("filmcraft: could not configure control connection: {e}");
     }
 }
 
-fn serve_with_timeout(stream: TcpStream, tx: &Sender<ControlRequest>, ctx: &egui::Context, token: &str, timeout: Duration) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(timeout))?;
-    stream.set_write_timeout(Some(timeout))?;
+/// Serve one connection: `first_request` in all for the first authenticated request, then at most
+/// `idle` per read; writes time out after `idle`. An error setting a socket timeout is returned.
+fn serve_with_timeouts(
+    stream: TcpStream,
+    tx: &Sender<ControlRequest>,
+    ctx: &egui::Context,
+    token: &str,
+    first_request: Duration,
+    idle: Duration,
+) -> std::io::Result<()> {
+    stream.set_write_timeout(Some(idle))?;
     let read = stream.try_clone()?;
-    serve_lines(read, stream, token, |method, params| {
+    // A deadline the clock can't represent: no first-request limit beyond the idle one.
+    let deadline = Instant::now().checked_add(first_request);
+    if deadline.is_none() {
+        read.set_read_timeout(Some(idle))?;
+    }
+    let timeout_error = Cell::new(None);
+    let input = FirstRequestDeadline { socket: read, deadline, timeout_error: &timeout_error };
+    let handle = |method, params| {
         let (req, rrx) = ControlRequest::new(method, params);
         tx.send(req).ok()?;
         ctx.request_repaint();
         Some(rrx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| json!({"ok": false, "error": "timeout"})))
-    });
-    Ok(())
+    };
+    serve_requests(BufReader::new(input), stream, token, |input: &mut FirstRequestDeadline<'_>| input.admit(idle), FirstRequestDeadline::expired, handle);
+    timeout_error.take().map_or(Ok(()), Err)
+}
+
+/// A connection's input whose reads share one deadline until the peer is admitted.
+struct FirstRequestDeadline<'a> {
+    socket: TcpStream,
+    /// `None` once the peer sent an authenticated request.
+    deadline: Option<Instant>,
+    /// The error from setting the socket's read timeout, returned by [`serve_with_timeouts`].
+    timeout_error: &'a Cell<Option<std::io::Error>>,
+}
+
+impl FirstRequestDeadline<'_> {
+    fn set_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        self.socket.set_read_timeout(timeout).map_err(|e| {
+            let kind = e.kind();
+            self.timeout_error.set(Some(e));
+            kind.into()
+        })
+    }
+
+    /// The peer sent an authenticated request: from now on each read waits at most `idle`. A
+    /// request admitted after the first-request deadline (read just after it, say) returns
+    /// `TimedOut` instead, and the deadline stays in place.
+    fn admit(&mut self, idle: Duration) -> std::io::Result<()> {
+        if self.expired() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.deadline = None;
+        self.set_timeout(Some(idle))
+    }
+
+    /// Whether the first-request deadline has passed and no request was admitted before it.
+    fn expired(&self) -> bool {
+        self.deadline.is_some_and(|deadline| Instant::now() >= deadline)
+    }
+}
+
+impl Read for FirstRequestDeadline<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(deadline) = self.deadline {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            self.set_timeout(Some(left))?;
+        }
+        self.socket.read(buf)
+    }
 }
 
 /// One parsed line.
@@ -197,12 +286,14 @@ enum ReadFailure {
     Rejected(String),
 }
 
-/// Read one `\n`-terminated line of at most `max` bytes into `buf` (newline stripped).
+/// Read one `\n`-terminated line of at most `max` bytes into `buf` (newline stripped, and a `\r`
+/// before it). The `\r\n` or `\n` does not count toward `max`.
 /// `Ok(false)` at end of stream; `Err` when the line is too long or the read fails.
 fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -> Result<bool, ReadFailure> {
     buf.clear();
-    // `take` bounds the bytes buffered for one line: a peer can't make us allocate more than `max`.
-    let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
+    // `take` bounds the bytes buffered for one line: a peer can't make us allocate more than
+    // `max + 2`, the line and its `\r\n`.
+    let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(2);
     let n = reader.take(limit).read_until(b'\n', buf).map_err(|e| match e.kind() {
         std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => ReadFailure::Timeout,
         _ => ReadFailure::Rejected(e.to_string()),
@@ -215,21 +306,36 @@ fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -
         if buf.last() == Some(&b'\r') {
             buf.pop();
         }
-        return Ok(true);
     }
     if buf.len() > max {
         return Err(ReadFailure::Rejected(format!("request line longer than {max} bytes; closing the connection")));
     }
-    // Last line without a newline, then end of stream.
+    // A complete line, or the last line without a newline, then end of stream.
     Ok(true)
 }
 
 /// Serve requests from `read`, answering on `out`, until the peer closes, sends something that is
 /// not a request, or `handle` returns `None` (app gone). `handle` gets `(method, params)` and
 /// returns the reply object (the request's `id` is added here).
-fn serve_lines<R: Read, W: Write>(read: R, mut out: W, token: &str, mut handle: impl FnMut(String, Value) -> Option<Value>) {
-    let mut reader = BufReader::new(read);
+#[cfg(test)]
+fn serve_lines<R: Read, W: Write>(read: R, out: W, token: &str, handle: impl FnMut(String, Value) -> Option<Value>) {
+    serve_requests(BufReader::new(read), out, token, |_| Ok(()), |_| false, handle);
+}
+
+/// The request loop of [`serve_with_timeouts`] (and the tests' `serve_lines`): `admit` runs once,
+/// on the input, after the first authenticated request and before it is dispatched; an error from
+/// it closes the connection. Before the first request is admitted, a rejection closes the
+/// connection without a reply when `expired` says the first-request deadline has passed.
+fn serve_requests<R: Read, W: Write>(
+    mut reader: BufReader<R>,
+    mut out: W,
+    token: &str,
+    mut admit: impl FnMut(&mut R) -> std::io::Result<()>,
+    expired: impl Fn(&R) -> bool,
+    mut handle: impl FnMut(String, Value) -> Option<Value>,
+) {
     let mut buf = Vec::new();
+    let mut admitted = false;
     loop {
         let reject = match read_bounded_line(&mut reader, &mut buf, MAX_LINE) {
             Ok(false) => return,
@@ -241,20 +347,39 @@ fn serve_lines<R: Read, W: Write>(read: R, mut out: W, token: &str, mut handle: 
                 Line::Blank => continue,
                 Line::Reject(e) => e,
                 Line::Request { id, method, params } => {
+                    if !admitted {
+                        if admit(reader.get_mut()).is_err() {
+                            return;
+                        }
+                        admitted = true;
+                    }
                     let Some(mut r) = handle(method, params) else { return };
                     if let Some(o) = r.as_object_mut() {
                         o.insert("id".into(), id);
                     }
-                    if writeln!(out, "{r}").and_then(|()| out.flush()).is_err() {
+                    if write_line(&mut out, &r).is_err() {
                         return;
                     }
                     continue;
                 }
             },
         };
-        let _ = writeln!(out, "{}", json!({"ok": false, "error": reject})).and_then(|()| out.flush());
+        if !admitted && expired(reader.get_ref()) {
+            return;
+        }
+        let _ = write_line(&mut out, &json!({"ok": false, "error": reject}));
         return;
     }
+}
+
+/// Write `reply` and its newline to `out` through a buffer, then flush. `writeln!` with a JSON
+/// value writes each string, number and separator separately, which is one system call apiece on
+/// an unbuffered socket.
+fn write_line(out: &mut impl Write, reply: &Value) -> std::io::Result<()> {
+    let mut buffered = BufWriter::with_capacity(REPLY_BUFFER, out);
+    serde_json::to_writer(&mut buffered, reply).map_err(std::io::Error::other)?;
+    buffered.write_all(b"\n")?;
+    buffered.flush()
 }
 
 #[cfg(test)]
@@ -262,6 +387,11 @@ mod tests {
     use super::*;
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    /// [`serve_with_timeouts`] with one time for the first request and for each later read.
+    fn serve_with_timeout(stream: TcpStream, tx: &Sender<ControlRequest>, ctx: &egui::Context, token: &str, timeout: Duration) -> std::io::Result<()> {
+        serve_with_timeouts(stream, tx, ctx, token, timeout, timeout)
+    }
 
     fn run(input: &[u8]) -> (Vec<Value>, Vec<String>) {
         let mut out = Vec::new();
@@ -344,6 +474,164 @@ mod tests {
         assert_eq!(read_bounded_line(&mut &input[..], &mut buf, 10), Ok(true));
         assert_eq!(buf, line);
         assert!(read_bounded_line(&mut &[b'a'; 11][..], &mut buf, 10).is_err());
+        // The cap counts the line without its `\r\n` or `\n` (craft-libs 5cd5f78e1e).
+        let mut crlf = line.clone();
+        crlf.extend_from_slice(b"\r\n");
+        assert_eq!(read_bounded_line(&mut &crlf[..], &mut buf, 10), Ok(true));
+        assert_eq!(buf, line);
+        for ending in [&b"\n"[..], b"\r\n"] {
+            let mut over = vec![b'a'; 11];
+            over.extend_from_slice(ending);
+            assert!(matches!(read_bounded_line(&mut &over[..], &mut buf, 10), Err(ReadFailure::Rejected(_))));
+        }
+    }
+
+    /// A request line of exactly [`MAX_LINE`] bytes is served whether it ends in `\n` or `\r\n`.
+    #[test]
+    fn a_request_of_max_line_bytes_is_served_with_either_ending() {
+        let head = format!("{{\"token\":\"{TOKEN}\",\"method\":\"a\",\"params\":{{\"pad\":\"");
+        let tail = "\"}}";
+        let mut line = head.into_bytes();
+        line.resize(MAX_LINE - tail.len(), b'x');
+        line.extend_from_slice(tail.as_bytes());
+        assert_eq!(line.len(), MAX_LINE);
+        for ending in [&b"\n"[..], b"\r\n"] {
+            let mut input = line.clone();
+            input.extend_from_slice(ending);
+            let (r, calls) = run(&input);
+            assert_eq!(calls, ["a"], "ending {ending:?}");
+            assert_eq!(r[0]["ok"], true);
+        }
+    }
+
+    /// Replies go out through a buffer: one write per small reply, a few buffer-sized writes for a
+    /// large one, never a write per JSON token (craft-libs 1f52a13a8e).
+    #[test]
+    fn replies_reach_the_writer_in_few_bounded_writes() {
+        struct Writes(Vec<Vec<u8>>);
+        impl Write for Writes {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.push(buf.to_vec());
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let input = format!("{}\n{}\n", json!({"id": 1, "method": "tree", "token": TOKEN}), json!({"id": 2, "method": "tree"}));
+        let mut writes = Writes(Vec::new());
+        serve_lines(input.as_bytes(), &mut writes, TOKEN, |_, _| Some(json!({"ok": true, "result": {"names": ["a", "b", "c"], "sizes": [1, 2, 3]}})));
+        assert_eq!(writes.0.len(), 2, "one write for the reply and one for the rejection");
+        for line in &writes.0 {
+            assert_eq!(line.last(), Some(&b'\n'));
+            serde_json::from_slice::<Value>(line).unwrap();
+        }
+        let items: Vec<u32> = (0..100_000).collect();
+        let mut writes = Writes(Vec::new());
+        let input = format!("{}\n", json!({"method": "tree", "token": TOKEN}));
+        serve_lines(input.as_bytes(), &mut writes, TOKEN, |_, _| Some(json!({"ok": true, "result": items})));
+        let total: usize = writes.0.iter().map(Vec::len).sum();
+        assert!(writes.0.len() < items.len() / 100);
+        assert!(writes.0.iter().all(|w| w.len() < total));
+        let reply: Value = serde_json::from_slice(&writes.0.concat()).unwrap();
+        assert_eq!(reply["result"].as_array().map(Vec::len), Some(items.len()));
+    }
+
+    /// Blank lines sent faster than the idle time don't keep a peer that never sends a request:
+    /// every read before the first request shares one deadline (craft-libs a168d6c376).
+    #[test]
+    fn blank_lines_do_not_extend_the_first_request_deadline() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = channel::<ControlRequest>();
+        let (done, finished) = channel();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let r = serve_with_timeouts(stream, &tx, &egui::Context::default(), TOKEN, Duration::from_millis(300), Duration::from_secs(10));
+            done.send(()).unwrap();
+            r
+        });
+        let mut client = TcpStream::connect(addr).unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let started = Instant::now();
+        let mut closed = false;
+        while started.elapsed() < Duration::from_secs(4) {
+            if finished.try_recv().is_ok() {
+                closed = true;
+                break;
+            }
+            if client.write_all(b"\n").is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let closed = closed || finished.recv_timeout(Duration::from_millis(500)).is_ok();
+        drop(client);
+        assert!(server.join().unwrap().is_ok());
+        assert!(closed, "blank lines held the connection past the first-request deadline");
+        assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+        assert!(rx.try_recv().is_err(), "nothing is dispatched");
+    }
+
+    /// The first-request deadline is checked when a request is admitted (a request read just after
+    /// it is not dispatched) and before each read (input waiting on the socket does not extend
+    /// it); a line rejected after it gets no reply (craft-libs ed13755385 and 513526a4dc).
+    #[test]
+    fn nothing_is_admitted_read_or_answered_after_the_first_request_deadline() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client.write_all(b"\n\n").unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        let timeout_error = Cell::new(None);
+        let mut input = FirstRequestDeadline { socket: stream.try_clone().unwrap(), deadline: Some(Instant::now()), timeout_error: &timeout_error };
+        assert_eq!(input.read(&mut [0; 8]).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(input.expired());
+        assert_eq!(input.admit(Duration::from_secs(1)).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(input.deadline.is_some(), "the deadline stays");
+        assert!(timeout_error.take().is_none());
+        input.deadline = None;
+        assert!(!input.expired());
+        let long = format!("{}\n", "x".repeat(MAX_LINE + 1));
+        for line in [&b"{broken}\n"[..], &b"{\"method\":\"x\",\"token\":\"wrong\"}\n"[..], long.as_bytes()] {
+            let mut out = Vec::new();
+            serve_requests(BufReader::new(line), &mut out, TOKEN, |_| Ok(()), |_| true, |_, _| panic!("must not dispatch"));
+            assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+        }
+    }
+
+    /// After its first authenticated request a peer has the idle time per read, not what was left
+    /// of the first-request deadline.
+    #[test]
+    fn after_its_first_request_a_peer_waits_the_idle_time() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = channel::<ControlRequest>();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            serve_with_timeouts(stream, &tx, &egui::Context::default(), TOKEN, Duration::from_secs(600), Duration::from_millis(100))
+        });
+        let mut client = TcpStream::connect(addr).unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        writeln!(client, "{}", json!({"id": 1, "token": TOKEN, "method": "first"})).unwrap();
+        let request = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(request.method, "first");
+        request.reply.send(json!({"ok": true})).unwrap();
+        let mut rest = String::new();
+        client.read_to_string(&mut rest).expect("the server closes the idle connection");
+        assert_eq!(serde_json::from_str::<Value>(rest.trim()).unwrap(), json!({"ok": true, "id": 1}));
+        assert!(server.join().unwrap().is_ok());
+    }
+
+    /// A port another program holds is named in plain words (upstream 6e2c74c09), for the log and
+    /// `ui.inspect` -> `control`.
+    #[test]
+    fn a_port_in_use_is_named() {
+        let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = held.local_addr().unwrap().port();
+        let (rx, why) = start_with_token(port, egui::Context::default(), Some(TOKEN.into()));
+        assert!(matches!(rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
+        let why = why.unwrap();
+        assert!(why.contains("already in use") && why.contains(&port.to_string()), "{why}");
     }
 
     #[test]
@@ -499,8 +787,9 @@ mod tests {
             let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
             let port = listener.local_addr().unwrap().port();
             drop(listener);
-            let rx = start_with_token(port, egui::Context::default(), token);
+            let (rx, why) = start_with_token(port, egui::Context::default(), token);
             assert!(matches!(rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
+            assert!(why.is_some_and(|w| w.contains("FILMCRAFT_CONTROL_TOKEN")));
             let _still_available = TcpListener::bind(("127.0.0.1", port)).unwrap();
         }
     }
@@ -590,10 +879,12 @@ mod tests {
         let port = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
         let file = dir.join(format!("{port}.token"));
         let token = control_token::generate().unwrap();
-        let rx = start_listener(port, egui::Context::default(), Some(token.clone()), Some(file.clone()));
+        let (rx, why) = start_listener(port, egui::Context::default(), Some(token.clone()), Some(file.clone()));
+        assert_eq!(why, None, "listening");
         assert_eq!(control_token::read(&file).as_deref(), Some(token.as_str()));
-        let second = start_listener(port, egui::Context::default(), Some(control_token::generate().unwrap()), Some(file.clone()));
+        let (second, why) = start_listener(port, egui::Context::default(), Some(control_token::generate().unwrap()), Some(file.clone()));
         assert!(matches!(second.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)), "the port is taken");
+        assert!(why.is_some_and(|w| w.contains("already in use")));
         assert_eq!(control_token::read(&file).as_deref(), Some(token.as_str()), "the first app's token stays");
         // the app's side: answer whatever reaches the queue
         let ui = std::thread::spawn(move || {

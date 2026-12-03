@@ -78,6 +78,16 @@ impl ControlRequest {
     }
 }
 
+/// The control listener the app was asked to start (`--control`, `FILMCRAFT_CONTROL_PORT`):
+/// `error` is why it is not listening (a bad `FILMCRAFT_CONTROL_TOKEN`, or a port another program
+/// already holds). An agent otherwise sees only a port that never answers, so `ui.inspect`
+/// reports it under `control` (upstream 6e2c74c09).
+#[derive(Clone, Debug)]
+pub struct ControlStatus {
+    pub port: u16,
+    pub error: Option<String>,
+}
+
 pub enum Outcome {
     Done(Value),
     /// Try again on a later frame (e.g. the element is not on screen yet).
@@ -596,6 +606,7 @@ pub fn inspect(app: &FilmcraftApp, ctx: &egui::Context) -> Value {
         "keyboardFocus": keyboard_focus,
         "input": {"mode": if app.control_input_only { "controlOnly" } else { "interactive" },
             "nativeWindowFocused": app.native_window_focused, "effectiveWindowFocused": ctx.input(|input| input.focused)},
+        "control": app.control_status.as_ref().map(|c| json!({"port": c.port, "listening": c.error.is_none(), "error": c.error})),
         "ui": app.ui,
         "sourcePlayback": {"playing": app.source_playback.clock.playing, "audioClock": app.source_playback.clock.audio_clock, "playhead": app.session.state.source_playhead.0},
         "playback": {"playing": app.playback.playing, "speed": app.playback.speed, "loop": app.playback.looping, "audioClock": app.playback.audio_clock, "dropped": app.playback.meter.counts().1, "shown": app.playback.meter.counts().0, "preroll": app.playback.preroll.is_some()},
@@ -740,6 +751,18 @@ mod input_bounds_tests {
         assert_eq!(reply["ok"], false);
         assert!(reply["error"].as_str().unwrap().contains(field), "{reply}");
         assert_eq!(app.synthetic, before, "rejection must not queue partial input or change existing input");
+    }
+
+    /// `ui.inspect` reports the control listener's state, so an agent sees a port that could not
+    /// be bound (upstream 6e2c74c09).
+    #[test]
+    fn inspect_reports_the_control_listener() {
+        let mut a = app();
+        assert_eq!(inspect(&a, &egui::Context::default())["control"], Value::Null);
+        a.control_status = Some(ControlStatus { port: 9877, error: None });
+        assert_eq!(inspect(&a, &egui::Context::default())["control"], json!({"port": 9877, "listening": true, "error": null}));
+        a.control_status = Some(ControlStatus { port: 9877, error: Some("port in use".into()) });
+        assert_eq!(inspect(&a, &egui::Context::default())["control"], json!({"port": 9877, "listening": false, "error": "port in use"}));
     }
 
     /// Check the first rejected click count without allocating an enormous event queue.

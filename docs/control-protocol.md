@@ -46,9 +46,17 @@ token = os.environ.get("FILMCRAFT_CONTROL_TOKEN") or (pathlib.Path.home() / "Lib
 ```
 
 Socket reads and writes time out after two minutes without progress, releasing the connection slot.
-Expiration closes the connection without an unsolicited reply; reconnect before the next request
-(the CLI / MCP bridge does this automatically). Waiting for a UI reply has its separate 60-second
-limit. A partial request that times out is not dispatched.
+A new connection has 30 seconds in all to send its first request: blank lines or a line sent a byte
+at a time don't extend that. Expiration closes the connection without an unsolicited reply;
+reconnect before the next request (the CLI / MCP bridge does this automatically). Waiting for a UI
+reply has its separate 60-second limit. A partial request that times out is not dispatched.
+
+If the port can't be bound (another program already listens on it) or the token is unusable, the
+app still starts without its control server, says why on stderr and in `ui.inspect` → `control`
+(`{port, listening, error}`); a port in use is named as such. A bridge that reaches a server which
+is not FilmCraft's reports "not a FilmCraft control server: something else is listening on this
+port", and one that hangs up without answering "closed the connection without a reply". A
+successful reply echoes its request's `id`; the bridge treats one that doesn't as another program's.
 
 One JSON request per line → one JSON reply per line. The app opts out of macOS App Nap
 (`apps/filmcraft/src/app_nap.rs`): a hidden window would otherwise drop the whole process to
@@ -58,7 +66,8 @@ background priority, and on a busy machine it would stop answering.
 are optional; blank lines are skipped). Anything else gets one error reply
 (`{"ok": false, "error": "… closing the connection"}`) and the server **closes the connection**, so
 nothing sent after it on that connection runs. That covers text that isn't JSON, a JSON array or number,
-an object without `method`, invalid UTF-8, and a line longer than 4 MiB. An HTTP request (for example a
+an object without `method`, invalid UTF-8, and a line longer than 4 MiB (its `\n` or `\r\n` does not
+count). An HTTP request (for example a
 web page's cross-origin `fetch` to `127.0.0.1:<port>`) therefore can't smuggle a command in its body:
 its request line is rejected first. At most 16 connections are served at once; further ones get an error
 line and are closed. Clients that get an error reply should reconnect. Transport:
@@ -75,7 +84,7 @@ Methods (handlers in `crates/ui-egui/src/control.rs`):
 |---|---|---|
 | `engine.execute` / `ui.menu.invoke` | `{command, params}` | any engine or UI command id |
 | `engine.commands` / `ui.menu.list` | – | command registry / menu tree |
-| `ui.inspect` | – | UI state (tool, workspace, dock, timeline view, playback, fps…) |
+| `ui.inspect` | – | UI state (tool, workspace, dock, timeline view, playback, fps…); `control` reports the control listener `{port, listening, error}` (`null` when neither `--control` nor a non-empty `FILMCRAFT_CONTROL_PORT` was given) |
 | `ui.elements` | `{prefix?}` | every on-screen interactive element: id, label, rect |
 | `ui.set` | `{tool, workspace, mode, theme, focused, playbackRes, timeline:{pps,scroll,fit}, program:{…}, source:{…}, clipDialog:{param: value}, menuDialog:{param: value}, panels:{scopes, timecode, reference, events, progress}, export:{…}, keyframeSelection:[…], showcase:{…}, generate:{…}}` | `generate` merges into the Generate panel's draft (`ui.inspect` → `ui.generate`): `mode` (`image`, `video`, `sound`, `fill`, `augment`, `restyle`), `prompt`, `provider`, `seconds`, `soundKind`, `useFrame`, `useSelection`, `transparent`, `place`, `track`, `allGaps`, `fillFrom` (`before`, `after`, `both`, `motion`, `prompt`), `animate`, `variations` (1 to 4), `depthMove`, `forClip`, `carryOn`, `restyleHow`, `restyleLook`, `restyleStrength` (0 to 1), `seed`; the buttons are `generate.run` and `generate.stop` (the `generate.*` commands; see [generation.md](generation.md)); `showcase` merges into the Showcase panel's draft (`ui.inspect` → `ui.showcase`): `analyzeOpen`, `subject`, `since`, `prompt`, `album` (a Google Photos album's title: Analyze takes its clips from it), `title`, `voice` (`""`: no narration), `mood`, `intro`, `outro`, `exportPath`, `upload`, `extra` (plan fields the panel does not edit, e.g. `width` / `height`), and `entries` — a list replaces them, `{"<index>": {include, mergePrevious, label, description, line, open}}` patches those entries; the buttons are `showcase.analyze`, `showcase.writeScript`, `showcase.build`, `showcase.buildExport`, `showcase.cancel` (the `autocut.*` jobs; see [crates/autocut](../crates/autocut/README.md#showcases-in-the-app)); `keyframeSelection` replaces the Effect Controls keyframe selection (`[{clip, effect, param, mask?, time}]`, `time` in media ticks; read back as `ui.inspect` → `ui.keyframe_selection`; a click on a lane keyframe selects just that one); `program` / `source` merge fields into the monitor view state (`res`, `paused_res`, `high_quality`, `display`, `zoom`, `pan`, `show_rulers`, `show_guides`, `lock_guides`, `snap`, `guides`, `compare_ref`, …; see [monitors.md](monitors.md)); `clipDialog` sets fields of the open Edit / Clip / File dialog (Paste Attributes, Make Subclip, Frame Hold Options, …); `menuDialog` those of the M3.11 dialogs (Find, Create Search Bin, Project Settings, Scene Edit Detection, Simplify Sequence, Automate to Sequence…; see `panels::menu_dialogs`); `panels` merges into the panel settings (`ui.inspect` → `ui.panels`; see `panels::panel_state`): Lumetri Scopes `{shown: ["vectorscopeYuv"|"vectorscopeHls"|"histogram"|"parade"|"waveform"], waveformType, paradeType, colorSpace, brightness, scale, clamp, targets}`, Timecode `{rows: [{source, mode, display}], showName}`, Reference Monitor `{ganged, time, display: "composite"|"scopes", scopes}`, Events `{level, selected}`, Progress `{showFinished}` `export` deep-merges into Export mode state (`preset` — applied first —, `settings` (ExportSettings JSON), `fileName`, `location`, `range`, `customStart`, `customEnd`, `openSections`, `manager` (Preset Manager: `query`, `favoritesOnly`, `selected`, `saveName`), `quickOpen`, `quickPath`, `quickPreset`); `program` / `source` merge fields into the monitor view state (`res`, `paused_res`, `high_quality`, `display`, `zoom`, `pan`, `show_rulers`, `show_guides`, `lock_guides`, `snap`, `guides`, `compare_ref`, …; see [monitors.md](monitors.md)); `clipDialog` sets fields of the open Edit / Clip / File dialog (Paste Attributes, Make Subclip, Frame Hold Options, …); `menuDialog` those of the M3.11 dialogs (Find, Create Search Bin, Project Settings, Scene Edit Detection, Simplify Sequence, Automate to Sequence…; see `panels::menu_dialogs`); `projectPanel` merges into the Project panel's view state (`bin` shown in place, `tabs` (bins in a tab or window: `{bin, floating, view, iconSize, nav}`), `activeTab`, `selectedBin`, `rename: {item|bin, text}`, `dialog` (`{"metadataDisplay": {columns, filter}}`, `{"savePresetAs": {name}}`, `{"managePresets": {selected, name}}`, `{"freeformOptions": {options}}`, `{"saveArrangement": {name, bin}}`)); `mediaBrowser` into the Media Browser's (`expanded`, `pathEdit`, `editColumns`, `treeWidth`). View settings, columns and presets are engine commands (`project.view.set`, `project.columns.set`, `project.viewPreset.*`, `mediaBrowser.settings`) |
 | `ui.panel.show` / `ui.panel.close` | `{panel}` | |
