@@ -225,6 +225,21 @@ pub(crate) fn marker_color_p(p: &Value, cmd: &str) -> Result<Option<Label>> {
         bad(cmd, format!("unknown marker color {v}; use one of: {}", names.join(", ")))
     })
 }
+/// Most frames a marker's `durationFrames` may give.
+const MAX_MARKER_FRAMES: i64 = 10_000_000;
+
+/// A marker's `durationFrames` (upstream e9e46baae): absent or null is `None`; anything but a
+/// whole number from 0 to [`MAX_MARKER_FRAMES`] is refused before anything changes.
+pub(crate) fn marker_frames_p(p: &Value, cmd: &str) -> Result<Option<i64>> {
+    match p.get("durationFrames").filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => v
+            .as_i64()
+            .filter(|f| (0..=MAX_MARKER_FRAMES).contains(f))
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("durationFrames must be a whole number from 0 to {MAX_MARKER_FRAMES}"))),
+    }
+}
 pub(crate) fn str_p<'a>(p: &'a Value, k: &str) -> Option<&'a str> {
     p.get(k).and_then(Value::as_str)
 }
@@ -2834,7 +2849,7 @@ fn build() -> Vec<CommandSpec> {
                 let name = str_p(p, "name").unwrap_or("").to_string();
                 let comment = str_p(p, "comment").unwrap_or("").to_string();
                 let color = marker_color_p(p, "markers.add")?.unwrap_or(Label::Green);
-                let dur = p.get("durationFrames").and_then(Value::as_i64).map(|f| s.sequence_rate().tick_of(f)).unwrap_or_default();
+                let dur = marker_frames_p(p, "markers.add")?.map(|f| s.sequence_rate().tick_of(f)).unwrap_or_default();
                 let id = s.edit_sequence("Add Marker", |q, ctx, _| {
                     let id = MarkerId(ctx.alloc());
                     q.markers.push(Marker { id, start: t, duration: dur, name, comment, kind: MarkerKind::Comment, color });
@@ -2910,6 +2925,7 @@ fn build() -> Vec<CommandSpec> {
                 let id = u64_p(p, "marker").map(MarkerId).ok_or_else(|| bad("markers.edit", "need `marker`"))?;
                 let rate = s.sequence_rate();
                 let color = marker_color_p(p, "markers.edit")?;
+                let frames = marker_frames_p(p, "markers.edit")?;
                 let p = p.clone();
                 s.edit_sequence("Edit Marker", |q, _, _| {
                     let m = q.markers.iter_mut().find(|m| m.id == id).ok_or_else(|| bad("markers.edit", "no such marker"))?;
@@ -2922,7 +2938,7 @@ fn build() -> Vec<CommandSpec> {
                     if let Some(c) = color {
                         m.color = c;
                     }
-                    if let Some(f) = p.get("durationFrames").and_then(Value::as_i64) {
+                    if let Some(f) = frames {
                         m.duration = rate.tick_of(f);
                     }
                     Ok(())

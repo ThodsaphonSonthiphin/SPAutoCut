@@ -661,6 +661,43 @@ fn range_and_chapter_markers() {
     assert!(s.active_sequence().unwrap().markers.is_empty());
 }
 
+/// `durationFrames` is hostile input (upstream e9e46baae): a negative, fractional, huge or
+/// non-number value is refused and leaves the project unchanged, for Add Marker and the commands
+/// that take the same parameter (Edit Marker, Add Flash Cue Marker).
+#[test]
+fn add_marker_rejects_bad_duration_frames() {
+    let mut s = demo();
+    let before = s.project.to_json();
+    for cmd in ["markers.add", "markers.addFlashCue"] {
+        for p in [
+            json!({"durationFrames": -1}),
+            json!({"durationFrames": 5.5}),
+            json!({"durationFrames": 10_000_001}),
+            json!({"durationFrames": "10"}),
+            json!({"durationFrames": u64::MAX}),
+        ] {
+            let err = s.execute(cmd, p.clone()).unwrap_err().to_string();
+            assert!(err.contains("durationFrames must be a whole number from 0 to 10000000"), "{cmd} {p} was refused for the wrong reason: {err}");
+            assert_eq!(s.project.to_json(), before, "{cmd} {p} must leave the project unchanged");
+        }
+    }
+    let duration_of = |s: &Session, id: u64| s.active_sequence().unwrap().markers.iter().find(|m| m.id.0 == id).unwrap().duration;
+    let id = s.execute("markers.add", json!({"frame": 10, "durationFrames": 10})).unwrap()["marker"].as_u64().unwrap();
+    assert_eq!(duration_of(&s, id), s.sequence_rate().tick_of(10));
+    // absent and null stay "no duration"
+    let id = s.execute("markers.add", json!({"frame": 20})).unwrap()["marker"].as_u64().unwrap();
+    assert_eq!(duration_of(&s, id), Tick::ZERO);
+    let id = s.execute("markers.add", json!({"frame": 30, "durationFrames": null})).unwrap()["marker"].as_u64().unwrap();
+    assert_eq!(duration_of(&s, id), Tick::ZERO);
+    let before = s.project.to_json();
+    for bad in [json!(-1), json!(10_000_001), json!("10")] {
+        assert!(s.execute("markers.edit", json!({"marker": id, "durationFrames": bad})).is_err(), "{bad}");
+        assert_eq!(s.project.to_json(), before, "an edit with {bad} must leave the project unchanged");
+    }
+    s.execute("markers.edit", json!({"marker": id, "durationFrames": 5})).unwrap();
+    assert_eq!(duration_of(&s, id), s.sequence_rate().tick_of(5));
+}
+
 #[test]
 fn unknown_marker_colours_are_rejected_not_stored_as_green() {
     // #857: `markers.add {color:"Red"}` used to succeed and store Green
