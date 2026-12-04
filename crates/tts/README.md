@@ -162,9 +162,23 @@ clip behaviour: `crates/engine/src/narration.rs`.
     IndicF5 is prompted across languages. `clone:<name>` in Malayalam reads each utterance after
     it (pace is IndicF5's own speed, pitch the pitch shifter; takes reseed), with natural pauses
     between utterances (`styles::gap_ms`, below; 250 ms each before 2026-10-28,
-    `Reading::natural_pauses` off), under the GPU lock. The duration is held within 4.6–6 syllables a second
-    (Malayalam read aloud runs about 5–6): the reference's characters-per-second estimate is
-    far off across languages and when the speech model adds words that were never said. The
+    `Reading::natural_pauses` off), under the GPU lock. The duration is held within 4.6–6
+    syllables a second (`BRISK_RATE`; Malayalam read aloud runs about 5–6): the reference's
+    characters-per-second estimate is far off across languages and when the speech model adds
+    words that were never said. **Silences** (since 2026-12-04): IndicF5 now and then waits a
+    second or two between words or before it starts, so a silence inside an utterance longer
+    than 500 ms is shortened to it and the silence before the first word and after the last is
+    cut to 60 ms (`cap_pauses`: the middle taken out, the sides cross-faded over 8 ms; the
+    vocoder's floor is too loud for the plain silence trim). **Steadied**: the wobble of each
+    utterance's pitch about its own trend is brought down to the wobble of the speaker's own
+    speech in the reference clip (`filmcraft_audio_dsp::prosody::steadying`, in the same
+    overlap-add pass as a style's expressiveness; an utterance that wobbles no more than he does
+    is left bit for bit) — Vocos alone adds a quarter to this speaker's wobble.
+    `Reading::before_steady()` is the reading before both and `Reading::natural()` the default
+    at the speaker's own pace (the time the reference's speaker takes, held within 3–6 syllables
+    a second: his pauses and a wider pitch range, but measured no better for the words, so it is
+    offered, not the default); `FILMCRAFT_ML_READING=old` or `=natural` reads with them
+    (`Reading::in_use`), the old one finding its cached readings again. The
     reference's words reach IndicF5 as written (Malayalam through the Malayalam front end,
     English through the English one; until 2026-10-20 Malayalam went through the English one,
     which dropped every virama: the cause of the garbled sentence starts, below). How it reads
@@ -217,14 +231,22 @@ clip behaviour: `crates/engine/src/narration.rs`.
     steps (`Reading::for_attempt`), at most four readings, the best kept, every try reported with
     its seed. Long readings are heard in pieces of at most 12 s cut at pauses (Whisper's decoder
     holds about 440 tokens; Malayalam takes about two a character).
+    **The word check** (`Judges::words`, on wherever there is a second recogniser): `word_errors`
+    aligns the characters of what was said and heard and gives each word its share of the edits
+    (so joined and split words cost nothing); a reading in which both recognisers hear a word
+    wrongly (`wrong_words`: over a third of its characters) is read again even when it passes,
+    up to `WORD_READINGS` (3) for a word's sake, and the reading with the fewest such words is
+    kept. What passes is unchanged; the words left are reported (`Checked::words`, `Try::words`).
   - `catalog::INDICF5`: `model.safetensors` (1 402 789 408 bytes) and `vocab.txt` (11 283),
     MIT. The official repository is gated (sign-in and a click-through); FilmCraft downloads
     anonymously, so the files come from a public mirror pinned to a commit whose bytes have the
     official SHA-256.
   - `cache::voice_identity_for`: English is exactly `voice_identity` (English entries keep
     their keys); Malayalam keys on the profile, the sample, the reference clip (SHA-256) and
-    words, the IndicF5 pins and the front end's version (`MALAYALAM_VERSION` 3 since the
-    sentence-start fix: old readings are read again). The engine adds the strict check's
+    words, the IndicF5 pins and the front end's version (`MALAYALAM_VERSION` 4 since the
+    silences are shortened and the pitch steadied, 2026-12-04: old readings are read again; the
+    reading before it, `FILMCRAFT_ML_READING=old`, keeps version 3 and so its entries; `natural`
+    has its name in the key). The engine adds the strict check's
     recogniser and version to a checked reading's key, and keeps the check's report beside the
     entry (`DiskCache::put_note`, `<key>.json`, removed with it).
 
@@ -281,6 +303,19 @@ clip behaviour: `crates/engine/src/narration.rs`.
     (`<name>.versions/r<revision>/`), consent carried over, the profile's `revision` counted (and
     in the prompt cache's key); the narration cache already keys on the reference's bytes.
     `clone::audition_voice` / `audition_malayalam`: a voice speaking from any clip, no profile.
+
+- `lexicon` (no feature): the **pronunciation lexicon** of cloned voices. A word as a script
+  writes it (Latin letters, or Malayalam script) and how the voice should read it (`ml`:
+  Malayalam script; `en`: a respelling). `apply` rewrites a script before the voice reads it:
+  Latin entries match whole words whatever their case, and a Malayalam suffix written after one
+  joins the respelling with sandhi (`malayalam::attach_word`: "Anycubic-ന്റെ" → "എനി
+  ക്യൂബിക്കിന്റെ", "iPhone-ൽ" → "ഐഫോണിൽ", "Tesla-ൽ" → "ടെസ്ലയിൽ"); a Malayalam-script entry
+  matches the start of a word and keeps its suffix; pause markers and style tags are never
+  touched. `builtin` reads about fifty common English tech words and names written in Latin
+  letters (original transliterations); the user's entries win. Entries are checked (lengths, one
+  script a word, a Malayalam respelling without Latin letters, at most 2 000 a language). The
+  engine keeps the user's in `<data>/pronunciation.json` (`tts.pronunciation`) and applies it to
+  what a cloned voice reads, so the narration cache keys on the respelled words.
 
 - `cache`: the **narration cache** — synthesized speech kept on disk so a script is read by a
   voice once, across sessions and rebuilds (a cloned voice runs at about 2.6× real time: a
@@ -621,6 +656,28 @@ The two Malayalam models agree on 0.6–0.8 of the characters of most picks (bot
 English loanwords); where they agree under 0.5 the pick says `check` — one calm pick's Malayalam
 Whisper heard a single word for 12 s, so its transcript is IndicWhisper's.
 
+## Malayalam: steadiness, the word check and the lexicon (measured 2026-12-04)
+
+The owner heard the cloned voice as sometimes shaky, wrong on several words and bland. Measured
+on a fixed test set (`tests/data/steady-ml.txt`, 34 lines; `examples/steady_lab.rs`) against his
+own speech; the numbers, what was ruled out and the candidates for a better model are in
+[docs/malayalam-narration.md](../../docs/malayalam-narration.md), "Steadiness, pronunciation and
+naturalness". In short:
+
+- Cycle by cycle the readings are steadier than his phone recordings (jitter 0.67 % against
+  0.88, shimmer 2.8 % against 4.5–5.0); what differs is the pitch: half his range carrying more
+  wobble than his (30.3 against 26.9 cents). Vocos alone adds that wobble to his real speech
+  (26.9 → 33.5 cents). Each utterance is now steadied to his own wobble (`Reading::steady`).
+- Words are lost where IndicF5 places the speech in the time it is given, and the noise seed
+  decides: a sentence start fails in 1 of 41 on the seed first readings use and in 6 of 33 on
+  another. The strict check now also reads a line again for a single word both recognisers hear
+  wrongly (`heard::Judges::words`).
+- The speaker's own pace (`Reading::natural`) gives his pauses but, over two seeds, no better
+  words: offered, not the default.
+- Silences IndicF5 leaves (1–2 s between words now and then, up to 0.7 s before the first word)
+  are shortened (`cap_pauses`).
+- Latin words left in a Malayalam script go through the pronunciation lexicon (`lexicon`).
+
 ## Limitations
 
 - The built-in voices are **robotic** and nearly unintelligible to a recogniser (above); they are
@@ -679,14 +736,24 @@ CPU; hostile references (short, long, silent, NaN, no words) and broken releases
 mismatch, foreign weights, garbage) are errors; the Malayalam reference is made once per sample
 (full-band source preferred, words corrected, stale when the sample changes, damaged clips
 refused) and keys Malayalam only; the Malayalam voice speaks scripts with pauses, takes, pace
-and pitch; the speaking rate is held; a reference trimmed to its last sentence end on
+and pitch; the speaking rate is held within a range; a silence between words longer than the
+cap is shortened to it and the edges trimmed with no click and every word sample for sample
+where it was, shorter silences left as read; a fluttering voice is steadied to a target wobble
+and a steady one comes back bit for bit; the old reading and the speaker's-pace one are there by
+name; the word check (a word wrong for both recognisers is read again, one recogniser's slip is
+not held against a reading, a word that stays wrong costs three readings and is reported, a
+failed reading never replaces one that passes); a reference trimmed to its last sentence end on
 synthetic speech (syllables with −20 dB dips, sentences with −30 dB pauses: the cut within 80 ms
 of the pause that leaves 8 s, the words cut to match, the untrimmed clip kept once), given words
 and times, and hostile trims (NaN, negative, past the end, too short, no sentence end, silence,
 no reference) refused with the files unchanged. The front end: numbers in both styles (0 to
 crores, years 1100–2099, money, decimals, codes), suffix sandhi after Malayalam and English
 words, the hand-converted v5 script, `spell_numbers` keeping pauses, ranges, symbols, acronyms,
-canonical spelling, syllables, utterance splitting and hostile scripts. With a release in `FILMCRAFT_F5_DIR`: the oracle comparison (`F5_ORACLE`) and per-part
+canonical spelling, syllables, utterance splitting and hostile scripts. The lexicon: whole
+Latin words whatever their case, suffix sandhi, the user's entries over the built-in table and
+the longest match first, Malayalam words keeping their suffix, markers untouched, every entry
+checked, the built-in table sound (key form, Malayalam only, read without notes) and hostile
+text. With a release in `FILMCRAFT_F5_DIR`: the oracle comparison (`F5_ORACLE`) and per-part
 timings (`live_f5_parts`).
 
 The voice lab (feature `kokoro`, synthetic speech, fake models): phrases cut at pauses; quality

@@ -145,6 +145,38 @@ filmcraft-cli --project p.fcproj exec tts.create '{"text": "2013-ൽ ഞാൻ .
 `tts.create`, `tts.edit`, `tts.preview` and `tts.render` take `numbers` (`english`, the default,
 or `malayalam`); a narration keeps it, so an edit reads the same way.
 
+### Words the voice says wrongly: the pronunciation lexicon
+
+The voice reads letters, not a dictionary. A Latin word left in a Malayalam script comes out as a
+guess, and a long name written as one Malayalam word can blur. The lexicon rewrites such words
+before the voice reads them (the subtitles keep the script as written):
+
+```sh
+# how the voice should read a word, in Malayalam script
+filmcraft-cli exec tts.pronunciation '{"set": {"word": "Neolix", "say": "നിയോലിക്സ്"}}'
+# a Malayalam-script word respelled (it matches the start of a word, so its suffixes stay)
+filmcraft-cli exec tts.pronunciation '{"set": {"word": "എനിക്യൂബിക്", "say": "എനി ക്യൂബിക്"}}'
+# English narration: a respelling
+filmcraft-cli exec tts.pronunciation '{"language": "en", "set": {"word": "GITEX", "say": "Jai-tex"}}'
+# what a script would be read as, and which words were respelled
+filmcraft-cli exec tts.pronunciation '{"text": "ഇത് Anycubic-ന്റെ printer ആണ്."}'
+filmcraft-cli exec tts.pronunciation '{"remove": "neolix"}'
+filmcraft-cli exec tts.pronunciation                      # the whole lexicon
+```
+
+- A word in Latin letters matches whole words whatever their case. A Malayalam suffix written
+  after it, with or without a hyphen, joins the respelling the way Malayalam writes it:
+  `Anycubic-ന്റെ` → "എനി ക്യൂബിക്കിന്റെ", `iPhone-ൽ` → "ഐഫോണിൽ", `Tesla-ൽ` → "ടെസ്ലയിൽ".
+- A built-in table reads about fifty common English tech words and names written in Latin
+  letters (YouTube, WiFi, camera, printer, Anycubic, Creality…); your own entries win over it.
+- The words are yours, in `<data>/pronunciation.json` (plain JSON, read again whenever it
+  changes); a file that cannot be read is reported and never written over.
+- Only cloned voices use it (Malayalam through IndicF5, English through VoxCPM2). A line whose
+  words the lexicon changes is read again; every other line keeps its cached reading.
+
+Measured (section "Steadiness, pronunciation and naturalness"): the same lines with their English
+words left in Latin letters and read through the lexicon.
+
 ## 6. Listen, then narrate
 
 ```sh
@@ -162,6 +194,15 @@ sentences on their own — where IndicF5's garble was. An utterance over the thr
 overall, 0.3 at a sentence start), or whose signal is broken (empty, clipped, a long silence
 mid-reading, a burst of level at the start), is read again with its own seed, up to four
 readings, and the best is kept.
+
+**The word check (since 2026-12-04).** One mispronounced word costs little of a long
+utterance's error rate, so a reading can pass with a word wrong. With both Malayalam speech
+models installed, a reading in which **both** hear a word wrongly (more than a third of its
+characters, whatever the spacing) is read again, up to three readings for a word's sake, and
+of the readings made the one with the fewest such words is kept. What passes is unchanged: a
+reading with a word still wrong passes as it did, and its report names the word (`words`, on the
+utterance and on each try) — a candidate for the pronunciation lexicon (section 5). One model's
+slip alone is never held against a reading.
 
 **A stricter check.** When readings that passed still sound wrong (a mispronounced word costs
 little of a long utterance's character error rate), ask for a stricter check with `checkPolicy`:
@@ -260,7 +301,7 @@ plan's `script.voice`):
 |---|---|---|---|
 | `temperature` | 0.3–1.5 | 1.0 | the flow-matching sampler's starting noise: lower is steadier and flatter, higher livelier and riskier |
 | `emphasis` | 1–4 | 2.0 | classifier-free guidance: how closely the voice follows the words and its reference |
-| `speed` | 0.7–1.4 | 1.0 | speaking speed on top of `pace` (the natural rate is held at 4.6–6 syllables a second first) |
+| `speed` | 0.7–1.4 | 1.0 | speaking speed on top of `pace` (the natural rate is held at 4.6–6 syllables a second first; 3–6, the speaker's own pace, with `FILMCRAFT_ML_READING=natural`) |
 | `expressiveness` | 0.5–2 | 1.0 | after the voice reads a line, its pitch range: each utterance's deviations from its median pitch scaled by it (`filmcraft_audio_dsp::prosody::reshape`, TD-PSOLA, length unchanged), a question's end raised 2 semitones, stressed syllables lifted 3 dB per unit over 1; 1 leaves the reading exactly as synthesized |
 
 IndicF5's readings of the owner span about 3.0 semitones of pitch (10th–90th percentile) against
@@ -374,6 +415,179 @@ kept in `<data>/autocut/malayalam-examples.json`, on your machine only, and show
 first next time. A Malayalam showcase checks its script before the first line is voiced and
 prints the findings; `--strict-script` stops the build on them.
 
+## Steadiness, pronunciation and naturalness (measured 2026-12-04)
+
+The owner's report: the voice "sometimes feels shaky", "several words pronounce wrongly,
+especially in Malayalam", and it sounds bland and robotic. Measured with
+`crates/tts/examples/steady_lab.rs` on a copy of the voice (never the real one), on an Apple M3
+Max GPU shared with other jobs.
+
+**The test set.** 34 original Malayalam lines in the spoken register of a tech video
+(`crates/tts/tests/data/steady-ml.txt`: sentence starts, loanwords in Malayalam script, brand
+names, years, money, codes, acronyms, chillus, conjuncts, a ZWNJ spelling, questions, short and
+long lines), 8 English lines (`steady-en.txt`) and 8 Malayalam lines with their English words left
+in Latin letters (`steady-ml-latin.txt`).
+
+**The measures.**
+
+- *Shaky* (`filmcraft_audio_dsp::prosody::steadiness`): **jitter** and **shimmer** (the
+  three-point perturbation of the glottal cycles' periods and amplitudes, %), harmonics to noise
+  (**HNR**, dB), **wobble** (the pitch about its own 110 ms trend, RMS, cents), pitch jumps a
+  second, voicing that flickers, and one number for ranking readings (*shaky*: jitter, shimmer
+  and wobble over 1 %, 6 % and 35 cents, averaged, plus jumps).
+- *Mispronounced*: the character error rate of each reading as each of the two Malayalam
+  recognisers hears it (1: `whisper-medium-ml`, 2: `indicwhisper-ml`), the lower of the two
+  (*best*), the first six syllables of the first sentence (*first start*), and **words failing
+  both**: a word more than a third of whose characters both recognisers get wrong
+  (`filmcraft_tts::heard::wrong_words`: an alignment of characters, so joined or split words cost
+  nothing).
+- *Bland*: the pitch range (10th–90th percentile, semitones), wobble per semitone of range (a flat
+  reading that wobbles is what sounds shaky), pauses of 180 ms or more per ten seconds and their
+  share of the time, the phrase between them, and the syllables of the text a second.
+
+**His own speech** (the three Malayalam reference clips and the clone's recording, phone
+recordings): jitter 0.88 %, shimmer 4.5–5.0 %, wobble 26.9 cents, HNR 12.1 dB, shaky 0.85; pitch
+range 5.1 st (4.2–5.5 in Malayalam), 5.2 cents of wobble per semitone, 6.1 pauses per ten seconds
+taking 21 % of the time, phrases of 1.0 s, 3.5 syllables of his words a second.
+
+**First readings** (the 34 lines, plain delivery, the strict check off; *seed 1* is the seed a
+narration's first utterance is read with, *another seed* take 1; the default now reads the
+*before* rows' audio, steadied and trimmed):
+
+| Reading | jitter % | shimmer % | wobble ¢ | HNR dB | shaky (median, worst tenth) | wobble ¢ per st | pitch range st | pauses / 10 s (share) | CER 1 | CER 2 | CER best | first start | words failing both |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before, seed 1 | 0.67 | 2.79 | 30.3 | 15.8 | 0.67, 0.79 | 11.2 | 2.69 | 2.8 (8 %) | 0.098 | 0.098 | 0.068 | 0.082 | 14 of 263 |
+| before, another seed (29 lines) | 0.77 | 2.93 | 31.3 | 15.1 | 0.73, 1.00 | 10.4 | 3.05 | 3.0 (17 %) | 0.116 | 0.125 | 0.092 | 0.130 | 18 of 227 |
+| his pace, steadied, seed 1 | 0.81 | 2.95 | 25.3 | 15.2 | 0.66, 0.77 | 7.2 | 3.15 | 5.2 (22 %) | 0.086 | 0.083 | 0.054 | 0.064 | 12 of 263 |
+| his pace, steadied, another seed (17 lines) | 0.68 | 2.95 | 25.6 | 15.1 | 0.62, 0.80 | 9.3 | 2.87 | 5.8 (24 %) | 0.175 | 0.165 | 0.134 | 0.257 | 14 of 126 |
+| his own speech | 0.88 | 4.5–5.0 | 26.9 | 12.1 | 0.85 | 5.2 | 5.1 | 6.1 (21 %) | | | | | |
+
+**The app's path** (the strict check on, as every narration is read; eight of the 34 lines, warm delivery):
+
+| Reading | words failing both | CER 1 | CER 2 | CER best | first start | shaky (median, worst) | wobble ¢ | readings made |
+|---|---|---|---|---|---|---|---|---|
+| before | 7 of 62 | 0.135 | 0.088 | 0.088 | 0.192 | 0.74, 0.86 | 32.4 | 8 |
+| **the default now** | **1 of 62** | 0.078 | 0.089 | 0.053 | 0.104 | 0.67, 0.69 | 27.6 | 14 |
+| the default at his pace (`natural`) | 0 of 62 | 0.099 | 0.077 | 0.066 | 0.108 | 0.67, 0.80 | 25.8 | 11 |
+
+The old check passed all eight on their first reading, seven words wrong among them ("മോന്",
+"ഇത് തന്നെ", "കാര്യത്തിൽ ഇവർ", "കണ്ടതിന്", "ഹായ്"); the word check read five of the lines again
+and left one ("ഹായ്," before a comma at the very start, wrong in three readings; at his pace it
+is said). The steadying takes the pitch's wobble out of the measured range too: 3.37 → 3.15 st on
+the same 34 readings. These eight lines, before and after, are the samples the owner was given.
+
+**What was found.**
+
+1. **The readings are no shakier than his voice, cycle by cycle, but they wobble on a flat
+   tune.** Jitter, shimmer and harmonics to noise are steadier than his own phone recordings.
+   What differs is the pitch: half his range (2.7 against 5.1 st) carrying more wobble than his
+   (30.3 against 26.9 cents) — 11.2 cents of wobble per semitone of intonation against his 5.2.
+   One reading in ten is over 0.79 (his median: 0.85).
+2. **The vocoder adds the wobble.** His own recordings through IndicF5's mel and Vocos alone, no
+   generation (`steady_lab vocode`): wobble 26.9 → 33.5 cents (each of four clips: +4.5 to +6.9),
+   pitch movement 10.3 → 12.7 st/s, jitter 0.88 → 1.04 %. **Fixed:** each utterance's pitch is
+   moved towards its own trend by as much as brings its wobble down to his clip's (25.5 cents),
+   in one overlap-add pass (`prosody::Shape::steady`); an utterance that wobbles no more than he
+   does is left bit for bit. Taking out half or all of the wobble of the 34 baseline readings
+   offline: 30.3 → 21.3 → 16.1 cents with jitter 0.67 → 0.63, shimmer 2.79 → 2.76 → 2.69 and HNR
+   15.8 → 15.9 → 16.1: nothing got rougher, and the words heard are the same (CER 0.087 / 0.077
+   before and 0.086 / 0.083 after on the same readings). Not all of it is taken out: speech
+   without any wobble sounds synthetic.
+3. **Words are lost where IndicF5 places the speech in its time, and the seed decides.** IndicF5
+   is asked for a duration and fills it as it likes: asked for his own time it speaks 5.0
+   syllables a second and leaves the rest silent (0.55 s before and 1.1 s after the words, 12
+   lines); squeezed to the app's 4.6–6 it speaks 5.7. When it starts late it swallows the first
+   word or runs out of time for the last ("ഹായ്," gone, a three-word question heard as its first
+   word). On seed 1 a sentence start fails in 1 of 41, on another seed in 6 of 33 (every
+   line's noise begins the same way for a seed, which may be why a seed is good or bad for many
+   lines at once).
+   The strict check catches a lost start (it scores the first six syllables on their own); it
+   did not catch a single wrong word in a long line. **Fixed: the word check** (section 6): a
+   word both recognisers hear wrongly is read again, up to three readings, and the reading with
+   the fewest is kept.
+4. **His own pace is offered, not the default.** Held at 4.6–6 syllables a second the voice gets
+   about a third less time than he takes (he speaks 3.5 with his pauses). Given his time
+   (`FILMCRAFT_ML_READING=natural`) the pauses become his (22–24 % of the time against 8–17 %;
+   his 21 %) and on seed 1 the range widened (2.69 → 3.15 st) and fewer words failed (the first
+   twelve lines: five → one, CER 0.119 / 0.131 → 0.063 / 0.076). On another seed it lost more
+   sentence starts than the old pace (first start 0.257 against 0.151 on the same 17 lines, 14
+   words against 9) and the range was no wider. Over both seeds the same lines score the same
+   (CER 0.122 against 0.119, 16 words each). Not better on the test set, so the default pace
+   stays; listen to the samples.
+5. **Silences.** IndicF5 now and then waits 1–2 s between words (3 of 12 lines at his pace, 1
+   of 34 at the default) and leaves up to 0.7 s of near-silence before the first word (4 of 29
+   readings on another seed; 1.9 s at his pace) and after the last (5 of 34) that the silence
+   trim does not see (the vocoder's floor). **Fixed:** a silence inside an utterance is at most 0.5 s (his own pauses
+   are 0.2–0.5 s) and the edges 60 ms.
+6. **A style's expressiveness costs a little steadiness.** The reshaping at 1.15 (warm) on the
+   baseline readings: shaky 0.67 → 0.74, wobble 30.3 → 31.9 cents, jitter 0.67 → 0.72 %; at 1.3,
+   0.74 and 33.6 cents. It is kept (the range it buys is wanted: 2.69 → 3.01 st) and now shares
+   its pass with the steadying.
+7. **Latin letters.** IndicF5 cannot read them. The eight lines with their English words in
+   Latin letters ("YouTube-ൽ ഈ video കണ്ടിട്ട് subscribe ചെയ്യാൻ…"), read as written and scored
+   against the words meant: CER 0.416 / 0.431, 23 of 54 words failing both recognisers
+   ("YouTube" heard as "വേംഗൂബൾ"). The same lines through the pronunciation lexicon (section 5):
+   0.102 / 0.146, 4 of 54. The lexicon's split respelling of a long name also cures it in
+   Malayalam script: "എനിക്യൂബിക്കിന്റെ" was heard as other words, "എനി ക്യൂബിക്കിന്റെ" is heard by
+   both.
+8. **The references' words are one recogniser's.** All three clips' transcripts are exactly what
+   `whisper-medium-ml` hears; the second recogniser disagrees with the main clip's on 54 % of the
+   characters (0.21 and 0.26 for the two style clips). IndicF5 aligns every line to those words,
+   so type the main clip's exact words (`tts.voiceReference {"transcript": …}`, section 3): it
+   could not be measured here without them.
+
+**Ruled out.**
+
+- *The mix's compressor* on the narration track (3:1, 1 ms attack, 120 ms release) at a mix's
+  level: shaky 0.68 → 0.71, wobble 30.4 → 30.2 cents; a 10 ms attack or an RMS detector 0.71 and
+  0.69. Not the cause.
+- *Resampling* to 48 kHz: 0.67 → 0.68, every measure within 0.01.
+- *The pitch shifter*: a narration's pitch is `default` (0 semitones), so it does not run.
+- *Reading to reading*: the 34 readings' median pitches are within 0.25 st of one another and
+  their levels within 1.3 dB (his own phrases: 0.7 st and 1.0 dB within one recording).
+- *The vocabulary*: IndicF5's has every Malayalam letter the front end writes, the atomic chillus
+  and both joiners.
+- *A slower speed on the old pace* (`speed` 0.85, 12 lines, seed 1): CER 0.093 / 0.069, four
+  words failing: between the two paces.
+- *Not measured this time*: the sampler's steps, sway and guidance for steadiness (for the words
+  they made no difference: `crates/tts/README.md`, "Sentence starts"), and the GPU against the
+  CPU at one seed (the port's final mels agree to 9e-3 there).
+
+**English** (VoxCPM2, the 8 lines): first readings: jitter 0.91 %, shimmer 3.45 %,
+wobble 25.2 cents, HNR 16.0 dB, shaky 0.76 (worst 0.92), pitch range 4.9 st, 6.1 cents of wobble
+per semitone; CER 0.017, one word of 95 wrong ("Prusa"). His own English recordings: jitter 1.09 %,
+shimmer 4.45 %, wobble 27–33 cents, shaky 0.87, range 3.0–4.1 st. By these measures the English
+voice is as steady as he is, as lively, and says the words; nothing in it was changed. Two things
+differ from his speech: no pause inside a line (he pauses every 1.6–2.6 s), and the lines' pitch
+levels are 1.15 st apart (his phrases: 0.7 st; the Malayalam readings: 0.25 st). A name it reads
+wrongly goes into the lexicon ("GITEX" as written was not heard; "Jai-tex" was).
+
+**What changed.** For every Malayalam reading of a cloned voice
+(`filmcraft_tts::clone::Reading::default`): the pitch steadied to the speaker's own wobble, a
+silence inside an utterance at most 0.5 s and the edges trimmed; the strict check's word check;
+and the pronunciation lexicon (both languages). Readings cached before are read again (the
+narration cache's Malayalam version is 4). `FILMCRAFT_ML_READING=old` reads as before and finds
+its cached readings again; `=natural` reads at the speaker's own pace.
+
+**What it does not fix.** IndicF5 still loses or blurs about one word in twenty on a first
+reading, mostly letter names said in a row ("എ ഐ", "പി ഇ ടി ജി": a vowel between vowels is
+swallowed) and English words; the word check reads those lines again but cannot make the model
+say what it never says. Its pitch range is about half of his. Both are the model's. Models that
+could do better, none downloaded or tried (found by a web search on 2026-12-04; check each
+licence on its model card before any download):
+
+| Candidate | Licence (as stated) | Size | What it should fix |
+|---|---|---|---|
+| `SPRINGLab/SPRING_F5` (Hugging Face): F5-TTS Base trained on 23 Indian languages and English, about 3 200 hours (IndicF5: 1 400) | Apache-2.0 | about 1.3 GB (not stated) | pronunciation, English words inside Malayalam; the same architecture, so this port should mostly carry over (its checkpoint layout is not stated) |
+| `cckm/bigvgan_melspec` (Hugging Face): BigVGAN v2 retrained on the Vocos-style mel IndicF5 makes | MIT | 112 M parameters | the vocoder's wobble at its source, instead of Vocos (a small community release; unproven) |
+| `maya-research/maya2-native` (Hugging Face): an autoregressive voice-cloning model, 12 languages with Malayalam | Apache-2.0 | about 5 GB | rushed short lines and swallowed words (it decides its own duration); a new port |
+| AI4Bharat IndicXlit, English → Malayalam transliteration | MIT | about 45 MB | Latin words the lexicon does not know |
+| Distill-MOS, a speech quality predictor | MIT | small | ranking readings by how they sound |
+
+Ruled out by licence or by what they are: IndicF5's recommended successor (no voice cloning, a
+share-alike model licence), Indic Parler-TTS (no cloning), Malayalam F5-TTS fine-tunes and
+OmniVoice (non-commercial), VoxCPM2, Chatterbox and CosyVoice (no Malayalam).
+
 ## Files
 
 | File | What |
@@ -383,6 +597,7 @@ prints the findings; `--strict-script` stops the build on them.
 | `<data>/voices/me.indicf5.untrimmed.wav`, `.json` | the reference before its first trim |
 | `<data>/voices/me.indicf5.<style>.wav`, `.json` | a voice style's reference (`excited`, `calm`, …), its words, where it came from |
 | `<data>/voices/me.versions/` | the voice's earlier references (`voice versions`, `voice rollback`) |
+| `<data>/pronunciation.json` | the pronunciation lexicon: your words and how the voice reads them (`tts.pronunciation`) |
 | `<data>/narration-cache/` | readings, keyed by voice, reference, words and settings; a checked reading's report beside it (`<key>.json`) |
 | `<data>/models/whisper-medium-ml/` | the Malayalam speech model (the strict check) |
 | `<out>.narration-check.json` | a Malayalam showcase's narration as the strict check heard it |
