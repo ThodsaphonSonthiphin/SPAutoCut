@@ -25,6 +25,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod captions;
 pub mod http;
 pub mod media;
 pub mod quota;
@@ -35,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use filmcraft_engine::youtube::{ConnectOptions, UploadRequest};
+use filmcraft_engine::youtube::{CaptionsRequest, ConnectOptions, LocalizeRequest, UploadRequest};
 use filmcraft_oauth::{OAuthClient, Provider, TokenSet, TokenVault};
 use serde_json::{Value, json};
 
@@ -670,6 +671,145 @@ impl YouTube {
     }
 }
 
+impl YouTube {
+    /// The channel `reference` names (the default when none), signed in, with the permission to
+    /// manage its videos (`youtube.force-ssl`) checked; and the context of its calls.
+    fn managed(&self, reference: Option<&str>) -> Result<(Channel, Signed), YtError> {
+        ClientSecret::find(&self.secret_dirs)?;
+        let book = self.channels.load()?;
+        let channel = book.find(reference)?.clone();
+        if !channel.grants(auth::MANAGE_SCOPE) {
+            let label = channel.label();
+            return Err(YtError::Consent(format!(
+                "subtitles and titles in other languages need the permission to manage {label}'s videos: run `{}` and pick {label} in Google's account chooser",
+                auth::SIGN_IN_CAPTIONS
+            )));
+        }
+        let signed = self.signed(&channel)?;
+        Ok((channel, signed))
+    }
+
+    /// Add subtitle tracks to `req.video` (see [`captions`]): a language that already has a
+    /// track of the same name is skipped, or replaced with `req.replace`. Each file is reported;
+    /// one that fails does not stop the others.
+    pub fn captions(&self, req: &CaptionsRequest, progress: &mut dyn FnMut(&str) -> bool) -> Result<Value, YtError> {
+        if !api::valid_id(&req.video) {
+            return Err(YtError::Invalid("not a YouTube video id".into()));
+        }
+        let (channel, signed) = self.managed(req.channel.as_deref())?;
+        let bearer = |force: bool| self.bearer(&signed, force);
+        let ctx = Ctx {
+            http: &*self.http,
+            endpoints: &self.endpoints,
+            quota: &self.quota,
+            bearer: &bearer,
+            channel: channel.label(),
+            sign_in: auth::SIGN_IN_CAPTIONS,
+            backoff: self.upload_opts.backoff,
+        };
+        if !progress("Reading the video's subtitles") {
+            return Err(YtError::Cancelled);
+        }
+        let existing = captions::list(&ctx, &req.video, &mut |_, _, _| true)?;
+        let mut files = Vec::new();
+        let (mut added, mut replaced, mut skipped, mut failed) = (0, 0, 0, 0);
+        for (lang, name, path) in req.files.iter().take(captions::MAX_FILES) {
+            if !progress(&format!("Subtitles: {lang}")) {
+                return Err(YtError::Cancelled);
+            }
+            let r = (|| -> Result<&'static str, YtError> {
+                if !captions::valid_language(lang) {
+                    return Err(YtError::Invalid(format!("`{}` is not a language YouTube takes", clean(lang, 16))));
+                }
+                let meta = std::fs::metadata(path).map_err(|e| YtError::Invalid(format!("{path}: {e}")))?;
+                if meta.len() == 0 || meta.len() > captions::MAX_CAPTION_BYTES {
+                    return Err(YtError::Invalid(format!("{path}: empty or larger than 4 MB")));
+                }
+                let bytes = std::fs::read(path).map_err(|e| YtError::Invalid(format!("{path}: {e}")))?;
+                let name = clean(name, captions::MAX_NAME);
+                match existing.iter().find(|t| t.language.eq_ignore_ascii_case(lang) && t.name == name && t.kind != "asr") {
+                    Some(t) if req.replace => {
+                        captions::update(&ctx, &t.id, &bytes, &mut |_, _, _| true)?;
+                        Ok("replaced")
+                    }
+                    Some(_) => Ok("skipped"),
+                    None => {
+                        captions::insert(&ctx, &req.video, lang, &name, &bytes, &mut |_, _, _| true)?;
+                        Ok("added")
+                    }
+                }
+            })();
+            match r {
+                Ok(what) => {
+                    match what {
+                        "added" => added += 1,
+                        "replaced" => replaced += 1,
+                        _ => skipped += 1,
+                    }
+                    files.push(json!({"language": lang, "path": path, "done": what}));
+                }
+                Err(e) => {
+                    failed += 1;
+                    files.push(json!({"language": lang, "path": path, "error": e.to_string()}));
+                    // the day's quota is gone: the rest would fail the same way
+                    if e.to_string().contains("quota") {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(json!({
+            "video": req.video,
+            "channel": channel.to_json(false),
+            "files": files,
+            "summary": format!("{added} subtitle track(s) added, {replaced} replaced, {skipped} skipped (already there), {failed} failed"),
+            "quota": self.quota.today().to_json(now()),
+        }))
+    }
+
+    /// Set titles and descriptions in other languages on `req.video`, kept beside the ones it
+    /// has (`videos.list`, then `videos.update` with `localizations`).
+    pub fn localize(&self, req: &LocalizeRequest, progress: &mut dyn FnMut(&str) -> bool) -> Result<Value, YtError> {
+        if !api::valid_id(&req.video) {
+            return Err(YtError::Invalid("not a YouTube video id".into()));
+        }
+        for l in req.localizations.keys() {
+            if !captions::valid_language(l) {
+                return Err(YtError::Invalid(format!("`{}` is not a language YouTube takes", clean(l, 16))));
+            }
+        }
+        let (channel, signed) = self.managed(req.channel.as_deref())?;
+        let bearer = |force: bool| self.bearer(&signed, force);
+        let ctx = Ctx {
+            http: &*self.http,
+            endpoints: &self.endpoints,
+            quota: &self.quota,
+            bearer: &bearer,
+            channel: channel.label(),
+            sign_in: auth::SIGN_IN_CAPTIONS,
+            backoff: self.upload_opts.backoff,
+        };
+        if !progress("Reading the video") {
+            return Err(YtError::Cancelled);
+        }
+        let (snippet, existing) = captions::video(&ctx, &req.video, &mut |_, _, _| true)?;
+        let body = captions::update_body(&req.video, &snippet, &existing, req.default_language.as_deref(), &req.localizations)?;
+        if !progress("Setting the titles") {
+            return Err(YtError::Cancelled);
+        }
+        captions::update_video(&ctx, &body, &mut |_, _, _| true)?;
+        let n = body["localizations"].as_object().map_or(0, |o| o.len());
+        Ok(json!({
+            "video": req.video,
+            "channel": channel.to_json(false),
+            "defaultLanguage": body["snippet"]["defaultLanguage"],
+            "languages": body["localizations"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()),
+            "summary": format!("{} language(s) set; the video now has titles in {n}", req.localizations.len()),
+            "quota": self.quota.today().to_json(now()),
+        }))
+    }
+}
+
 // -------------------------------------------------------------------------------------------
 // the engine's publisher
 // -------------------------------------------------------------------------------------------
@@ -759,6 +899,24 @@ impl filmcraft_engine::youtube::YouTubePublisher for EnginePublisher {
             !progress.cancel.load(Ordering::Relaxed)
         };
         self.yt.upload(req, &mut report).map(|u| u.to_json()).map_err(|e| e.to_string())
+    }
+
+    fn captions(&self, req: &CaptionsRequest, progress: &filmcraft_engine::export::Progress) -> Result<Value, String> {
+        use std::sync::atomic::Ordering;
+        let mut report = |status: &str| {
+            *progress.status.lock().unwrap_or_else(PoisonError::into_inner) = status.to_string();
+            !progress.cancel.load(Ordering::Relaxed)
+        };
+        self.yt.captions(req, &mut report).map_err(|e| e.to_string())
+    }
+
+    fn localize(&self, req: &LocalizeRequest, progress: &filmcraft_engine::export::Progress) -> Result<Value, String> {
+        use std::sync::atomic::Ordering;
+        let mut report = |status: &str| {
+            *progress.status.lock().unwrap_or_else(PoisonError::into_inner) = status.to_string();
+            !progress.cancel.load(Ordering::Relaxed)
+        };
+        self.yt.localize(req, &mut report).map_err(|e| e.to_string())
     }
 }
 

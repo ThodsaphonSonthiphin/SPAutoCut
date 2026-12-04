@@ -9,7 +9,8 @@
 //!
 //! Costs (developers.google.com/youtube/v3/determine_quota_cost): `channels.list`,
 //! `playlists.list`, `videos.list` 1 unit; `playlistItems.insert`, `thumbnails.set` 50 units;
-//! `videos.insert` 1 unit in the uploads bucket. Every request costs at least one unit, invalid
+//! `videos.insert` 1 unit in the uploads bucket; `captions.list` and `videos.update` 50,
+//! `captions.insert` 400, `captions.update` 450. Every request costs at least one unit, invalid
 //! ones too.
 
 use std::collections::BTreeMap;
@@ -37,6 +38,10 @@ pub enum Call {
     VideosInsert,
     PlaylistItemsInsert,
     ThumbnailsSet,
+    CaptionsList,
+    CaptionsInsert,
+    CaptionsUpdate,
+    VideosUpdate,
 }
 
 impl Call {
@@ -48,6 +53,10 @@ impl Call {
             Call::VideosInsert => "videos.insert",
             Call::PlaylistItemsInsert => "playlistItems.insert",
             Call::ThumbnailsSet => "thumbnails.set",
+            Call::CaptionsList => "captions.list",
+            Call::CaptionsInsert => "captions.insert",
+            Call::CaptionsUpdate => "captions.update",
+            Call::VideosUpdate => "videos.update",
         }
     }
 
@@ -55,7 +64,9 @@ impl Call {
     pub fn cost(self) -> (u64, u64) {
         match self {
             Call::ChannelsList | Call::PlaylistsList | Call::VideosList => (1, 0),
-            Call::PlaylistItemsInsert | Call::ThumbnailsSet => (50, 0),
+            Call::PlaylistItemsInsert | Call::ThumbnailsSet | Call::CaptionsList | Call::VideosUpdate => (50, 0),
+            Call::CaptionsInsert => (400, 0),
+            Call::CaptionsUpdate => (450, 0),
             Call::VideosInsert => (0, 1),
         }
     }

@@ -8,8 +8,7 @@ use crate::args::Args;
 use crate::{diag, fail, print, usage};
 use filmcraft_engine::youtube::{self as yt, ConnectOptions, Privacy, UploadRequest, VideoMeta};
 
-const USAGE: &str =
-    "youtube auth [--default] [--playlists] | channels [--json] | default <channel> | disconnect <channel> | quota | upload <file> --title T [--channel C] …";
+const USAGE: &str = "youtube auth [--default] [--playlists] [--captions] | channels [--json] | default <channel> | disconnect <channel> | quota | upload <file> --title T [--channel C] … | captions <video id> --dir <dub pack> | --file x.srt --language es [--name N] [--replace] [--channel C] | localize <video id> --file localizations.json [--default-language ml] [--channel C]";
 
 /// The options `youtube upload` takes.
 const UPLOAD_OPTS: &[&str] = &[
@@ -32,10 +31,12 @@ pub async fn run(a: &Args) {
     let what = a.pos(1).unwrap_or_else(|| usage(USAGE));
     match what {
         "auth" => {
-            if let Some(o) = a.unknown_opt(&["--default", "--playlists", "--compact"]) {
-                usage(format!("youtube auth: unknown option `{o}` (--default, --playlists)"));
+            if let Some(o) = a.unknown_opt(&["--default", "--playlists", "--captions", "--compact"]) {
+                usage(format!("youtube auth: unknown option `{o}` (--default, --playlists, --captions)"));
             }
-            let opts = ConnectOptions { make_default: a.flag("--default"), playlists: a.flag("--playlists") };
+            // --captions: subtitles and titles in other languages; the same permission as playlists
+            // (youtube.force-ssl), asked for only when one of them is given
+            let opts = ConnectOptions { make_default: a.flag("--default"), playlists: a.flag("--playlists") || a.flag("--captions") };
             let r = tokio::task::spawn_blocking(move || {
                 let y = filmcraft_youtube::YouTube::new();
                 y.connect(opts, &mut |m| diag(format_args!("youtube auth: {m}")))
@@ -115,6 +116,82 @@ pub async fn run(a: &Args) {
                     );
                 }
                 Err(e) => fail(format!("youtube disconnect: {e}")),
+            }
+        }
+        "captions" => {
+            if let Some(o) = a.unknown_opt(&["--dir", "--file", "--language", "--name", "--replace", "--channel", "--compact", "--json"]) {
+                usage(format!("youtube captions: unknown option `{o}`\n{USAGE}"));
+            }
+            let video = a.pos(2).unwrap_or_else(|| usage(format!("youtube captions: which video (its id)?\n{USAGE}"))).to_string();
+            let mut files: Vec<(String, String, String)> = Vec::new();
+            if let Some(dir) = a.opt("--dir") {
+                let pack = filmcraft_youtube::captions::pack_files(std::path::Path::new(&crate::absolute(dir)))
+                    .unwrap_or_else(|e| fail(format!("youtube captions: {e}")));
+                files.extend(pack.into_iter().map(|(l, n, p)| (l, n, p.to_string_lossy().to_string())));
+            }
+            if let Some(f) = a.opt("--file") {
+                let lang = a.opt("--language").unwrap_or_else(|| usage("youtube captions: --file needs --language (es, zh-Hans…)"));
+                files.push((lang.to_string(), a.opt("--name").unwrap_or(lang).to_string(), crate::absolute(f)));
+            }
+            if files.is_empty() {
+                usage(format!("youtube captions: give --dir <dub pack> or --file x.srt --language es\n{USAGE}"));
+            }
+            let req = yt::CaptionsRequest { channel: a.opt("--channel").map(str::to_string), video, files, replace: a.flag("--replace") };
+            let r = tokio::task::spawn_blocking(move || {
+                filmcraft_youtube::YouTube::new().captions(&req, &mut |m| {
+                    diag(format_args!("youtube captions: {m}"));
+                    true
+                })
+            })
+            .await
+            .unwrap_or_else(|e| fail(format!("youtube captions: {e}")));
+            match r {
+                Ok(v) => {
+                    diag(format_args!("youtube captions: {}", v["summary"].as_str().unwrap_or("done")));
+                    print(a, &v);
+                }
+                Err(e) => fail(format!("youtube captions: {e}")),
+            }
+        }
+        "localize" => {
+            if let Some(o) = a.unknown_opt(&["--file", "--default-language", "--channel", "--compact", "--json"]) {
+                usage(format!("youtube localize: unknown option `{o}`\n{USAGE}"));
+            }
+            let video = a.pos(2).unwrap_or_else(|| usage(format!("youtube localize: which video (its id)?\n{USAGE}"))).to_string();
+            let file = a
+                .opt("--file")
+                .unwrap_or_else(|| usage("youtube localize: --file localizations.json ({\"es\": {\"title\", \"description\"}}, as dub make writes)"));
+            let text = std::fs::read_to_string(crate::absolute(file)).unwrap_or_else(|e| fail(format!("youtube localize: {file}: {e}")));
+            let v: Value = serde_json::from_str(&text).unwrap_or_else(|e| fail(format!("youtube localize: {file}: {e}")));
+            let mut map = std::collections::BTreeMap::new();
+            for (l, t) in v.as_object().into_iter().flatten().take(60) {
+                if let Some(title) = t["title"].as_str().filter(|x| !x.trim().is_empty()) {
+                    map.insert(l.clone(), (title.to_string(), t["description"].as_str().unwrap_or_default().to_string()));
+                }
+            }
+            if map.is_empty() {
+                fail(format!("youtube localize: {file} has no titles"));
+            }
+            let req = yt::LocalizeRequest {
+                channel: a.opt("--channel").map(str::to_string),
+                video,
+                default_language: a.opt("--default-language").map(str::to_string),
+                localizations: map,
+            };
+            let r = tokio::task::spawn_blocking(move || {
+                filmcraft_youtube::YouTube::new().localize(&req, &mut |m| {
+                    diag(format_args!("youtube localize: {m}"));
+                    true
+                })
+            })
+            .await
+            .unwrap_or_else(|e| fail(format!("youtube localize: {e}")));
+            match r {
+                Ok(v) => {
+                    diag(format_args!("youtube localize: {}", v["summary"].as_str().unwrap_or("done")));
+                    print(a, &v);
+                }
+                Err(e) => fail(format!("youtube localize: {e}")),
             }
         }
         "upload" => {

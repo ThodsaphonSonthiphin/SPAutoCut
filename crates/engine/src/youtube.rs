@@ -157,8 +157,31 @@ pub struct UploadRequest {
 pub struct ConnectOptions {
     /// Make the connected channel the default.
     pub make_default: bool,
-    /// Also ask for the permission to add videos to playlists (`youtube.force-ssl`).
+    /// Also ask for the permission to manage the channel's videos (`youtube.force-ssl`):
+    /// playlists, captions, titles in other languages (`youtube auth --captions`).
     pub playlists: bool,
+}
+
+/// Subtitle files for a video already on YouTube (`youtube.captions`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CaptionsRequest {
+    pub channel: Option<String>,
+    pub video: String,
+    /// `(language YouTube takes, track name, .srt path)`.
+    pub files: Vec<(String, String, String)>,
+    /// Replace a track of the same language and name (else it is skipped).
+    pub replace: bool,
+}
+
+/// Titles and descriptions in other languages for a video (`youtube.localize`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct LocalizeRequest {
+    pub channel: Option<String>,
+    pub video: String,
+    /// The video's own language, when YouTube does not have it yet.
+    pub default_language: Option<String>,
+    /// Language → (title, description).
+    pub localizations: std::collections::BTreeMap<String, (String, String)>,
 }
 
 /// YouTube for the engine, installed by the host in [`YouTubeState::publisher`].
@@ -184,6 +207,17 @@ pub trait YouTubePublisher: Send + Sync {
     /// Upload (blocking): bytes in `progress.done` / `progress.total`, a line in
     /// `progress.status`; stop with an error once `progress.cancel` is set. `Ok` is the video.
     fn upload(&self, req: &UploadRequest, progress: &filmcraft_export::Progress) -> std::result::Result<Value, String>;
+    /// Add (or with `replace`, replace) subtitle tracks (blocking; needs the
+    /// `youtube.force-ssl` permission). `Ok` says what happened per file.
+    fn captions(&self, req: &CaptionsRequest, progress: &filmcraft_export::Progress) -> std::result::Result<Value, String> {
+        let _ = (req, progress);
+        Err("captions are not available in this app".into())
+    }
+    /// Set titles and descriptions in other languages (blocking; `youtube.force-ssl`).
+    fn localize(&self, req: &LocalizeRequest, progress: &filmcraft_export::Progress) -> std::result::Result<Value, String> {
+        let _ = (req, progress);
+        Err("localized titles are not available in this app".into())
+    }
 }
 
 /// A job's answer, filled when it finishes.
@@ -205,7 +239,7 @@ pub fn commands() -> Vec<CommandSpec> {
             label: "Connect a YouTube Channel",
             menu: &[],
             shortcut: None,
-            params: r#"{"default":bool=false,"playlists":bool=false,"wait":bool=false}"#,
+            params: r#"{"default":bool=false,"playlists":bool=false,"captions":bool=false (also the youtube.force-ssl permission: captions, titles in other languages, playlists),"wait":bool=false}"#,
             enabled: can_connect,
             run: connect,
             journal: false,
@@ -250,7 +284,174 @@ pub fn commands() -> Vec<CommandSpec> {
             run: upload,
             journal: false,
         },
+        CommandSpec {
+            id: "youtube.captions",
+            label: "Add YouTube Subtitles",
+            menu: &[],
+            shortcut: None,
+            params: r#"{"video":str (the video's id),"dir":folder? (a dub pack: every .srt its manifest lists),"files":[{"language":str,"path":str,"name":str?}]?,"channel":str?,"replace":bool=false (replace a track of the same language and name; else skipped),"wait":bool=false}"#,
+            enabled: can_upload,
+            run: captions,
+            journal: false,
+        },
+        CommandSpec {
+            id: "youtube.localize",
+            label: "Set YouTube Titles in Other Languages",
+            menu: &[],
+            shortcut: None,
+            params: r#"{"video":str,"localizations":{"<language>":{"title":str,"description":str?}}?,"path":file? (a localizations.json, as dub.make writes),"defaultLanguage":str? (the video's own, when YouTube has none),"channel":str?,"wait":bool=false}"#,
+            enabled: can_upload,
+            run: localize,
+            journal: false,
+        },
     ]
+}
+
+/// Most caption files and localizations one call takes.
+const MAX_CAPTION_FILES: usize = 60;
+/// Largest manifest or localizations file read.
+const MAX_JSON_BYTES: u64 = 16 << 20;
+
+/// A YouTube video id: 1–64 URL-safe characters.
+fn video_p(cmd: &str, p: &Value) -> Result<String> {
+    let v = crate::commands::str_p(p, "video").map(str::trim).ok_or_else(|| bad(cmd, "`video` is the video's id (the part after watch?v=)"))?;
+    if v.is_empty() || v.len() > 64 || !v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err(bad(cmd, "`video` is the video's id (letters, digits, - and _)"));
+    }
+    Ok(v.to_string())
+}
+
+fn language_ok(l: &str) -> bool {
+    !l.is_empty() && l.len() <= 16 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && l.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+}
+
+fn read_json(cmd: &str, path: &std::path::Path) -> Result<Value> {
+    let meta = std::fs::metadata(path).map_err(|e| bad(cmd, format!("{}: {e}", path.display())))?;
+    if meta.len() > MAX_JSON_BYTES {
+        return Err(bad(cmd, format!("{}: too large", path.display())));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| bad(cmd, format!("{}: {e}", path.display())))?;
+    serde_json::from_str(&text).map_err(|e| bad(cmd, format!("{}: not JSON: {e}", path.display())))
+}
+
+fn channel_p(cmd: &str, p: &Value) -> Result<Option<String>> {
+    match p.get("channel") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(c)) if !c.trim().is_empty() && c.len() <= 200 => Ok(Some(c.trim().to_string())),
+        Some(_) => Err(bad(cmd, "`channel` is a channel's id, handle or title")),
+    }
+}
+
+/// Run `work` as a YouTube job (`youtube` in `jobs.list`).
+fn job(
+    s: &mut Session,
+    label: String,
+    wait: bool,
+    work: impl FnOnce(&filmcraft_export::Progress) -> std::result::Result<Value, String> + Send + 'static,
+) -> Result<u64> {
+    let job = crate::narration::new_job(s, label);
+    let (prog, res) = (job.progress.clone(), job.result.clone());
+    let outcome = Outcome::default();
+    s.youtube.outcomes.insert(job.id, outcome.clone());
+    crate::narration::spawn(s, job, wait, "filmcraft-youtube", move || {
+        let t0 = web_time::Instant::now();
+        let r = work(&prog).map(|v| {
+            let summary = v["summary"].as_str().unwrap_or("done").to_string();
+            *outcome.lock().unwrap_or_else(PoisonError::into_inner) = Some(v);
+            summary
+        });
+        crate::narration::finish(&prog, &res, r, t0);
+    })
+}
+
+fn captions(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "youtube.captions";
+    let up = publisher(s).map_err(|e| bad(cmd, e))?.clone();
+    let video = video_p(cmd, p)?;
+    let mut files: Vec<(String, String, String)> = Vec::new();
+    if let Some(dir) = crate::commands::str_p(p, "dir") {
+        let dir = std::path::PathBuf::from(crate::export_tools::expand_home(dir));
+        let m = read_json(cmd, &dir.join("manifest.json"))?;
+        for l in m["languages"].as_array().into_iter().flatten().take(MAX_CAPTION_FILES) {
+            let (Some(yt), Some(srt)) = (l["youtube"].as_str(), l["srt"].as_str()) else { continue };
+            let name = std::path::Path::new(srt).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if language_ok(yt) && !name.is_empty() {
+                let label = l["native"].as_str().or(l["name"].as_str()).unwrap_or(yt).chars().take(150).collect::<String>();
+                files.push((yt.to_string(), label, dir.join(name).to_string_lossy().to_string()));
+            }
+        }
+    }
+    match p.get("files") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(a)) if a.len() <= MAX_CAPTION_FILES => {
+            for f in a {
+                let lang =
+                    f["language"].as_str().map(str::trim).filter(|l| language_ok(l)).ok_or_else(|| bad(cmd, "each file has a `language` (es, zh-Hans…)"))?;
+                let path = f["path"].as_str().filter(|x| !x.trim().is_empty() && x.len() <= 4096).ok_or_else(|| bad(cmd, "each file has a `path`"))?;
+                let name = f["name"].as_str().unwrap_or(lang).chars().filter(|c| !c.is_control()).take(150).collect::<String>();
+                files.push((lang.to_string(), name, crate::export_tools::expand_home(path)));
+            }
+        }
+        Some(_) => return Err(bad(cmd, format!("`files` is a list of at most {MAX_CAPTION_FILES} {{language, path, name?}}"))),
+    }
+    if files.is_empty() {
+        return Err(bad(cmd, "no subtitle files: give `dir` (a dub pack) or `files`"));
+    }
+    if files.len() > MAX_CAPTION_FILES {
+        return Err(bad(cmd, format!("at most {MAX_CAPTION_FILES} subtitle files at once")));
+    }
+    for (_, _, f) in &files {
+        if !std::path::Path::new(f).is_file() {
+            return Err(bad(cmd, format!("{f}: no such file")));
+        }
+    }
+    up.ready().map_err(|e| bad(cmd, e))?;
+    let req = CaptionsRequest { channel: channel_p(cmd, p)?, video: video.clone(), files, replace: opt_bool(cmd, p, "replace", false)? };
+    let wait = bool_p(p, "wait").unwrap_or(false);
+    let n = req.files.len();
+    let id = job(s, format!("Adding {n} subtitle file(s) to {video}"), wait, move |prog| up.captions(&req, prog))?;
+    answer(s, id, wait, json!({"job": id}))
+}
+
+fn localize(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "youtube.localize";
+    let up = publisher(s).map_err(|e| bad(cmd, e))?.clone();
+    let video = video_p(cmd, p)?;
+    let mut map = std::collections::BTreeMap::new();
+    let mut add = |v: &Value| -> Result<()> {
+        let o = v.as_object().ok_or_else(|| bad(cmd, "localizations are {\"<language>\": {\"title\", \"description\"}}"))?;
+        for (lang, t) in o {
+            if map.len() >= MAX_CAPTION_FILES {
+                return Err(bad(cmd, format!("at most {MAX_CAPTION_FILES} languages")));
+            }
+            if !language_ok(lang) {
+                return Err(bad(cmd, format!("`{}` is not a language YouTube takes", lang.chars().take(16).collect::<String>())));
+            }
+            let title = t["title"].as_str().map(str::trim).filter(|x| !x.is_empty()).ok_or_else(|| bad(cmd, format!("{lang}: a `title` is needed")))?;
+            let desc = t["description"].as_str().unwrap_or_default();
+            map.insert(lang.clone(), (title.chars().filter(|c| !c.is_control()).take(100).collect(), desc.chars().take(5000).collect()));
+        }
+        Ok(())
+    };
+    if let Some(path) = crate::commands::str_p(p, "path") {
+        add(&read_json(cmd, std::path::Path::new(&crate::export_tools::expand_home(path)))?)?;
+    }
+    if let Some(v) = p.get("localizations").filter(|v| !v.is_null()) {
+        add(v)?;
+    }
+    if map.is_empty() {
+        return Err(bad(cmd, "no titles: give `localizations` or `path`"));
+    }
+    let default_language = match crate::commands::str_p(p, "defaultLanguage") {
+        Some(l) if language_ok(l.trim()) => Some(l.trim().to_string()),
+        Some(_) => return Err(bad(cmd, "`defaultLanguage` is a language code (ml, en…)")),
+        None => None,
+    };
+    up.ready().map_err(|e| bad(cmd, e))?;
+    let req = LocalizeRequest { channel: channel_p(cmd, p)?, video: video.clone(), default_language, localizations: map };
+    let wait = bool_p(p, "wait").unwrap_or(false);
+    let id = job(s, format!("Setting titles in other languages on {video}"), wait, move |prog| up.localize(&req, prog))?;
+    answer(s, id, wait, json!({"job": id}))
 }
 
 fn publisher(s: &Session) -> std::result::Result<&Arc<dyn YouTubePublisher>, String> {
@@ -543,7 +744,9 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "youtube.connect";
     let up = publisher(s).map_err(|e| bad(cmd, e))?.clone();
     up.connect_ready().map_err(|e| bad(cmd, e))?;
-    let opts = ConnectOptions { make_default: opt_bool(cmd, p, "default", false)?, playlists: opt_bool(cmd, p, "playlists", false)? };
+    // captions, titles in other languages and playlists all need the same permission
+    let manage = opt_bool(cmd, p, "playlists", false)? || opt_bool(cmd, p, "captions", false)?;
+    let opts = ConnectOptions { make_default: opt_bool(cmd, p, "default", false)?, playlists: manage };
     let wait = bool_p(p, "wait").unwrap_or(false);
     let job = crate::narration::new_job(s, "Connecting a YouTube channel".into());
     *job.progress.status.lock().unwrap_or_else(PoisonError::into_inner) = "Waiting for the Google sign-in in your browser".into();

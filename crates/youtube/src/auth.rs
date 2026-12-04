@@ -22,13 +22,17 @@ use crate::YtError;
 pub const UPLOAD_SCOPE: &str = "https://www.googleapis.com/auth/youtube.upload";
 /// Read the channel (`channels.list?mine=true`, its playlists).
 pub const READ_SCOPE: &str = "https://www.googleapis.com/auth/youtube.readonly";
-/// Manage the account's videos, playlists and captions: what `playlistItems.insert` needs.
-/// Asked for only by `youtube auth --playlists`.
+/// Manage the account's videos, playlists and captions: what `playlistItems.insert`,
+/// `captions.insert` and `videos.update` need. Asked for only by `youtube auth --playlists` or
+/// `--captions` (the same permission).
 pub const MANAGE_SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
 /// What signs in.
 pub const SIGN_IN: &str = "filmcraft-cli youtube auth";
 /// What signs in with the playlist permission.
 pub const SIGN_IN_PLAYLISTS: &str = "filmcraft-cli youtube auth --playlists";
+/// What signs in with the permission captions and titles in other languages need (the same
+/// `youtube.force-ssl` as playlists).
+pub const SIGN_IN_CAPTIONS: &str = "filmcraft-cli youtube auth --captions";
 /// How long a sign-in waits for the browser to come back.
 pub const CONSENT_WAIT: Duration = Duration::from_secs(300);
 /// The client file.
@@ -142,7 +146,7 @@ pub fn check_granted(granted: &str, playlists: bool) -> Result<(), YtError> {
     }
     if playlists && !has(MANAGE_SCOPE) {
         return Err(YtError::Consent(format!(
-            "Google did not grant the permission to manage your YouTube account (for playlists); run `{SIGN_IN_PLAYLISTS}` again and leave it ticked"
+            "Google did not grant the permission to manage your YouTube account (for captions, titles in other languages and playlists); run `{SIGN_IN_CAPTIONS}` again and leave it ticked"
         )));
     }
     Ok(())
@@ -183,7 +187,8 @@ mod tests {
         let both = format!("{UPLOAD_SCOPE} {READ_SCOPE}");
         assert!(check_granted(&both, false).is_ok());
         assert!(check_granted(UPLOAD_SCOPE, false).unwrap_err().to_string().contains("youtube auth"));
-        assert!(check_granted(&both, true).unwrap_err().to_string().contains("--playlists"));
+        // the permission captions, titles and playlists share, asked for again with --captions
+        assert!(check_granted(&both, true).unwrap_err().to_string().contains("--captions"));
         assert!(check_granted(&format!("{both} {MANAGE_SCOPE}"), true).is_ok());
         assert_eq!(sign_in_command(&format!("{both} {MANAGE_SCOPE}")), SIGN_IN_PLAYLISTS);
         assert_eq!(sign_in_command(&both), SIGN_IN);
