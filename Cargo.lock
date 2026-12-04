@@ -2734,6 +2734,8 @@ version = "0.15.0"
 dependencies = [
  "filmcraft-dng",
  "rayon",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

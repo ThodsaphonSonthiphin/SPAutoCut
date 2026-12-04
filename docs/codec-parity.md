@@ -1,6 +1,6 @@
 # Codec parity
 
-> **Last reviewed:** 2026-10-10 · **Last updated:** 2026-11-30 · **Change:** minor (HEVC extended precision, CABAC bypass alignment and 16-bit samples, checked on the JCT-VC RExt conformance streams) · **Target:** Adobe Premiere Pro 2026 (26.5.2) and Media Encoder 2026
+> **Last reviewed:** 2026-10-10 · **Last updated:** 2026-12-04 · **Change:** minor (CinemaDNG in MXF and camera raw Source Settings) · **Target:** Adobe Premiere Pro 2026 (26.5.2) and Media Encoder 2026
 
 Video and audio codecs, decode and encode, with fidelity and how each is tested. Containers,
 project and interchange files are in [file-format-parity.md](file-format-parity.md); hardware
@@ -30,7 +30,7 @@ contents). Percent is ready-for-real-work for that codec: depth, profiles, speed
 | DV / DVCPRO / DV100 | decode + encode | none | none | — | 0% | 15–25 h |
 | MPEG-4 Part 2 | decode | none | none | — | 0% | 10–20 h |
 | WMV / VC-1 | decode, encode on Windows | none | none | — | 0% | 20–35 h |
-| CinemaDNG / DNG | decode | own decoder (#1065): uncompressed and lossless JPEG raw, Bayer and LinearRaw, DNG colour model to linear Rec. 709 floats; folders of `.dng` frames as one clip with the CinemaDNG frame rate and time code; raw settings and opcode lists (DNG 1.7.1 chapter 7) in the crate API, the lists applied on request (`ProcessOptions::apply_opcodes`, off by default); lossy JPEG DNG (8-bit LinearRaw); **no** JPEG XL DNG, MXF-wrapped CinemaDNG or Raw settings UI | — | raw samples bit-exact (and identical to LibRaw's on our synthetic files), processing against hand-computed values | 60% | 10–20 h |
+| CinemaDNG / DNG | decode | own decoder (#1065): uncompressed and lossless JPEG raw, Bayer and LinearRaw, DNG colour model to linear Rec. 709 floats; folders of `.dng` frames as one clip with the CinemaDNG frame rate and time code; raw settings and opcode lists (DNG 1.7.1 chapter 7) in the crate API, the lists applied on request (`ProcessOptions::apply_opcodes`, off by default); lossy JPEG DNG (8-bit LinearRaw); CinemaDNG in MXF (frame-wrapped DNG, the specification's provisional labels; synthetic files only, no camera file tested); Clip ▸ Source Settings… (white balance as shot or temperature / tint, exposure, demosaic quality; output scene-linear Rec. 709), reduced-resolution development for ½–⅛ playback; **no** JPEG XL DNG or highlight recovery | — | raw samples bit-exact (and identical to LibRaw's on our synthetic files), processing against hand-computed values; MXF frames and Source Settings checked against the synthetic DNGs' known values | 70% | 10–20 h |
 | Camera RAW: R3D (incl. R3D NE), ARRIRAW, Sony RAW / X-OCN, Canon RAW, BRAW (plug-in) | decode (vendor SDKs) | none (#383) | — | — | 0% | 50–90 h for the ones with public specs; vendor-SDK-only formats need an owner decision |
 | GIF (animated) | encode | decode as still | encode | — | 80% | — |
 | Uncompressed / v210 / RGB | decode + encode (AVI, MOV) | partial (MOV PCM-style video not verified) | none | — | 30% | 8–15 h |
@@ -61,6 +61,7 @@ contents). Percent is ready-for-real-work for that codec: depth, profiles, speed
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-04 | minor | CinemaDNG in MXF and camera raw Source Settings (upstream #1065) |
 | 2026-11-30 | minor | HEVC matches the HM reference on all 49 JCT-VC RExt conformance streams: extended precision processing, CABAC bypass alignment and 13- to 16-bit samples now decode (they were the 14 refused ones) |
 | 2026-11-30 | minor | HEVC matches the HM reference on 35 of the 49 JCT-VC RExt conformance streams; the other 14 (extended precision, bypass alignment, 16-bit) are refused |
 | 2026-11-25 | minor | HEVC range-extension coding tools decode in software |

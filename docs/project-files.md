@@ -58,6 +58,7 @@ writing them is `crates/format` (`filmcraft-format`); the engine's `file.*` comm
 | 16 | | motion tracks (`Project::motion_tracks`); no-op step |
 | 17 | | the taste profile (`Project::taste`); no-op step |
 | 18 | PX5.1 | keyframe eases: the `Spring`, `Steps`, `Wiggle` and `Custom` interpolations and a keyframe's optional `ease` (`spring`, `steps`, `wiggle`, `curve`, `perceptual`); older keyframes have no `ease` and load and save unchanged; no-op step |
+| 19 | AV213 | camera raw Source Settings on media items (`Interpretation::raw`: white balance, exposure, highlights, demosaic quality, output colour space; upstream FilmCraft's schema 18); absent = as the file says; no-op step |
 
 ### Migrations
 

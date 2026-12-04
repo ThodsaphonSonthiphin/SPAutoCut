@@ -8,15 +8,32 @@
 //!
 //! A numbered folder of `.dng` frames imports as an image sequence (CinemaDNG); the first frame's
 //! CinemaDNG FrameRate and TimeCodes tags give the sequence its frame rate and start time code.
+//!
+//! Every DNG is developed with the media item's camera raw settings ([`crate::raw`]: white
+//! balance, exposure, demosaic quality), at reduced resolution when a request's scale allows.
 
 use std::sync::Arc;
 
 use filmcraft_color::{ColorInfo, Transfer};
-use filmcraft_frame::VideoFrame;
+use filmcraft_frame::{AudioBuffer, VideoFrame};
 use filmcraft_time::FrameRate;
 
 use super::{DEFAULT_STILL_DURATION, StillSource};
-use crate::{MediaError, MediaInfo, MediaKind, Result, VideoStreamInfo};
+use crate::raw::{self, RawInfo, RawSettings};
+use crate::{FrameCache, FrameRequest, MediaError, MediaInfo, MediaKind, MediaSource, Result, SharedSource, VideoStreamInfo};
+
+/// The codec name of DNG stills in the media info.
+pub const CODEC: &str = "DNG";
+/// The codec name of numbered DNG folders (CinemaDNG sequences).
+pub const SEQUENCE_CODEC: &str = "DNG sequence";
+/// The codec name of CinemaDNG in MXF.
+pub const MXF_CODEC: &str = "CinemaDNG";
+
+/// Whether media with this info is camera raw (developed by this module): a DNG still, a DNG
+/// sequence or CinemaDNG in MXF.
+pub fn is_camera_raw(info: &MediaInfo) -> bool {
+    info.video.as_ref().is_some_and(|v| matches!(v.codec.as_str(), CODEC | SEQUENCE_CODEC | MXF_CODEC))
+}
 
 /// Whether `b` is a DNG file.
 pub fn sniff(b: &[u8]) -> bool {
@@ -92,10 +109,23 @@ pub fn probe(name: &str, bytes: &[u8]) -> Result<(u32, u32, String, filmcraft_dn
     Ok((w, h, pixel_format(&i), i))
 }
 
-/// Develop a DNG file.
+/// Develop a DNG file as the file says, at full resolution.
 pub fn decode(name: &str, bytes: &[u8]) -> Result<Decoded> {
+    decode_with(name, bytes, &RawSettings::default(), 0)
+}
+
+/// Develop a DNG file with raw `settings` at reduced-resolution `level` ([`raw::scale_level`]: the
+/// picture may be smaller than the file's, never smaller than 1 / 2^level of it).
+pub fn decode_with(name: &str, bytes: &[u8], settings: &RawSettings, level: u8) -> Result<Decoded> {
     register_lossy_jpeg();
-    let img = filmcraft_dng::decode(bytes).map_err(|e| error(name, e))?;
+    let dng = filmcraft_dng::Dng::parse(bytes).map_err(|e| error(name, e))?;
+    let o = if level == 0 {
+        settings.options(0, 0, 0)
+    } else {
+        let i = dng.info().map_err(|e| error(name, e))?;
+        settings.options(u32::try_from(i.width).unwrap_or(u32::MAX), u32::try_from(i.height).unwrap_or(u32::MAX), level)
+    };
+    let img = dng.develop_with(&o).map_err(|e| error(name, e))?;
     let (w, h) = (u32::try_from(img.width), u32::try_from(img.height));
     let (Ok(w), Ok(h)) = (w, h) else { return Err(MediaError::Decode(format!("{name}: picture too large"))) };
     let pixel_format = pixel_format(&img.info);
@@ -104,10 +134,15 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<Decoded> {
     Ok(Decoded { frame, pixel_format, info: img.info })
 }
 
-/// Open a DNG file as a still.
-pub fn still(name: &str, bytes: &[u8]) -> Result<StillSource> {
-    let d = decode(name, bytes)?;
-    let info = MediaInfo {
+/// The as-shot white balance of a DNG as (temperature in kelvin, tint), when it has the colour
+/// calibration to say.
+pub fn as_shot(bytes: &[u8]) -> Option<(f64, f64)> {
+    filmcraft_dng::Dng::parse(bytes).ok()?.as_shot_temperature_tint().ok().flatten()
+}
+
+/// The media info of a developed DNG still.
+fn still_info(name: &str, d: &Decoded, file_size: usize) -> MediaInfo {
+    MediaInfo {
         name: name.to_string(),
         kind: MediaKind::Still,
         duration: DEFAULT_STILL_DURATION,
@@ -116,8 +151,8 @@ pub fn still(name: &str, bytes: &[u8]) -> Result<StillSource> {
             height: d.frame.height,
             frame_rate: FrameRate::FPS_29_97,
             par: (1, 1),
-            codec: "DNG".into(),
-            pixel_format: d.pixel_format,
+            codec: CODEC.into(),
+            pixel_format: d.pixel_format.clone(),
             color: LINEAR_709,
             has_alpha: false,
             bitrate: None,
@@ -126,9 +161,68 @@ pub fn still(name: &str, bytes: &[u8]) -> Result<StillSource> {
         audio_streams: Vec::new(),
         container: "Image".into(),
         start_timecode: None,
-        file_size: Some(bytes.len() as u64),
-    };
+        file_size: Some(file_size as u64),
+    }
+}
+
+/// Open a DNG file as a plain still, developed as the file says (for callers that decode a still
+/// directly; [`crate::open_bytes`] opens DNGs as [`DngStill`]s, which take camera raw settings).
+pub fn still(name: &str, bytes: &[u8]) -> Result<StillSource> {
+    let d = decode(name, bytes)?;
+    let info = still_info(name, &d, bytes.len());
     Ok(StillSource { info, frame: Arc::new(d.frame) })
+}
+
+/// A DNG still: developed with its raw settings at full resolution once (kept, as a plain still
+/// keeps its picture), and once per reduced-resolution level asked for.
+pub struct DngStill {
+    info: MediaInfo,
+    bytes: Arc<[u8]>,
+    settings: RawSettings,
+    as_shot: Option<(f64, f64)>,
+    /// The full-resolution development. Not in `cache`: a large still (a 72-megapixel 360° DNG
+    /// is over 1 GiB of floats) would not fit its budget and would be developed again for every
+    /// frame.
+    full: Arc<VideoFrame>,
+    /// Reduced developments by level ([`raw::scale_level`], 1 and up).
+    cache: FrameCache<u8>,
+}
+
+impl DngStill {
+    /// Develop `bytes` at full resolution with `settings` (an error if it cannot be developed).
+    pub fn open(name: &str, bytes: Arc<[u8]>, settings: RawSettings) -> Result<Self> {
+        let d = decode_with(name, &bytes, &settings, 0)?;
+        let info = still_info(name, &d, bytes.len());
+        Ok(Self { info, as_shot: as_shot(&bytes), bytes, settings, full: Arc::new(d.frame), cache: FrameCache::new(256 << 20) })
+    }
+}
+
+impl MediaSource for DngStill {
+    fn info(&self) -> &MediaInfo {
+        &self.info
+    }
+    fn video_frame(&self, req: FrameRequest) -> Result<Arc<VideoFrame>> {
+        let level = raw::scale_level(req.scale);
+        if level == 0 {
+            return Ok(self.full.clone());
+        }
+        if let Some(f) = self.cache.get(&level) {
+            return Ok(f);
+        }
+        let f = Arc::new(decode_with(&self.info.name, &self.bytes, &self.settings, level)?.frame);
+        self.cache.insert(level, f.clone());
+        Ok(f)
+    }
+    fn audio(&self, _start: i64, _frames: usize, _sample_rate: u32) -> Result<AudioBuffer> {
+        Err(MediaError::NoStream("audio"))
+    }
+    fn raw_info(&self) -> Option<RawInfo> {
+        Some(RawInfo { as_shot: self.as_shot, settings: self.settings })
+    }
+    fn with_raw_settings(&self, settings: &RawSettings) -> Option<SharedSource> {
+        // a file that developed once develops again; if not, the caller keeps this source
+        DngStill::open(&self.info.name, self.bytes.clone(), *settings).ok().map(|s| Arc::new(s) as SharedSource)
+    }
 }
 
 /// The frame rate and start time code (in frames at that rate) of a CinemaDNG sequence whose first
@@ -152,7 +246,6 @@ mod tests {
 
     use super::*;
     use crate::sequence::{FrameLoader, ImageSequenceSource};
-    use crate::{FrameRequest, MediaSource};
 
     /// A 16 × 12 RGGB DNG of a flat grey at `level` (0–1 of the 12-bit range above black 0), white
     /// balanced by neutral (0.5, 1, 0.5); no colour matrix, so the camera values are taken as Rec. 709.
@@ -174,6 +267,13 @@ mod tests {
             ..Default::default()
         };
         write(&px, &o)
+    }
+
+    fn red_at(f: &VideoFrame, x: usize, y: usize) -> f32 {
+        match &f.data {
+            PixelData::RgbaF32(p) => p[(y * f.width as usize + x) * 4],
+            _ => panic!("float frames"),
+        }
     }
 
     fn red(f: &VideoFrame) -> f32 {
@@ -242,6 +342,173 @@ mod tests {
             let want = 0.2 + 0.2 * i as f32;
             assert!((red(&f) - want).abs() < 1e-3, "frame {i}: {}", red(&f));
         }
+    }
+
+    #[test]
+    fn raw_settings_change_the_developed_still() {
+        let f: Arc<[u8]> = grey_dng(0.25, vec![]).into();
+        let src = crate::open_bytes("A001_C001_0001.dng", f.clone(), &[]).unwrap();
+        // no ColorMatrix: no as-shot temperature to offer, default settings in use
+        assert_eq!(src.raw_info(), Some(RawInfo { as_shot: None, settings: RawSettings::default() }));
+        let base = red(&src.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap());
+        assert!((base - 0.25).abs() < 1e-3, "{base}");
+        // +1 stop doubles the scene-linear values, -2 quarters them
+        for (stops, factor) in [(1.0, 2.0), (-2.0, 0.25)] {
+            let s = src.with_raw_settings(&RawSettings { exposure: stops, ..Default::default() }).unwrap();
+            assert_eq!(s.raw_info().unwrap().settings.exposure, stops);
+            assert_eq!(s.info(), src.info());
+            let v = red(&s.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap());
+            assert!((v - base * factor).abs() < 1e-3, "{stops}: {v}");
+        }
+        // the original source is unchanged
+        assert!((red(&src.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap()) - base).abs() < 1e-6);
+        // the fast demosaic gives the same flat field
+        let fast = src.with_raw_settings(&RawSettings { demosaic: raw::DemosaicQuality::Fast, ..Default::default() }).unwrap();
+        assert!((red(&fast.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap()) - base).abs() < 1e-3);
+        // hostile settings (a hand-edited project) develop within range, never fail
+        let wild =
+            RawSettings { exposure: f64::NAN, white_balance: raw::WhiteBalance::Custom { temperature: f64::INFINITY, tint: -1e9 }, ..Default::default() };
+        let w = src.with_raw_settings(&wild).unwrap();
+        assert!((red(&w.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap()) - base).abs() < 1e-3);
+        // other sources are not camera raw
+        let png = crate::still::StillSource::from_rgba("x.png", 2, 2, vec![0; 16], false, 16);
+        assert!(png.raw_info().is_none());
+        assert!(png.with_raw_settings(&RawSettings::default()).is_none());
+        assert!(is_camera_raw(src.info()));
+        assert!(!is_camera_raw(png.info()));
+        // a still decoded directly develops as the file says, as before
+        let plain = crate::still::StillSource::decode("A001_C001_0001.dng", &f).unwrap();
+        assert_eq!(plain.info(), src.info());
+        assert!((red(&plain.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap()) - base).abs() < 1e-6);
+    }
+
+    #[test]
+    fn reduced_resolution_requests_develop_smaller_pictures() {
+        let f: Arc<[u8]> = grey_dng(0.5, vec![]).into();
+        let src = crate::open_bytes("x.dng", f, &[]).unwrap();
+        let full = src.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap();
+        assert_eq!((full.width, full.height), (16, 12));
+        // the decoder may develop a smaller picture, never one smaller than the request
+        let half = src.video_frame(FrameRequest { time: filmcraft_time::Tick(0), scale: 0.5 }).unwrap();
+        assert!((8..16).contains(&half.width) && (6..12).contains(&half.height), "{}x{}", half.width, half.height);
+        assert!((red_at(&half, 2, 2) - 0.5).abs() < 1e-3);
+        // hostile scales are full resolution or the smallest level, never a panic
+        for scale in [f32::NAN, f32::INFINITY, -1.0, 0.0, 1e-30] {
+            let f = src.video_frame(FrameRequest { time: filmcraft_time::Tick(0), scale }).unwrap();
+            assert!(f.width >= 1 && f.height >= 1);
+        }
+        // the media info keeps the full size
+        assert_eq!(src.info().video.as_ref().unwrap().width, 16);
+    }
+
+    /// A 64 x 48 RGGB DNG with a sharp vertical edge at x = 32 and a horizontal ramp on each side.
+    fn edge_dng() -> Vec<u8> {
+        let (w, h) = (64usize, 48usize);
+        let neutral = [0.5, 1.0, 0.5];
+        let pat = [0usize, 1, 1, 2];
+        let px: Vec<u16> = (0..w * h)
+            .map(|i| {
+                let x = i % w;
+                let level = if x < 32 { 0.1 + 0.2 * (x as f64 / 32.0) } else { 0.7 + 0.2 * ((x - 32) as f64 / 32.0) };
+                (level * neutral[pat[(i / w % 2) * 2 + x % 2]] * 4095.0).round() as u16
+            })
+            .collect();
+        let o = Options {
+            width: w,
+            height: h,
+            bits: 12,
+            compression: Compression::LosslessJpeg { predictor: 1, components: 2, restart_lines: 0, pt: 0 },
+            raw_tags: vec![(tags::WHITE_LEVEL, Value::Short(vec![4095]))],
+            main_tags: vec![(tags::AS_SHOT_NEUTRAL, Value::rationals(&neutral))],
+            preview: true,
+            ..Default::default()
+        };
+        write(&px, &o)
+    }
+
+    /// The picture is as sharp as developing the full frame and then averaging it down: at 1/2 and
+    /// 1/4 the reduced development differs from that box-filtered full development by under 0.01 on
+    /// average (at most 0.053, in the two columns beside the edge), has no gain error (the signed
+    /// mean offset is -0.0062 at both 1/2 and 1/4: one pixel of the 0.2 / 32 = 0.00625 per pixel
+    /// ramp, a fixed sub-block siting shift of the reduced path, independent of the level) and keeps
+    /// the edge at least as steep.
+    #[test]
+    fn reduced_development_matches_the_box_filtered_full_picture() {
+        let bytes = edge_dng();
+        let src = crate::open_bytes("edge.dng", bytes.into(), &[]).unwrap();
+        let full = src.video_frame(FrameRequest::full(filmcraft_time::Tick(0))).unwrap();
+        for (scale, k) in [(0.5f32, 2usize), (0.25, 4)] {
+            let small = src.video_frame(FrameRequest { time: filmcraft_time::Tick(0), scale }).unwrap();
+            assert_eq!((small.width as usize * k, small.height as usize * k), (full.width as usize, full.height as usize), "1/{k}");
+            let (sw, sh) = (small.width as usize, small.height as usize);
+            let mut worst = 0.0f32;
+            let mut sum = 0.0f32;
+            let mut signed = 0.0f32;
+            for y in 0..sh {
+                for x in 0..sw {
+                    let mut avg = 0.0;
+                    for dy in 0..k {
+                        for dx in 0..k {
+                            avg += red_at(&full, x * k + dx, y * k + dy);
+                        }
+                    }
+                    let d = red_at(&small, x, y) - avg / (k * k) as f32;
+                    worst = worst.max(d.abs());
+                    sum += d.abs();
+                    signed += d;
+                }
+            }
+            // steepest step between neighbouring pixels in the middle row, in units of the picture's edge
+            let row = sh / 2;
+            let step_small = (1..sw).map(|x| (red_at(&small, x, row) - red_at(&small, x - 1, row)).abs()).fold(0.0f32, f32::max);
+            let step_full = (1..full.width as usize).map(|x| (red_at(&full, x, row * k) - red_at(&full, x - 1, row * k)).abs()).fold(0.0f32, f32::max);
+            // the edge is not softer than in the box-filtered full picture
+            assert!(step_small >= step_full, "1/{k}: edge step {step_small} < full {step_full}");
+            let mean = sum / (sw * sh) as f32;
+            assert!(mean < 0.01, "1/{k}: mean abs diff {mean}");
+            // measured -0.0062 at both 1/2 and 1/4 (the ramp slope, see above); the bound leaves
+            // 30 % margin, and since the mean level is about 0.5 it still catches a gain error of
+            // about 1.6 % (0.008 / 0.5) or more
+            let offset = signed / (sw * sh) as f32;
+            assert!(offset.abs() < 0.008, "1/{k}: signed mean offset {offset}");
+            assert!(worst < 0.06, "1/{k}: worst diff {worst}");
+        }
+    }
+
+    #[test]
+    fn raw_settings_reach_every_sequence_frame() {
+        let files: HashMap<String, Vec<u8>> = (0..2).map(|i| (format!("/c/B_{i:04}.dng"), grey_dng(0.1 + 0.2 * f64::from(i), vec![]))).collect();
+        let loader: FrameLoader =
+            Arc::new(move |p: &str| files.get(p).cloned().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, p.to_string())));
+        let frames = (0..2).map(|i| Some(format!("/c/B_{i:04}.dng"))).collect();
+        let s = ImageSequenceSource::new("B_0000.dng", frames, FrameRate::FPS_25, loader).unwrap();
+        assert_eq!(s.raw_info().unwrap().settings, RawSettings::default());
+        let bright = s.with_raw_settings(&RawSettings { exposure: 1.0, ..Default::default() }).unwrap();
+        assert_eq!(bright.info(), s.info());
+        for i in 0..2 {
+            let t = FrameRate::FPS_25.tick_of(i);
+            let (a, b) = (red(&s.video_frame(FrameRequest::full(t)).unwrap()), red(&bright.video_frame(FrameRequest::full(t)).unwrap()));
+            assert!((b - 2.0 * a).abs() < 1e-3, "frame {i}: {a} {b}");
+        }
+        let quarter = bright.video_frame(FrameRequest { time: FrameRate::FPS_25.tick_of(1), scale: 0.25 }).unwrap();
+        assert!((4..16).contains(&quarter.width) && quarter.height >= 3, "{}x{}", quarter.width, quarter.height);
+        assert!((red_at(&quarter, 1, 1) - 2.0 * 0.3).abs() < 1e-3);
+    }
+
+    /// A folder of PNG frames is no camera raw: no settings, no reduced developments.
+    #[test]
+    fn other_sequences_have_no_raw_settings() {
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let files: HashMap<String, Vec<u8>> = (0..2).map(|i| (format!("/c/P_{i:04}.png"), png.clone())).collect();
+        let loader: FrameLoader =
+            Arc::new(move |p: &str| files.get(p).cloned().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, p.to_string())));
+        let frames = (0..2).map(|i| Some(format!("/c/P_{i:04}.png"))).collect();
+        let s = ImageSequenceSource::new("P_0000.png", frames, FrameRate::FPS_25, loader).unwrap();
+        assert!(s.raw_info().is_none());
+        assert!(s.with_raw_settings(&RawSettings { exposure: 1.0, ..Default::default() }).is_none());
+        let f = s.video_frame(FrameRequest { time: filmcraft_time::Tick(0), scale: 0.25 }).unwrap();
+        assert_eq!((f.width, f.height), (4, 4));
     }
 
     #[test]

@@ -17,6 +17,7 @@ pub mod dpx;
 pub mod exif;
 pub mod generators;
 pub mod pending;
+pub mod raw;
 pub mod reader;
 pub mod sequence;
 pub mod spherical;
@@ -275,6 +276,16 @@ pub trait MediaSource: Send + Sync {
     fn time_detail(&self) -> u32 {
         1
     }
+    /// Camera raw sources (DNG stills and sequences, CinemaDNG in MXF): the as-shot white balance
+    /// and the settings in use. None for every other source.
+    fn raw_info(&self) -> Option<raw::RawInfo> {
+        None
+    }
+    /// Camera raw sources: the same media developed with `settings` (a new source; this one is
+    /// unchanged). None for every other source, and when the media no longer develops.
+    fn with_raw_settings(&self, _settings: &raw::RawSettings) -> Option<SharedSource> {
+        None
+    }
 }
 
 pub type SharedSource = Arc<dyn MediaSource>;
@@ -319,6 +330,11 @@ pub fn open_bytes(name: &str, bytes: Arc<[u8]>, extra: &[Opener]) -> Result<Shar
     }
     if wav::sniff(&bytes) {
         return Ok(Arc::new(wav::WavSource::parse(name, bytes)?));
+    }
+    // a DNG is a TIFF too: develop its raw image (with camera raw settings to come) instead of
+    // reading its preview
+    if still::dng::sniff(&bytes) {
+        return Ok(Arc::new(still::dng::DngStill::open(name, bytes, raw::RawSettings::default())?));
     }
     // APNG, animated GIF, and animated WebP play as movies (#402); single-frame files fall through to the stills
     if let Some(r) = animated::from_bytes(name, bytes.clone()) {

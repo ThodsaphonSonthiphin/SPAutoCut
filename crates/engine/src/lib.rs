@@ -110,6 +110,7 @@ pub mod project_panel;
 pub mod project_tools;
 pub mod proxies;
 pub mod publish;
+pub mod raw_settings;
 pub mod recipes;
 pub mod redact;
 pub mod redact_cache;
@@ -1807,6 +1808,8 @@ mod project_panel_tests;
 mod proxies_tests;
 #[cfg(test)]
 mod publish_tests;
+#[cfg(test)]
+mod raw_settings_tests;
 #[cfg(test)]
 mod recipes_tests;
 #[cfg(test)]

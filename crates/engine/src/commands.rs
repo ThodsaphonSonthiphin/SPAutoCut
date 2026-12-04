@@ -3936,6 +3936,7 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::mix_analysis::commands());
     v.extend(crate::audio_continuity::commands());
     v.extend(crate::color::commands());
+    v.extend(crate::raw_settings::commands());
     v.extend(crate::graphics::commands());
     v.extend(crate::graphic_templates::commands());
     v.extend(crate::chapter_bar::commands());

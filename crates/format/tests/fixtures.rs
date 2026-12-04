@@ -633,3 +633,48 @@ fn next_id_is_raised_past_autocut_ids() {
         assert_eq!(loaded.project.next_id, BIG + 1, "{kind}");
     }
 }
+
+/// Schema 18 (before camera raw Source Settings): a DNG sequence item whose Interpret Footage has
+/// no `raw` settings loads with none (developed as the file says) and resaves unchanged.
+#[test]
+fn v18_dng_item_loads_without_raw_settings() {
+    let l = decode(&fixture("v18-dng.fcproj")).unwrap();
+    assert_eq!(l.schema_version, 18);
+    assert!(l.migrated());
+    let p = &l.project;
+    assert_eq!(p.name, "Before Raw Settings");
+    let m = p.item(ItemId(1)).and_then(|i| i.as_media()).unwrap();
+    assert_eq!(m.interpret.raw, None);
+    assert_eq!(m.interpret.par, Some((1, 1)));
+    assert_eq!(m.info.video.as_ref().unwrap().codec, "DNG sequence");
+    let again = decode(&encode(p, true)).unwrap();
+    assert_eq!(again.schema_version, SCHEMA_VERSION);
+    const { assert!(SCHEMA_VERSION >= 19) };
+    assert_eq!(&again.project, p);
+    // no settings: nothing new is written
+    assert!(!String::from_utf8(encode(p, false)).unwrap().contains("\"raw\""));
+}
+
+/// Raw settings round-trip through the current schema; hostile values in a file are a load error
+/// or load as written (the media crate holds them in range when it develops), never a panic.
+#[test]
+fn raw_settings_roundtrip() {
+    use filmcraft_media::raw::{DemosaicQuality, RawSettings, WhiteBalance};
+    let mut p = decode(&fixture("v18-dng.fcproj")).unwrap().project;
+    let s = RawSettings {
+        white_balance: WhiteBalance::Custom { temperature: 3200.0, tint: 12.5 },
+        exposure: -0.75,
+        demosaic: DemosaicQuality::Fast,
+        ..Default::default()
+    };
+    p.item_mut(ItemId(1)).and_then(|i| i.as_media_mut()).unwrap().interpret.raw = Some(s);
+    let bytes = encode(&p, false);
+    let l = decode(&bytes).unwrap();
+    assert_eq!(l.project.item(ItemId(1)).and_then(|i| i.as_media()).unwrap().interpret.raw, Some(s));
+    let text = String::from_utf8(bytes).unwrap();
+    for (from, to) in [("\"exposure\":-0.75", "\"exposure\":\"dark\""), ("\"demosaic\":\"Fast\"", "\"demosaic\":\"Ultra\""), ("\"Custom\"", "\"Daylight\"")] {
+        assert!(text.contains(from), "{from}");
+        let bad = text.replacen(from, to, 1);
+        assert!(std::panic::catch_unwind(|| decode(bad.as_bytes())).is_ok(), "{to}");
+    }
+}

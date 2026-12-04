@@ -47,6 +47,9 @@
 //!   `Custom` interpolations and a keyframe's `ease` (spring, steps, wiggle, curve, perceptual).
 //!   No-op step: older keyframes have no `ease` and load unchanged; older builds would fail to
 //!   read the new interpolations and drop the `ease` numbers when saving.
+//! - **v19**: camera raw Source Settings (`Interpretation::raw`: white balance, exposure,
+//!   highlights, demosaic quality, output colour space of DNG / CinemaDNG footage; upstream
+//!   FilmCraft's v18, #1078). No-op step; older builds would drop them when saving.
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
@@ -74,7 +77,7 @@ pub type Migration = fn(Value) -> Result<Value, String>;
 /// edit a shipped one.
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10, v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15,
-    v15_to_v16, v16_to_v17, v17_to_v18,
+    v15_to_v16, v16_to_v17, v17_to_v18, v18_to_v19,
 ];
 
 /// The schema version this build writes (and the newest it reads).
@@ -429,13 +432,19 @@ fn v17_to_v18(doc: Value) -> Result<Value, String> {
     Ok(doc)
 }
 
+/// v18 → v19: camera raw Source Settings on media items (`Interpretation::raw`, absent = as the
+/// file says). Existing data needs no change.
+fn v18_to_v19(doc: Value) -> Result<Value, String> {
+    Ok(doc)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn schema_version_matches_table() {
-        assert_eq!(SCHEMA_VERSION, 18);
+        assert_eq!(SCHEMA_VERSION, 19);
     }
 
     #[test]

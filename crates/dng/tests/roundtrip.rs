@@ -584,6 +584,25 @@ fn process_options_default_is_the_files_development() {
 }
 
 #[test]
+fn process_options_serde_round_trip() {
+    let o = ProcessOptions {
+        white_balance: WhiteBalance::Custom { temperature: 5600.0, tint: -12.5 },
+        exposure: 0.75,
+        highlights: Highlights::Recover,
+        demosaic: DemosaicQuality::Fast,
+        target_size: Some((1920, 1080)),
+        ..Default::default()
+    };
+    let j = serde_json::to_string(&o).unwrap();
+    assert_eq!(serde_json::from_str::<ProcessOptions>(&j).unwrap(), o);
+    // missing fields take their defaults
+    assert_eq!(serde_json::from_str::<ProcessOptions>("{}").unwrap(), ProcessOptions::default());
+    // wrong types are errors, not panics
+    assert!(serde_json::from_str::<ProcessOptions>(r#"{"exposure":"bright"}"#).is_err());
+    assert!(serde_json::from_str::<ProcessOptions>(r#"{"demosaic":"Ultra"}"#).is_err());
+}
+
+#[test]
 fn positive_tint_makes_a_grey_more_magenta() {
     // a grey under D65 seen by a camera whose white-balanced values are Rec. 709
     let (w, h) = (16, 12);

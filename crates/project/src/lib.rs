@@ -225,6 +225,10 @@ pub struct Interpretation {
     /// MI-GAN and the other frames) shown in its place within its range.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<Cleaned>,
+    /// Clip ▸ Source Settings… for camera raw footage (DNG stills, CinemaDNG folders and MXF):
+    /// how the raw pictures are developed. None = as the file says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<filmcraft_media::raw::RawSettings>,
 }
 
 /// Remove Object: the copy's file and the media's time range it covers (`start` its first

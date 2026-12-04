@@ -13,6 +13,9 @@
 //!   same picture at lower resolution. Export asks for [`MediaPool::full_res_provider`].
 //! - Paths that came from a document (the project file, a template, an interchange file) are
 //!   opened through [`crate::doc_path`] ([`MediaPool::follow`]); a refused one renders as missing.
+//! - Camera raw footage (DNG, CinemaDNG) is developed with its item's Source Settings
+//!   (`Interpretation::raw`, part of the cache key), also after a refresh or a relink, and never
+//!   read from a proxy (a proxy has the settings of the day it was made baked in).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -21,6 +24,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use filmcraft_frame::{AudioBuffer, VideoFrame};
 use filmcraft_media::generators::GeneratorSource;
+use filmcraft_media::raw::{RawInfo, RawSettings};
 use filmcraft_media::{FrameRequest, MediaError, MediaInfo, MediaSource, Opener, SharedSource};
 use filmcraft_project::{ItemId, MediaClip, MediaRef, Project};
 use filmcraft_render::offline::OfflineReason;
@@ -47,10 +51,27 @@ pub struct OfflineMedia {
     pub error: String,
 }
 
+/// A source the pool keeps for an item.
+struct Cached {
+    /// The reference it was opened for ([`media_key`]; "" matches any).
+    key: String,
+    source: SharedSource,
+    /// For a file just read again (refreshed or relinked): the camera raw settings the item had
+    /// then, so the next look develops this open source with them instead of reading the file
+    /// again ([`MediaPool::insert_reopened_file`]).
+    reopened_for: Option<RawSettings>,
+}
+
+impl Cached {
+    fn new(key: String, source: SharedSource) -> Self {
+        Self { key, source, reopened_for: None }
+    }
+}
+
 pub struct MediaPool {
-    /// item → (reference key, source)
-    sources: RwLock<HashMap<ItemId, (String, SharedSource)>>,
-    proxies: RwLock<HashMap<ItemId, (String, SharedSource)>>,
+    /// item → the source for its reference
+    sources: RwLock<HashMap<ItemId, Cached>>,
+    proxies: RwLock<HashMap<ItemId, Cached>>,
     offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>,
     use_proxies: AtomicBool,
     /// Per item: video frames that failed in a row in the monitors (see [`Self::monitor_source`]).
@@ -87,8 +108,26 @@ pub const PROBE_WHOLE_FILE_MAX: u64 = 64 * 1024 * 1024;
 pub fn media_key(m: &MediaClip) -> String {
     match &m.media {
         MediaRef::File { path } if m.offline => format!("offline:{path}"),
-        MediaRef::File { path } => format!("file:{path}{}{}{}{}", denoise_key(m), upscale_key(m), interpolate_key(m), cleaned_key(m)),
+        MediaRef::File { path } => format!("file:{path}{}{}{}{}{}", raw_key(m), denoise_key(m), upscale_key(m), interpolate_key(m), cleaned_key(m)),
         MediaRef::Generator(g) => format!("generator:{g:?}"),
+    }
+}
+
+/// The part of a source's key its camera raw settings make (empty when it develops as the file
+/// says): a change, or its undo, develops the pictures again.
+fn raw_key(m: &MediaClip) -> String {
+    m.interpret.raw.map(|r| format!("|raw:{r:?}")).unwrap_or_default()
+}
+
+/// Clip ▸ Source Settings… of camera raw footage: `s` developed with the item's raw settings
+/// (`s` itself when it has none, or when it is not camera raw or no longer develops).
+fn with_item_raw_settings(s: SharedSource, m: &MediaClip, path: &str) -> SharedSource {
+    match &m.interpret.raw {
+        Some(r) => s.with_raw_settings(r).unwrap_or_else(|| {
+            log::warn!("{path}: camera raw settings not applied (not camera raw, or it no longer develops)");
+            s
+        }),
+        None => s,
     }
 }
 
@@ -132,14 +171,14 @@ fn denoised(m: &MediaClip, src: SharedSource) -> SharedSource {
 /// one kept; only the extra openings of the container are wasted. (Making the others wait for the
 /// first opening instead would hold a lock across an opening that can run rayon work, a still's
 /// develop, inviting the work-stealing deadlock of #480.)
-fn keep(map: &RwLock<HashMap<ItemId, (String, SharedSource)>>, item: ItemId, key: String, src: SharedSource) -> SharedSource {
+fn keep(map: &RwLock<HashMap<ItemId, Cached>>, item: ItemId, key: String, src: SharedSource) -> SharedSource {
     let mut map = map.write().unwrap_or_else(|e| e.into_inner());
-    if let Some((k, kept)) = map.get(&item)
-        && (k.is_empty() || *k == key)
+    if let Some(kept) = map.get(&item)
+        && (kept.key.is_empty() || kept.key == key)
     {
-        return kept.clone();
+        return kept.source.clone();
     }
-    map.insert(item, (key, src.clone()));
+    map.insert(item, Cached::new(key, src.clone()));
     src
 }
 
@@ -209,26 +248,36 @@ impl MediaPool {
 
     /// Cache a source for an item, valid whatever the item's reference (generators).
     pub fn insert(&self, item: ItemId, src: SharedSource) {
-        self.sources.write().unwrap_or_else(|e| e.into_inner()).insert(item, (String::new(), src));
+        self.insert_keyed(item, String::new(), src);
     }
 
     /// Cache a source for an item under its [`media_key`].
     pub fn insert_keyed(&self, item: ItemId, key: String, src: SharedSource) {
-        self.sources.write().unwrap_or_else(|e| e.into_inner()).insert(item, (key, src));
+        self.sources.write().unwrap_or_else(|e| e.into_inner()).insert(item, Cached::new(key, src));
     }
 
     /// Cache a source opened from `path` for an item.
     pub fn insert_file(&self, item: ItemId, path: &str, src: SharedSource) {
+        self.cache_file(item, path, src, None);
+    }
+
+    /// Cache a file just read again for an item (refreshed or relinked) whose camera raw settings
+    /// are `raw`: the next look develops this open source with them instead of reading the file
+    /// once more (an item without settings uses it as it is).
+    pub(crate) fn insert_reopened_file(&self, item: ItemId, path: &str, src: SharedSource, raw: Option<RawSettings>) {
+        self.cache_file(item, path, src, raw);
+    }
+
+    fn cache_file(&self, item: ItemId, path: &str, src: SharedSource, reopened_for: Option<RawSettings>) {
         self.offline.write().unwrap_or_else(|e| e.into_inner()).remove(&item);
-        let src = self.unsupported_as_slate(item, path, src);
-        self.sources.write().unwrap_or_else(|e| e.into_inner()).insert(item, (format!("file:{path}"), src));
+        let source = self.unsupported_as_slate(item, path, src);
+        self.sources.write().unwrap_or_else(|e| e.into_inner()).insert(item, Cached { key: format!("file:{path}"), source, reopened_for });
     }
 
     /// `src` (opened from `path` for `item`) showing the unreadable slate for the frames it
     /// cannot decode.
     fn unsupported_as_slate(&self, item: ItemId, path: &str, src: SharedSource) -> SharedSource {
-        let slate = SlateSource::new(src.info().clone(), &file_name(path), OfflineReason::Unreadable);
-        Arc::new(UnsupportedAsSlate { inner: src, slate, item, path: path.to_string(), offline: self.offline.clone() })
+        Arc::new(UnsupportedAsSlate::new(src, item, path, self.offline.clone()))
     }
 
     pub fn remove(&self, item: ItemId) {
@@ -293,7 +342,7 @@ impl MediaPool {
     }
 
     pub fn cached(&self, item: ItemId) -> Option<SharedSource> {
-        self.sources.read().unwrap_or_else(|e| e.into_inner()).get(&item).map(|(_, s)| s.clone())
+        self.sources.read().unwrap_or_else(|e| e.into_inner()).get(&item).map(|c| c.source.clone())
     }
 
     /// Sources opened so far (originals and proxies; `perf.stats`).
@@ -388,30 +437,53 @@ impl MediaPool {
     fn resolve(&self, p: &Project, item: ItemId, services: &dyn Services, proxies: bool) -> Option<SharedSource> {
         let (item, m, _) = p.resolve_media(item)?;
         let it = p.item(item)?;
+        // a proxy of camera raw footage has the Source Settings of the day it was made baked in
         if proxies
             && !m.offline
+            && !filmcraft_media::still::dng::is_camera_raw(&m.info)
             && let Some(MediaRef::File { path }) = &m.proxy
             && let Some(s) = self.proxy_source(item, path, m, services)
         {
             return Some(s);
         }
         let key = media_key(m);
-        if let Some((k, s)) = self.sources.read().unwrap_or_else(|e| e.into_inner()).get(&item)
-            && (k.is_empty() || *k == key)
-        {
-            return Some(s.clone());
+        // A refreshed or relinked camera raw file is open already: develop it with the item's
+        // settings on first use instead of reading it again. A numbered sequence is opened by its
+        // own opener, so it is read again.
+        let developed = {
+            let sources = self.sources.read().unwrap_or_else(|e| e.into_inner());
+            match (sources.get(&item), &m.media) {
+                (Some(c), _) if c.key.is_empty() || c.key == key => return Some(c.source.clone()),
+                (Some(c), MediaRef::File { path })
+                    if !m.offline
+                        && m.info.kind != filmcraft_media::MediaKind::ImageSequence
+                        && c.reopened_for.is_some()
+                        && c.reopened_for == m.interpret.raw
+                        && c.key.strip_prefix("file:") == Some(path.as_str()) =>
+                {
+                    Some(c.source.clone())
+                }
+                _ => None,
+            }
         }
-        let src: SharedSource = match &m.media {
-            MediaRef::Generator(g) => {
+        .and_then(|opened| m.interpret.raw.as_ref().and_then(|r| opened.with_raw_settings(r)));
+        let src: SharedSource = match (&m.media, developed) {
+            (MediaRef::Generator(g), _) => {
                 let v = m.info.video.as_ref();
                 let (w, h, r) = v.map(|v| (v.width, v.height, v.frame_rate)).unwrap_or((1920, 1080, Default::default()));
                 Arc::new(GeneratorSource::new(g.clone(), w, h, r, m.info.duration).with_name(&it.name))
             }
-            MediaRef::File { path } if m.offline => {
+            (MediaRef::File { path }, _) if m.offline => {
                 self.set_offline(item, OfflineReason::MadeOffline, path, "made offline");
                 Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::MadeOffline))
             }
-            MediaRef::File { path } => match self.follow_media(path).and_then(|file| {
+            (MediaRef::File { .. }, Some(developed)) => {
+                self.offline.write().unwrap_or_else(|e| e.into_inner()).remove(&item);
+                let s = self.cleaner(m, developed, services);
+                let s = self.finer(m, s, services);
+                denoised(m, self.sharper(m, s, services))
+            }
+            (MediaRef::File { path }, None) => match self.follow_media(path).and_then(|file| {
                 if m.info.kind == filmcraft_media::MediaKind::ImageSequence {
                     open_image_sequence(&file, services, m.info.frame_rate(), &it.name)
                 } else {
@@ -420,7 +492,7 @@ impl MediaPool {
             }) {
                 Ok(s) => {
                     self.offline.write().unwrap_or_else(|e| e.into_inner()).remove(&item);
-                    let s = self.unsupported_as_slate(item, path, s);
+                    let s = self.unsupported_as_slate(item, path, with_item_raw_settings(s, m, path));
                     let s = self.cleaner(m, s, services);
                     let s = self.finer(m, s, services);
                     denoised(m, self.sharper(m, s, services))
@@ -506,10 +578,10 @@ impl MediaPool {
 
     fn proxy_source(&self, item: ItemId, path: &str, m: &MediaClip, services: &dyn Services) -> Option<SharedSource> {
         let key = format!("proxy:{path}{}", denoise_key(m));
-        if let Some((k, s)) = self.proxies.read().unwrap_or_else(|e| e.into_inner()).get(&item)
-            && *k == key
+        if let Some(c) = self.proxies.read().unwrap_or_else(|e| e.into_inner()).get(&item)
+            && c.key == key
         {
-            return Some(s.clone());
+            return Some(c.source.clone());
         }
         match self.follow_media(path).and_then(|file| self.open_file(&file, services)) {
             Ok(s) => {
@@ -655,6 +727,13 @@ struct UnsupportedAsSlate {
     offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>,
 }
 
+impl UnsupportedAsSlate {
+    fn new(inner: SharedSource, item: ItemId, path: &str, offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>) -> Self {
+        let slate = SlateSource::new(inner.info().clone(), &file_name(path), OfflineReason::Unreadable);
+        Self { inner, slate, item, path: path.to_string(), offline }
+    }
+}
+
 impl MediaSource for UnsupportedAsSlate {
     fn info(&self) -> &MediaInfo {
         self.inner.info()
@@ -679,6 +758,13 @@ impl MediaSource for UnsupportedAsSlate {
     }
     fn spherical(&self) -> Option<filmcraft_media::Spherical> {
         self.inner.spherical()
+    }
+    fn raw_info(&self) -> Option<RawInfo> {
+        self.inner.raw_info()
+    }
+    fn with_raw_settings(&self, settings: &RawSettings) -> Option<SharedSource> {
+        let inner = self.inner.with_raw_settings(settings)?;
+        Some(Arc::new(Self::new(inner, self.item, &self.path, self.offline.clone())))
     }
 }
 
@@ -730,6 +816,9 @@ impl MediaSource for DamagedAsSlate {
     }
     fn spherical(&self) -> Option<filmcraft_media::Spherical> {
         self.inner.spherical()
+    }
+    fn raw_info(&self) -> Option<RawInfo> {
+        self.inner.raw_info()
     }
 }
 
@@ -821,6 +910,9 @@ impl MediaSource for SharperSource {
     fn max_scale(&self) -> f32 {
         self.factor()
     }
+    fn raw_info(&self) -> Option<RawInfo> {
+        self.original.raw_info()
+    }
 }
 
 /// A media item's picture with frames made between its frames (Smooth Slow Motion): inside its
@@ -868,6 +960,9 @@ impl MediaSource for FinerSource {
     }
     fn time_detail(&self) -> u32 {
         self.factor.clamp(1, 16)
+    }
+    fn raw_info(&self) -> Option<RawInfo> {
+        self.original.raw_info()
     }
 }
 

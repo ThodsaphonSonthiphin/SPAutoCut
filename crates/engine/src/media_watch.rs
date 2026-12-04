@@ -152,13 +152,16 @@ impl Session {
         let p = Arc::make_mut(&mut self.project);
         let mut refreshed: Vec<ItemId> = Vec::new();
         for (id, path, info, identity, src) in fresh {
+            // the item's camera raw settings stay its own: the open file is developed with them
+            let mut raw = None;
             if let Some(m) = p.item_mut(id).and_then(|i| i.as_media_mut()) {
                 m.info = info;
                 if identity.is_some() {
                     m.identity = identity;
                 }
+                raw = m.interpret.raw;
             }
-            self.media.insert_file(id, &path, src);
+            self.media.insert_reopened_file(id, &path, src, raw);
             refreshed.push(id);
         }
         self.bump_view();
