@@ -461,3 +461,80 @@ fn h264_camera_footage_decodes_with_our_decoder() {
         }
     }
 }
+
+/// `mp4` with its video sample entry retyped to `format` and its `btrt` box (20 bytes, which
+/// ffmpeg writes in every MP4 video entry) turned into a Dolby Vision configuration box `dv_box`
+/// of the same size holding the 12-byte record that starts with `head`: the box sizes, and so
+/// every offset in the file, stay as they were.
+fn as_dolby_vision(mp4: &[u8], from: &[u8; 4], format: Option<&[u8; 4]>, dv_box: &[u8; 4], head: [u8; 5]) -> Vec<u8> {
+    let mut out = mp4.to_vec();
+    let stsd = out.windows(4).position(|w| w == b"stsd").expect("stsd");
+    let entry = stsd + out[stsd..].windows(4).position(|w| w == from).expect("sample entry");
+    if let Some(f) = format {
+        out[entry..entry + 4].copy_from_slice(f);
+    }
+    let btrt = entry + out[entry..].windows(4).position(|w| w == b"btrt").expect("btrt");
+    assert_eq!(&out[btrt - 4..btrt], &20u32.to_be_bytes(), "btrt size");
+    out[btrt..btrt + 4].copy_from_slice(dv_box);
+    let mut record = head.to_vec();
+    record.resize(12, 0);
+    out[btrt + 4..btrt + 16].copy_from_slice(&record);
+    out
+}
+
+/// Dolby Vision MP4s (#1988 upstream): `dvh1` and `dvhe` play as the HEVC they carry, `dva1` and
+/// `dvav` as H.264, `dav1` as AV1, frame for frame as the same file with a plain entry; a plain
+/// `hvc1` with a `dvvC` (an iPhone recording) plays exactly as before. A profile 5 stream, whose
+/// base layer is not a picture without Dolby Vision processing, is listed as unsupported instead
+/// of showing wrong colours.
+#[test]
+fn dolby_vision_entries_play_their_base_layer() {
+    let ff = filmcraft_testkit::require_ffmpeg!();
+    let src = "testsrc2=size=128x72:rate=10:duration=1";
+    let hevc = fixture(
+        &ff,
+        "dv_base_hevc.mp4",
+        &["-f", "lavfi", "-i", src, "-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+    );
+    let hev1 = fixture(
+        &ff,
+        "dv_base_hev1.mp4",
+        &["-f", "lavfi", "-i", src, "-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p", "-tag:v", "hev1"],
+    );
+    let avc = fixture(&ff, "dv_base_avc.mp4", &["-f", "lavfi", "-i", src, "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    let av1 = fixture(&ff, "dv_base_av1.mp4", &["-f", "lavfi", "-i", src, "-c:v", "libsvtav1", "-pix_fmt", "yuv420p"]);
+    let (Some(hevc), Some(hev1), Some(avc), Some(av1)) = (hevc, hev1, avc, av1) else { panic!("could not write the fixtures") };
+    let frames = |name: &str, data: &[u8]| -> (String, Vec<Vec<Vec<u16>>>) {
+        let s = filmcraft_codecs::open_bytes(name, data.to_vec().into()).unwrap();
+        let v = s.info().video.clone().unwrap_or_else(|| panic!("{name}: no video"));
+        let f = (0..10).map(|i| planes(&s.video_frame(filmcraft_media::FrameRequest::full(v.frame_rate.tick_of(i))).unwrap())).collect();
+        (v.codec, f)
+    };
+    let profile_8: [u8; 5] = [1, 0, 0x10, 0x0D, 0x10];
+    let cases: [(&std::path::Path, &[u8; 4], Option<&[u8; 4]>, &[u8; 4], [u8; 5]); 6] = [
+        (&hevc, b"hvc1", Some(b"dvh1"), b"dvvC", profile_8),
+        (&hev1, b"hev1", Some(b"dvhe"), b"dvvC", profile_8),
+        (&avc, b"avc1", Some(b"dva1"), b"dvvC", [1, 0, 0x12, 0x25, 0x20]),
+        (&avc, b"avc1", Some(b"dvav"), b"dvvC", [1, 0, 0x12, 0x25, 0x20]),
+        (&av1, b"av01", Some(b"dav1"), b"dvvC", [1, 0, 0x14, 0x25, 0x10]),
+        // an iPhone recording: hvc1 with a profile 8.4 dvvC (HLG base layer)
+        (&hevc, b"hvc1", None, b"dvvC", [1, 0, 0x10, 0x25, 0x40]),
+    ];
+    for (base, from, format, dv_box, head) in cases {
+        let plain = std::fs::read(base).unwrap();
+        let name = format!("{:?}", format.map(|f| String::from_utf8_lossy(f).into_owned()));
+        let dv = as_dolby_vision(&plain, from, format, dv_box, head);
+        let (want_codec, want) = frames("plain.mp4", &plain);
+        let (codec, got) = frames("dv.mp4", &dv);
+        assert_eq!(codec, want_codec, "{name}");
+        assert!(got == want, "{name}: pictures differ from the plain entry's");
+    }
+    // profile 5: listed as unsupported, never decoded as plain HEVC
+    let plain = std::fs::read(&hevc).unwrap();
+    let p5 = as_dolby_vision(&plain, b"hvc1", Some(b"dvh1"), b"dvcC", [1, 0, 0x0A, 0x25, 0x00]);
+    let s = filmcraft_codecs::open_bytes("p5.mp4", p5.into()).unwrap();
+    let v = s.info().video.clone().unwrap();
+    assert!(v.codec.contains("Dolby Vision profile 5") && v.codec.contains("unsupported"), "{}", v.codec);
+    let e = s.video_frame(filmcraft_media::FrameRequest::full(filmcraft_time::Tick::ZERO)).map(|_| ()).unwrap_err();
+    assert!(e.to_string().contains("Dolby Vision"), "{e}");
+}

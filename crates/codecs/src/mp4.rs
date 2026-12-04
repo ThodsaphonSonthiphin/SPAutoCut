@@ -339,7 +339,10 @@ impl Mp4Source {
                 height: h,
                 frame_rate: rate,
                 par: vp.pixel_aspect.unwrap_or((1, 1)),
-                codec: codec_label(&entry.codec),
+                codec: match crate::dolby_vision_unsupported(entry) {
+                    Some(why) => format!("{why}, unsupported"),
+                    None => codec_label(&entry.codec),
+                },
                 pixel_format: pixfmt_label(&entry.codec),
                 color,
                 // ProRes 4444 alpha comes from its first frame header (`open_reader`)

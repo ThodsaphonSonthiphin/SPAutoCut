@@ -14,6 +14,7 @@ mod bytes;
 pub mod chapters;
 mod codec;
 mod demux;
+mod dolby_vision;
 mod error;
 pub mod insta360;
 mod mux;
@@ -27,6 +28,7 @@ pub use codec::{
     MasteringDisplay, OpusConfig, PcmConfig, SampleEntry, TimecodeConfig, VideoParams, VpcConfig, dec3_channels, parse_asc,
 };
 pub use demux::{Edit, Metadata, Mp4File, Sample, SampleGroup, Track, TrackKind, open};
+pub use dolby_vision::DolbyVisionConfig;
 pub use error::{Error, Result};
 pub use mux::{Brand, FragmentedWriter, MAX_EXTRA_BRANDS, Mp4Writer, TrackConfig, WriteSample, WriterOptions};
 pub use source::ByteSource;

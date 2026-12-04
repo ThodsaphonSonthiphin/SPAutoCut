@@ -56,6 +56,7 @@ Boxes with 64-bit sizes and with size 0 (runs to the end of the file) are suppor
 | `avc1`/`avc3` + `avcC` | `Avc(AvcConfig)`: profile, level, length size, SPS/PPS, extension bytes |
 | `hvc1`/`hev1` + `hvcC` | `Hevc(HevcConfig)`: all header fields plus NAL arrays (`vps()/sps()/pps()`) |
 | `av01` + `av1C` | `Av1(Av1Config)` |
+| Dolby Vision `dvh1`/`dvhe`, `dva1`/`dvav`, `dav1` | the base layer's `Hevc`, `Avc` or `Av1` (the entry keeps its own type) |
 | `vp09` + `vpcC` | `Vp9(VpcConfig)` |
 | `apch apcn apcs apco ap4h ap4x` | `ProRes { fourcc }` |
 | `jpeg mjpa mjpb` | `Jpeg { fourcc }` |
@@ -75,7 +76,12 @@ Video entries also parse `colr` (`nclx`/`nclc`/ICC), `pasp`, `clap`, `fiel`, `ga
 transfer-function identifier (`com.apple.rec2020.apple-log` for Apple Log), kept as text whatever curve
 it names. It is non-empty UTF-8 without NUL of at most 255 bytes; anything else, or a second `logs`
 box, reads as unknown, and the writer refuses an identifier the reader would not accept (at
-`add_track`, before any sample is written). Nothing maps it to a colour space yet. The MP4 source in `filmcraft-codecs` crops every frame to `clap`'s clean aperture
+`add_track`, before any sample is written). A `dvcC`, `dvvC` or `dvwC` box under any video entry
+(iPhone recordings have `hvc1` + `dvvC`) is kept byte for byte in `VideoParams::dolby_vision`
+(`DolbyVisionConfig`: version, profile, level, RPU/EL/BL flags, base-layer compatibility ID; a
+record outside 5–24 bytes or a second box reads as `None`) and written back right after the codec
+configuration. `filmcraft-codecs` lists a stream whose base layer is not a picture without Dolby
+Vision processing (profile 5) as unsupported. Nothing maps it to a colour space yet. The MP4 source in `filmcraft-codecs` crops every frame to `clap`'s clean aperture
 before the track's display rotation, and reports that size. Audio entries parse QuickTime sound description v0/v1/v2 into `AudioParams`.
 
 ### Robustness
@@ -113,7 +119,7 @@ let bytes = w.finish_faststart()?.into_inner(); // or finish() for moov-at-end
 - Tables written: `stts`, `ctts` (v1 when an offset is negative), `stss` (omitted when every sample is
   sync), `stsc`, `stsz` (constant or table), `stco`/`co64`. Consecutive samples of one track share a chunk.
 - Sample entries come from `SampleEntry` (`avc`, `hevc`, `prores`, `jpeg`, `aac`, `pcm`, or any demuxed
-  entry). Remuxing copies codec config, `colr`, `logs`, `pasp`, `clap`, `fiel`, `gama` and `btrt`.
+  entry). Remuxing copies codec config, the Dolby Vision configuration, `colr`, `logs`, `pasp`, `clap`, `fiel`, `gama` and `btrt`.
   PCM is written as `sowt`/`twos` (16-bit) or `raw ` (8-bit) or sound description v2 `lpcm` in MOV, and as
   `ipcm`/`fpcm` + `pcmC` in MP4. A PCM `write_sample` call can hold any whole number of frames, and the
   track timescale must equal the sample rate.

@@ -121,8 +121,20 @@ pub fn video_decoder_registered(f: VideoDecoderFactory) -> bool {
     factories().read().unwrap_or_else(|e| e.into_inner()).iter().any(|x| std::ptr::fn_addr_eq(*x, f))
 }
 
+/// Why a Dolby Vision stream can't be shown: its base layer is not a picture without the Dolby
+/// Vision processing (profile 5, IPTPQc2 colour), so decoding it as plain HEVC would show wrong
+/// colours. `None` for every other entry, iPhone recordings (profile 8.4, an HLG base layer)
+/// included.
+pub fn dolby_vision_unsupported(entry: &filmcraft_isobmff::SampleEntry) -> Option<String> {
+    let dv = entry.video.as_ref()?.dolby_vision.as_ref()?;
+    (!dv.base_layer_compatible()).then(|| format!("Dolby Vision profile {} (its picture needs Dolby Vision processing)", dv.profile()))
+}
+
 /// Create a decoder for a sample entry.
 pub fn make_video_decoder(entry: &filmcraft_isobmff::SampleEntry) -> Result<Box<dyn VideoDecoder>> {
+    if let Some(why) = dolby_vision_unsupported(entry) {
+        return Err(CodecError::Unsupported(why));
+    }
     let g = factories().read().unwrap_or_else(|e| e.into_inner());
     for f in g.iter() {
         if let Some(r) = f(entry) {
@@ -135,6 +147,9 @@ pub fn make_video_decoder(entry: &filmcraft_isobmff::SampleEntry) -> Result<Box<
 /// Create one of our own (software) decoders for a sample entry, skipping registered factories:
 /// what a hardware decoder falls back to when it fails mid-stream.
 pub fn software_video_decoder(entry: &filmcraft_isobmff::SampleEntry) -> Result<Box<dyn VideoDecoder>> {
+    if let Some(why) = dolby_vision_unsupported(entry) {
+        return Err(CodecError::Unsupported(why));
+    }
     for f in BUILTIN_FACTORIES {
         if let Some(r) = f(entry) {
             return r;
