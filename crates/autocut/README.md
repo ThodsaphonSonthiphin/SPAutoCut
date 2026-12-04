@@ -735,6 +735,20 @@ lint and the fact lock are the dependable part (details in the style guide). The
 bug, fixed: cleaning the model's answer dropped a year that started a line, taking it for a list
 number.
 
+### Dub pack translations (`dub`)
+
+[`dub::DubTranslator`](src/dub.rs) is the translator the hosts install as the session's
+`dub.translator` for dub packs (`dub.plan`, `dub.make`; [docs/dubbing.md](../../docs/dubbing.md)).
+Local only: the first installed of `AUTOCUT_DUB_MODEL`, the script model and `dub::PREFERRED`
+(gemma3, qwen3, qwen2.5, llama3.1), chosen at the first request from `ollama list` and never
+pulled. Lines go in batches of six with the video's title, each with its budget in spoken
+characters and the glossary terms it contains; the prompt asks for natural spoken language in the
+target script, numbers as words, one line out per line in ([`dub::style_hint`] per language). An
+answer in the wrong script ([`dub::in_script`]) or the wrong count is asked for again line by
+line; a line too long to say in its slot comes back with its old translation and a smaller
+budget. English into Malayalam goes through `ml_translate` above. After the translations the
+model is unloaded (`Ollama::unload`, `keep_alive: 0`) so the voices have the memory.
+
 ## Shorts: long video → vertical clips
 
 `autocut.shorts` (job; `shorts.rs`) is the local "Opus Clip" factory. The transcript (Whisper's,
@@ -992,6 +1006,7 @@ rules in the voice-over writer's instructions and on its lines); the Malayalam s
 | `AUTOCUT_VLM_MODEL` | `moondream` | frame-captioning model (any Ollama vision model) |
 | `AUTOCUT_ANALYSIS_MODEL` | `qwen2.5vl:7b` | clip analysis: a vision model that grounds objects (boxes) |
 | `AUTOCUT_SCRIPT_MODEL` | `qwen3:8b` | showcase voice-overs (falls back to `AUTOCUT_LLM_MODEL` when not installed) |
+| `AUTOCUT_DUB_MODEL` | — | dub pack translations (else the script model, else the first installed of `dub::PREFERRED`) |
 | `AUTOCUT_CONFIDENCE_THRESHOLD` | `0.6` | below this, hand off to the supervisor (the caller) |
 
 ## Surfaces

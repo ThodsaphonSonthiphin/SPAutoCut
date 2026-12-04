@@ -216,6 +216,8 @@ asset licensing. Generated tracks carry beat maps, so cuts and transitions land 
   (2 GB LRU) keyed on voice identity, model pins, reference bytes and check policy.
 - **Isolation** (`crates/voice`): DeepFilterNet 3 in pure Rust, consent-gated —
   `audio.isolateVoice/enhanceVoice/enhanceFile/downloadVoiceModel`, DSP Wiener fallback.
+- **Dub packs** ([dubbing.md](dubbing.md)): the cloned voice reading a video's voice-over in up to 40
+  languages for YouTube's multi-language audio (`dub.*`, File ▸ Export ▸ Dub Pack…).
 - Malayalam script tools: `script.lintMalayalam`, `autocut.malayalamScript`;
   `docs/malayalam-narration.md`, `docs/malayalam-style.md`.
 
@@ -994,3 +996,19 @@ Still-image improvements from upstream craft-libs, ported into AutoCut's own cra
   develops smaller pictures.
 - **AV214**: Clip ▸ Source Settings… edits those settings for camera raw footage (automation ids
   `sourceSettings.*`), in every interface language.
+
+## Update 2026-12-04 (AV240–AV243, dub packs for YouTube multi-language audio)
+
+- **Dub packs** ([dubbing.md](dubbing.md)): a finished sequence's voice-over in the languages of
+  its subtitles (25 by default, a list the user keeps in `dub settings`), translated by the local
+  Ollama model within each line's time budget, read by the user's cloned voice (VoxCPM2; IndicF5
+  for Indian languages; both measured for Hindi), every reading heard back by Whisper and
+  compared with the voice by ECAPA, fitted (shorter first, then at most 1.15× faster, never over
+  the next line) and mixed over the music and effects at the original loudness. Per language an
+  `.m4a` (or `.wav`) as long as the video and an `.srt`, plus `localizations.json`, a manifest
+  and the YouTube Studio steps. `dub.languages`, `dub.settings`, `dub.plan`, `dub.make`,
+  `dub.check`; `filmcraft-cli dub …`; the `dub_pack` MCP tool; File ▸ Export ▸ Dub Pack….
+- **YouTube subtitles and titles per language** from a pack or any `.srt`: `youtube.captions`
+  (`captions.insert`), `youtube.localize` (`videos.update` with `localizations`), CLI
+  `youtube captions|localize`; the permission comes from `youtube auth --captions`. The audio
+  tracks themselves go in through Studio: the Data API has no call for them.

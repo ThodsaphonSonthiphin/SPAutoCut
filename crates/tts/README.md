@@ -678,6 +678,28 @@ naturalness". In short:
   are shortened (`cap_pauses`).
 - Latin words left in a Malayalam script go through the pronunciation lexicon (`lexicon`).
 
+## Dubbing: the cloned voice in other languages (`dub`, 2026-12-04)
+
+[`dub`](src/dub.rs) reads one line of a dub pack (`filmcraft_engine::dub`,
+[docs/dubbing.md](../../docs/dubbing.md)) in another language. Which engine speaks a language is
+its model card's list (`dub::Engine::languages`: VoxCPM2's 30, IndicF5's 11; both for Hindi).
+`dub::Speaker` (features `voxcpm` / `indicf5`) reads with a given seed, a long line in parts
+(`dub::parts`: sentence ends across scripts, then clause marks, then spaces, else between
+characters for scripts written without spaces) with 150 ms between them, silence trimmed:
+
+- **VoxCPM2** through the same loaded release as narration (`clone::natural_model`, the one hook
+  added to `clone.rs`), after a `dub::VoxPrompt`: the profile's own prompt, the sample alone
+  (reference), the sample and its words (continuation), or the voice's Malayalam reference clip
+  alone or with its words. English goes through VoxCPM's English front end; every other language
+  is read as written (the translation spells numbers in words).
+- **IndicF5** through `clone::malayalam_voice` (the voice's Malayalam reference, its reading
+  settings): Tamil, Telugu, Kannada and the other Indian languages are read after the Malayalam
+  reference and its words, as IndicF5 reads any of its languages. `dub::unknown_characters`
+  lists what its vocabulary lacks.
+
+The GPU lock is the engine's to take (one per language). Measured results are in
+[docs/dubbing.md](../../docs/dubbing.md).
+
 ## Limitations
 
 - The built-in voices are **robotic** and nearly unintelligible to a recogniser (above); they are
