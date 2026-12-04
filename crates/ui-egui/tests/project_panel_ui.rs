@@ -1244,3 +1244,23 @@ fn dragging_clips_onto_new_item_makes_a_matching_sequence() {
     assert_eq!(sequences(&mut d), n0 + 2);
     assert_eq!(clips(&mut d), 2, "the whole selection is placed");
 }
+
+/// Stored metadata keys that differ only in case, or that share a built-in column's name, are
+/// separate columns with their own headers and sort targets (upstream #2535).
+#[test]
+fn metadata_columns_keep_distinct_headers_and_sort_targets() {
+    let mut d = project_driver();
+    let (bin, items) = d.footage();
+    d.exec("metadata.set", json!({"item": items[0], "fields": {"metadata:Name": "Camera name", "metadata:scene": "lower", "metadata:Scene": "upper"}}));
+    d.exec("project.view.set", json!({"view": "list"}));
+    d.exec("project.columns.set", json!({"columns": ["Name", {"name": "metadata:Name", "width": 190}, "Scene", {"name": "metadata:scene", "width": 180}]}));
+    d.frames(3);
+    d.click(&format!("project.bin.{bin}.toggle"));
+    d.frames(3);
+    for c in ["Name", "metadata:Name", "Scene", "metadata:scene"] {
+        assert!(d.has(&format!("project.list.header.{c}")), "{c}");
+    }
+    d.click("project.list.header.metadata:scene");
+    assert_eq!(d.app().session.prefs.project_panel.view.sort.column, "metadata:scene");
+    d.snapshot("project-metadata-identities", Some("panel.Project"));
+}
