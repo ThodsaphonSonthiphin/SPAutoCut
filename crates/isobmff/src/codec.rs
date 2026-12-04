@@ -591,6 +591,35 @@ impl AacConfig {
     }
 }
 
+/// Channels of the E-AC-3 programme a `dec3` payload describes (ETSI TS 102 366 Annex F): its
+/// first independent substream's 24 bits start at byte 2 and end `acmod(3) | lfeon(1) |
+/// reserved(3) | num_dep_sub(4)`; with dependent substreams the 9-bit `chan_loc` follows, and
+/// the channels it names add to the independent substream's (3/2 + LFE with the back pair is
+/// 7.1). A payload too short for its `chan_loc` counts the independent substream alone; `None`
+/// when it is too short for that, or for 1+1 (dual mono).
+pub fn dec3_channels(dec3: &[u8]) -> Option<u32> {
+    let [b2, b3, b4] = *dec3.get(2..5)? else { return None };
+    let bits = u32::from(b2) << 16 | u32::from(b3) << 8 | u32::from(b4);
+    let acmod = (bits >> 9) & 7;
+    let lfeon = (bits >> 8) & 1;
+    // full-bandwidth channels per acmod (1+1 has no programme layout)
+    let fbw = [0, 1, 2, 3, 3, 4, 4, 5][acmod as usize];
+    if fbw == 0 {
+        return None;
+    }
+    let mut channels = fbw + lfeon;
+    if (bits >> 1) & 0xF > 0
+        && let Some(&low) = dec3.get(5)
+    {
+        // chan_loc (Table F.6.1), bit 0 up: Lc/Rc, Lrs/Rrs, Cs, Ts, Lsd/Rsd, Lw/Rw, Lvh/Rvh,
+        // Cvh, LFE2; the pairs are two channels
+        const PER_BIT: [u32; 9] = [2, 2, 1, 1, 2, 2, 2, 1, 1];
+        let chan_loc = (bits & 1) << 8 | u32::from(low);
+        channels += PER_BIT.iter().enumerate().filter(|&(bit, _)| chan_loc >> bit & 1 == 1).map(|(_, &n)| n).sum::<u32>();
+    }
+    Some(channels)
+}
+
 /// Decode (audio object type, sampling frequency, channel configuration) from an AudioSpecificConfig.
 pub fn parse_asc(asc: &[u8]) -> Option<(u8, u32, u8)> {
     let mut r = BitReader::new(asc);
@@ -1612,6 +1641,26 @@ pub(crate) fn valid_log_identifier(s: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dec3_counts_the_channels_of_dependent_substreams() {
+        use super::dec3_channels;
+        // 640 kb/s, 48 kHz, bsid 16, 3/2 + LFE with one dependent substream carrying the back pair
+        let seven_one = [0x14, 0, 0x20, 0x0f, 0x02, 0x02];
+        assert_eq!(dec3_channels(&seven_one), Some(8));
+        // the same core without dependents is 5.1, and a missing chan_loc byte counts it alone
+        assert_eq!(dec3_channels(&[0x14, 0, 0x20, 0x0f, 0x00]), Some(6));
+        assert_eq!(dec3_channels(&seven_one[..5]), Some(6));
+        // chan_loc bit 8 (LFE2) is the last bit of byte 4: one more channel
+        assert_eq!(dec3_channels(&[0x14, 0, 0x20, 0x0f, 0x03, 0x00]), Some(7));
+        // Lc/Rc (bit 0) and Cs (bit 2): three more
+        assert_eq!(dec3_channels(&[0x14, 0, 0x20, 0x0f, 0x02, 0x05]), Some(9));
+        // what ffmpeg writes for 7.1 (its chan_loc names the pair Lsd/Rsd)
+        assert_eq!(dec3_channels(&[0x0e, 0x00, 0x20, 0x0f, 0x02, 0x10]), Some(8));
+        // too short, 1+1
+        assert_eq!(dec3_channels(&[0x14, 0, 0x20, 0x0f]), None);
+        assert_eq!(dec3_channels(&[0x14, 0, 0x20, 0x01, 0x00]), None);
+    }
+
     use super::*;
 
     fn roundtrip(e: &SampleEntry, qt: bool, handler: &[u8; 4]) -> SampleEntry {

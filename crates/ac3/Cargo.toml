@@ -9,6 +9,11 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Builders for synthesising test streams (E-AC-3 dependent substreams; not used by the app).
+# Always on in this crate's own tests.
+synth = []
+
 [dependencies]
 thiserror = { workspace = true }
 

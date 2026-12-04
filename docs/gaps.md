@@ -203,8 +203,8 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
   luminance, decoded to linear float frames and bit-exact against ffmpeg; PXR24 (lossy 24-bit
   float, 16 lines per chunk) decodes too, bit-exact against OpenEXR (via OpenImageIO, #828).
 - **Missing:** free-format MPEG audio, E-AC-3 adaptive hybrid
-  transform, enhanced coupling and the extra channels of 7.1 dependent substreams (played as the
-  5.1 core), AVI (#598; listed as an extension but no
+  transform, enhanced coupling and the extra channels of 7.1 dependent substreams outside MP4 and
+  Matroska tracks described as eight channels (MPEG-TS and raw `.ec3` play the 5.1 core), AVI (#598; listed as an extension but no
   demuxer), WMV / ASF, DV / DVCPRO / DV100, MPEG-4 Part 2, FLAC in MP4 (#603), camera RAW (R3D
   incl. R3D NE, ARRIRAW, Sony RAW / X-OCN, Canon RAW, BRAW, ProRes RAW; #345, #383), JPEG 2000 /
   JPEG XS MXF, the rest of CinemaDNG (JPEG XL DNG, MXF-wrapped, opcode lists on by default (read and applied on request since AV123), a Raw

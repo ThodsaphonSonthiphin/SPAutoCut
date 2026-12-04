@@ -88,6 +88,8 @@ struct Mp4Audio {
     offset: i64,
     /// Decoder pre-roll after a seek, in source sample frames (0: prime with one packet).
     preroll: i64,
+    /// An E-AC-3 7.1 track decoded as its whole programme (see [`eac3_7_1_track`]).
+    eac3_7_1: bool,
 }
 
 pub struct Mp4Source {
@@ -420,7 +422,8 @@ impl Mp4Source {
                     _ => (t.edit_offset, 0),
                 };
                 let state = Mutex::new(AudioState { decoder: None, packets: HashMap::new(), order: Vec::new(), last_decoded: None, bytes: 0 });
-                Some(Mp4Audio { track: i, state, starts, offset, preroll })
+                let eac3_7_1 = eac3_7_1_track(t, &bytes);
+                Some(Mp4Audio { track: i, state, starts, offset, preroll, eac3_7_1 })
             })
             .collect();
         snap_to_frame_grid(&mut file, vtrack);
@@ -496,7 +499,7 @@ impl Mp4Source {
             CodecConfig::Pcm(p) => (decode_pcm(&data, p), false),
             c => {
                 if st.decoder.is_none() {
-                    st.decoder = Some(PacketDecoder::for_isobmff(c, ainfo.sample_rate)?);
+                    st.decoder = Some(if a.eac3_7_1 { PacketDecoder::eac3_7_1() } else { PacketDecoder::for_isobmff(c, ainfo.sample_rate)? });
                 }
                 // Non-sequential access: reset and prime with the preceding packets (codec pre-roll:
                 // one packet, or `OPUS_PRE_ROLL` worth for Opus).
@@ -678,6 +681,7 @@ fn audio_stream_info(t: &filmcraft_isobmff::Track, bytes: &crate::Src) -> Option
         ),
         CodecConfig::Pcm(p) => (p.sample_rate as u32, p.channels.clamp(1, crate::audio::MAX_PCM_CHANNELS as u32), Some(p.bits as u32)),
         CodecConfig::Opus(o) => (crate::audio::OPUS_RATE, (o.output_channels as u32).max(1), None),
+        CodecConfig::Eac3 { .. } if eac3_7_1_track(t, bytes) => (if ap.sample_rate > 0.0 { ap.sample_rate as u32 } else { t.timescale }, 8, None),
         _ => (if ap.sample_rate > 0.0 { ap.sample_rate as u32 } else { t.timescale }, ap.channels.max(1), None),
     };
     let codec = match &entry.codec {
@@ -693,6 +697,22 @@ fn audio_stream_info(t: &filmcraft_isobmff::Track, bytes: &crate::Src) -> Option
     };
     let (rate, ch) = filmcraft_media::bounded_audio_dimensions(rate, ch).ok()?;
     Some(AudioStreamInfo { sample_rate: rate, channels: ch, codec, bits_per_sample: bits })
+}
+
+/// Whether `t` is an E-AC-3 track the file describes as 7.1 (eight channels in its sample entry,
+/// or a `dec3` whose dependent substream adds two to its 3/2 + LFE core) and whose first sample
+/// starts with a complete 7.1 access unit: it plays as its whole programme. Other E-AC-3 tracks
+/// play their independent substream, as before (a 7.1 file described as 5.1 keeps its 5.1 core).
+fn eac3_7_1_track(t: &filmcraft_isobmff::Track, bytes: &crate::Src) -> bool {
+    let Some(e) = t.entries.first() else { return false };
+    let CodecConfig::Eac3 { dec3 } = &e.codec else { return false };
+    let declared = e.audio.as_ref().is_some_and(|a| a.channels == 8) || filmcraft_isobmff::dec3_channels(dec3) == Some(8);
+    // one access unit is at most two syncframes: never read more of a hostile sample
+    let first = || {
+        let s = t.samples.first()?;
+        filmcraft_media::reader::read_range(&*bytes.0, s.offset, (s.size as usize).min(filmcraft_ac3::MAX_ACCESS_UNIT)).ok()
+    };
+    declared && first().is_some_and(|b| crate::audio::eac3_programme_7_1(&b))
 }
 
 fn codec_label(c: &CodecConfig) -> String {

@@ -12,16 +12,24 @@
 //! - Output: planar f32 at full scale ±1, channels in WAV / SMPTE order (L R C LFE Ls Rs); no
 //!   downmix.
 //!
-//! E-AC-3 (bsid 11-16, Annex E): independent substream 0 (dependent substreams and further
-//! programs are skipped), 1 / 2 / 3 / 6 blocks per syncframe, the reduced sample rates, frame-based
-//! exponent strategies and the other frame-level syntax, and spectral extension (§E3.6). The
-//! adaptive hybrid transform and enhanced coupling are refused with [`Error::Unsupported`];
-//! transient pre-noise processing data is read and not applied.
+//! E-AC-3 (bsid 11-16, Annex E): [`Decoder`] decodes independent substream 0 (dependent
+//! substreams and further programs are skipped), 1 / 2 / 3 / 6 blocks per syncframe, the reduced
+//! sample rates, frame-based exponent strategies and the other frame-level syntax, and spectral
+//! extension (§E3.6). The adaptive hybrid transform and enhanced coupling are refused with
+//! [`Error::Unsupported`]; transient pre-noise processing data is read and not applied.
+//!
+//! [`ProgrammeDecoder`] decodes a whole 7.1 programme: one six-block access unit of independent
+//! substream 0 (3/2 + LFE) and the dependent substream that carries its four surround channels.
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
 mod eac3;
+mod program;
+#[cfg(any(test, feature = "synth"))]
+pub mod synth;
 mod tables;
+
+pub use program::{MAX_ACCESS_UNIT, ProgrammeDecoder, ProgrammeFrame};
 
 use std::sync::OnceLock;
 
@@ -130,12 +138,29 @@ pub fn parse_header(b: &[u8]) -> Result<Header> {
 struct Bits<'a> {
     d: &'a [u8],
     pos: usize,
+    /// Fields `synth` rewrites: (bit position, length, whether the field exists in independent
+    /// substreams only; otherwise its size follows the frame size).
+    #[cfg(any(test, feature = "synth"))]
+    marks: Vec<(usize, usize, bool)>,
 }
 
 impl<'a> Bits<'a> {
     fn new(d: &'a [u8]) -> Self {
-        Self { d, pos: 0 }
+        Self {
+            d,
+            pos: 0,
+            #[cfg(any(test, feature = "synth"))]
+            marks: Vec::new(),
+        }
     }
+    /// Note the field read from bit `at` to here (see `synth`).
+    #[cfg(any(test, feature = "synth"))]
+    fn mark(&mut self, at: usize, independent_only: bool) {
+        self.marks.push((at, self.pos.saturating_sub(at), independent_only));
+    }
+    #[cfg(not(any(test, feature = "synth")))]
+    #[inline]
+    fn mark(&mut self, _at: usize, _independent_only: bool) {}
     /// The next `n` bits, MSB first, from one 8-byte load (the bytes past the end read as zero).
     /// It read one bit at a time; a read longer than 32 bits still keeps its last 32.
     #[inline]
@@ -679,6 +704,9 @@ pub struct Decoder {
     /// E-AC-3: the block state of the last syncframe (acmod, lfeon, sample rate code), whose
     /// exponents a syncframe of fewer than six blocks may reuse.
     carry: Option<(usize, bool, usize, Box<Frame>)>,
+    /// Whether the dynamic range words (`dynrng`) scale the output. [`ProgrammeDecoder`] turns it
+    /// off: the core's gain words describe its downmix, not the assembled programme.
+    apply_dynamic_range: bool,
 }
 
 impl Default for Decoder {
@@ -697,7 +725,7 @@ pub struct Decoded {
 
 impl Decoder {
     pub fn new() -> Decoder {
-        Decoder { delay: [[0.0; 256]; 6], dither: 0, seed: 0x1234_5678, carry: None }
+        Decoder { delay: [[0.0; 256]; 6], dither: 0, seed: 0x1234_5678, carry: None, apply_dynamic_range: true }
     }
 
     /// Seed the dither generator (dither is decoder-specific noise; tests compare two seeds).
@@ -785,22 +813,33 @@ impl Decoder {
         if !h.is_primary() {
             return Ok(Decoded { header: h, channels: Vec::new() });
         }
+        self.decode_eac3_substream(frame, h)
+    }
+
+    /// Decode one E-AC-3 syncframe of any substream (`frame` is exactly the syncframe). A
+    /// dependent substream's channels stay in coded order: its channel map, not its acmod, names
+    /// their speakers, and [`ProgrammeDecoder`] places them.
+    fn decode_eac3_substream(&mut self, frame: &[u8], h: Header) -> Result<Decoded> {
+        self.decode_eac3_bits(&mut Bits::new(frame), frame, h)
+    }
+
+    fn decode_eac3_bits(&mut self, r: &mut Bits, frame: &[u8], h: Header) -> Result<Decoded> {
         // E-AC-3 has a single CRC, at the end (§E2.2.6): reseed the dither from the last words
         let n = frame.len();
         let tail = frame.get(n.saturating_sub(4)..).and_then(|t| <[u8; 4]>::try_from(t).ok()).unwrap_or_default();
         self.dither = self.seed ^ u32::from_be_bytes(tail).wrapping_mul(0x9E37_79B9);
-        let mut r = Bits::new(frame);
-        let bsi = eac3::read_bsi(&mut r)?;
+        let bsi = eac3::read_bsi(r)?;
         let (acmod, lfeon) = (h.acmod as usize & 7, h.lfeon);
         let nblocks = h.blocks as usize;
-        let mut e = eac3::FrameInfo::read(&mut r, &bsi, acmod, lfeon, nblocks, n / 2)?;
+        let mut e = eac3::FrameInfo::read(r, &bsi, acmod, lfeon, nblocks, n / 2)?;
         let mut f = match self.carry.take() {
             Some((a, l, fs, f)) if (a, l, fs) == (acmod, lfeon, bsi.fscod) => f,
             _ => Box::new(Frame::new(NFCHANS[acmod], bsi.fscod)),
         };
-        let pcm = self.blocks(&mut r, &mut f, acmod, lfeon, nblocks, Some(&mut e))?;
+        let pcm = self.blocks(r, &mut f, acmod, lfeon, nblocks, Some(&mut e))?;
         self.carry = Some((acmod, lfeon, bsi.fscod, f));
-        Ok(Decoded { header: h, channels: wav_order(pcm, acmod, lfeon) })
+        let channels = if bsi.strmtyp == 1 { pcm } else { wav_order(pcm, acmod, lfeon) };
+        Ok(Decoded { header: h, channels })
     }
 
     /// Decode `nblocks` audio blocks and synthesize them (inverse transform, overlap-add), in coded
@@ -1114,8 +1153,13 @@ impl Decoder {
                 } else {
                     f.fgaincod = [4; 7];
                 }
-                if e.strmtyp == 0 && r.bit() {
-                    r.skip(10); // convsnroffst
+                if e.strmtyp == 0 {
+                    // converter SNR offset: in independent substreams only
+                    let at = r.pos;
+                    if r.bit() {
+                        r.skip(10); // convsnroffst
+                    }
+                    r.mark(at, true);
                 }
             }
             None => {
@@ -1276,6 +1320,9 @@ impl Decoder {
             }
         }
         // dynamic range
+        if !self.apply_dynamic_range {
+            return Ok(());
+        }
         for ch in 0..nf {
             let g = if acmod == 0 && ch == 1 { f.dynrng[1] } else { f.dynrng[0] };
             if g != 1.0 {
@@ -1312,5 +1359,7 @@ fn wav_order(mut pcm: Vec<Vec<f32>>, acmod: usize, lfeon: bool) -> Vec<Vec<f32>>
     out
 }
 
+#[cfg(test)]
+mod programme_tests;
 #[cfg(test)]
 mod tests;

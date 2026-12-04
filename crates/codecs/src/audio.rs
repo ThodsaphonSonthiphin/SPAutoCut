@@ -32,6 +32,12 @@ enum Inner {
     Symphonia(Box<dyn Decoder>),
     /// Our AC-3 and E-AC-3 decoder (ATSC A/52, Annex E).
     Ac3(Box<filmcraft_ac3::Decoder>),
+    /// An E-AC-3 7.1 track (see [`eac3_programme_7_1`]): each complete access unit (the 5.1 core
+    /// and its dependent surround substream) decodes with the programme decoder; a unit it cannot
+    /// assemble (one without its dependent substream, say) decodes its core, placed in the same
+    /// eight channels with the missing speakers silent. `core_last`: the core decoder took the
+    /// previous unit, so its overlap (and not the programme decoder's) continues into the next.
+    Eac3Programme { programme: Box<filmcraft_ac3::ProgrammeDecoder>, core: Box<filmcraft_ac3::Decoder>, core_last: bool },
     /// Our MPEG-1/2 audio Layer I and II decoder (ISO/IEC 11172-3, 13818-3).
     Mpa(Box<filmcraft_mpa::Decoder>),
 }
@@ -170,6 +176,11 @@ impl PacketDecoder {
     pub fn ac3() -> Result<Self> {
         Ok(Self { inner: Inner::Ac3(Box::new(filmcraft_ac3::Decoder::new())), channels: 0 })
     }
+    /// An E-AC-3 7.1 track (see [`eac3_programme_7_1`]): eight channels in WAV order, L R C LFE,
+    /// Lrs Rrs (back), Ls Rs (side).
+    pub fn eac3_7_1() -> Self {
+        Self { inner: Inner::Eac3Programme { programme: Box::default(), core: Box::default(), core_last: false }, channels: 8 }
+    }
     /// Whether this decodes Opus (which needs [`OPUS_PRE_ROLL`] of pre-roll after a seek).
     pub fn is_opus(&self) -> bool {
         matches!(self.inner, Inner::Opus { .. })
@@ -240,6 +251,37 @@ impl PacketDecoder {
                 self.channels = out.len();
                 return Ok(out);
             }
+            Inner::Eac3Programme { programme, core, core_last } => {
+                let mut out: Vec<Vec<f32>> = Vec::new();
+                for unit in ac3_access_units(data) {
+                    // A decoder's overlap is valid only for the unit right before: on a switch
+                    // between the two it starts clean.
+                    if ac3_has_dependent(unit) {
+                        if *core_last {
+                            programme.reset();
+                        }
+                        if let Ok(f) = programme.decode(unit) {
+                            append_channels(&mut out, f.channels);
+                            *core_last = false;
+                            continue;
+                        }
+                    }
+                    if !*core_last {
+                        core.reset();
+                    }
+                    *core_last = true;
+                    let mut p = 0;
+                    while let Some(rest) = unit.get(p..).filter(|r| !r.is_empty()) {
+                        let f = core.decode(rest).map_err(|e| CodecError::Decode(e.to_string()))?;
+                        p += f.header.frame_bytes.max(1);
+                        if !f.channels.is_empty() {
+                            append_channels(&mut out, core_into_7_1(f.channels, f.header.acmod, f.header.lfeon));
+                        }
+                    }
+                }
+                self.channels = out.len();
+                return Ok(out);
+            }
             Inner::Mpa(d) => {
                 // a packet holds one frame or several; a damaged first frame is an error, damage
                 // after a good frame ends the packet
@@ -297,9 +339,98 @@ impl PacketDecoder {
             Inner::Opus { dec, .. } => dec.reset(),
             Inner::Symphonia(d) => d.reset(),
             Inner::Ac3(d) => d.reset(),
+            Inner::Eac3Programme { programme, core, core_last } => {
+                programme.reset();
+                core.reset();
+                *core_last = false;
+            }
             Inner::AacPending | Inner::MpegPending(_) => {}
         }
     }
+}
+
+/// Append planar `more` to `out` (channel by channel; `out` takes `more`'s channels when empty).
+fn append_channels(out: &mut Vec<Vec<f32>>, more: Vec<Vec<f32>>) {
+    if out.is_empty() {
+        *out = more;
+    } else {
+        for (o, c) in out.iter_mut().zip(more) {
+            o.extend(c);
+        }
+    }
+}
+
+/// The access units of an AC-3 / E-AC-3 packet: each primary syncframe (see
+/// [`filmcraft_ac3::Header::is_primary`]) with the syncframes after it up to the next primary
+/// one. A packet whose first syncframe does not parse is one unit.
+pub fn ac3_access_units(packet: &[u8]) -> Vec<&[u8]> {
+    let mut units = Vec::new();
+    let (mut start, mut p) = (0, 0);
+    while let Some(h) = packet.get(p..).and_then(|rest| filmcraft_ac3::parse_header(rest).ok()) {
+        if h.is_primary() && p > start {
+            units.extend(packet.get(start..p));
+            start = p;
+        }
+        p = p.saturating_add(h.frame_bytes.max(1));
+    }
+    if start < packet.len() {
+        units.extend(packet.get(start..));
+    }
+    units
+}
+
+/// Whether an access unit holds an E-AC-3 dependent substream.
+fn ac3_has_dependent(unit: &[u8]) -> bool {
+    let mut p = 0;
+    while let Some(h) = unit.get(p..).and_then(|rest| filmcraft_ac3::parse_header(rest).ok()) {
+        if h.strmtyp == 1 {
+            return true;
+        }
+        p = p.saturating_add(h.frame_bytes.max(1));
+    }
+    false
+}
+
+/// Whether an E-AC-3 track whose first packet is `first` is a 7.1 programme
+/// [`PacketDecoder::eac3_7_1`] decodes: its first access unit is the 3/2 + LFE core followed by
+/// the dependent substream carrying the four surround channels.
+pub fn eac3_programme_7_1(first: &[u8]) -> bool {
+    ac3_access_units(first).first().is_some_and(|unit| filmcraft_ac3::ProgrammeDecoder::accepts(unit))
+}
+
+/// A decoded AC-3 programme (WAV order: fronts, LFE, surrounds) placed in 7.1 WAV order (L R C
+/// LFE, Lrs Rrs, Ls Rs): its surrounds on the sides, a single surround on both sides at -3 dB,
+/// 1+1 on the fronts; speakers it lacks are silent.
+fn core_into_7_1(channels: Vec<Vec<f32>>, acmod: u8, lfeon: bool) -> Vec<Vec<f32>> {
+    const K: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let len = channels.first().map_or(0, Vec::len);
+    let mut out = vec![vec![0.0; len]; 8];
+    let fronts: &[usize] = match acmod & 7 {
+        1 => &[2],
+        3 | 5 | 7 => &[0, 1, 2],
+        _ => &[0, 1],
+    };
+    let lfe: &[usize] = if lfeon { &[3] } else { &[] };
+    let mut it = channels.into_iter();
+    for &slot in fronts.iter().chain(lfe) {
+        if let (Some(c), Some(dst)) = (it.next(), out.get_mut(slot)) {
+            *dst = c;
+        }
+    }
+    let surrounds: Vec<Vec<f32>> = it.collect();
+    match surrounds.as_slice() {
+        [s] => {
+            let s: Vec<f32> = s.iter().map(|v| v * K).collect();
+            out[6] = s.clone();
+            out[7] = s;
+        }
+        [ls, rs, ..] => {
+            out[6] = ls.clone();
+            out[7] = rs.clone();
+        }
+        [] => {}
+    }
+    out
 }
 
 /// The layer (1, 2 or 3) named by the MPEG-1/2 audio frame header that starts `frame`: the 12-bit
@@ -1433,6 +1564,96 @@ mod he_aac_tests {
         assert_eq!(aac_output_rate(&asc, []), Some(24_000));
         // twice the core is upsampled to, as before
         assert_eq!(aac_output_rate(&[0x2B, 0x92, 0x08, 0x00], []), Some(44_100));
+    }
+}
+
+#[cfg(test)]
+mod eac3_7_1_tests {
+    use super::*;
+
+    /// A syncframe header of `bytes` bytes: E-AC-3 (bsid 16) of stream type `strmtyp`, or AC-3.
+    fn frame(eac3: bool, strmtyp: u8, bytes: usize) -> Vec<u8> {
+        let mut f = vec![0u8; bytes];
+        f[..2].copy_from_slice(&[0x0B, 0x77]);
+        if eac3 {
+            let words = bytes / 2 - 1;
+            f[2] = strmtyp << 6 | (words >> 8) as u8;
+            f[3] = words as u8;
+            f[4] = 3 << 4 | 7 << 1 | 1;
+            f[5] = 16 << 3;
+        } else {
+            // 48 kHz, frmsizecod 0 (64 words), bsid 8, acmod 2
+            f[4] = 0;
+            f[5] = 8 << 3;
+            f[6] = 2 << 5;
+        }
+        f
+    }
+
+    #[test]
+    fn packets_split_into_access_units_at_each_primary_syncframe() {
+        let (core, dep) = (frame(true, 0, 64), frame(true, 1, 32));
+        let packet = [core.clone(), dep.clone(), core.clone(), core.clone(), dep.clone()].concat();
+        let units = ac3_access_units(&packet);
+        assert_eq!(units.iter().map(|u| u.len()).collect::<Vec<_>>(), [96, 64, 96]);
+        assert!(ac3_has_dependent(units[0]) && !ac3_has_dependent(units[1]));
+        // a leading dependent syncframe opens the first unit; garbage after a syncframe stays in its
+        // unit; a packet that does not parse is one unit; nothing is one unit of nothing
+        assert_eq!(ac3_access_units(&[dep.clone(), core.clone()].concat()).len(), 2);
+        assert_eq!(ac3_access_units(&[core.clone(), vec![1, 2, 3]].concat()).len(), 1);
+        assert_eq!(ac3_access_units(&[9, 9, 9]), vec![&[9u8, 9, 9][..]]);
+        assert!(ac3_access_units(&[]).is_empty());
+        // AC-3 syncframes are each a unit
+        let ac3 = frame(false, 0, 128);
+        assert_eq!(ac3_access_units(&[ac3.clone(), ac3].concat()).len(), 2);
+    }
+
+    #[test]
+    fn a_core_is_placed_in_7_1_with_its_surrounds_on_the_sides() {
+        let ch = |n: usize| (0..n).map(|c| vec![c as f32 + 1.0; 4]).collect::<Vec<_>>();
+        let first = |out: Vec<Vec<f32>>| out.iter().map(|c| c[0]).collect::<Vec<_>>();
+        // 3/2 + LFE (WAV order L R C LFE Ls Rs)
+        assert_eq!(first(core_into_7_1(ch(6), 7, true)), [1., 2., 3., 4., 0., 0., 5., 6.]);
+        // 2/2: L R Ls Rs
+        assert_eq!(first(core_into_7_1(ch(4), 6, false)), [1., 2., 0., 0., 0., 0., 3., 4.]);
+        // 3/1: one surround on both sides at -3 dB
+        let k = std::f32::consts::FRAC_1_SQRT_2;
+        assert_eq!(first(core_into_7_1(ch(4), 5, false)), [1., 2., 3., 0., 0., 0., 4. * k, 4. * k]);
+        // mono to the centre; 1+1 to the fronts; too few channels leave silence, not a panic
+        assert_eq!(first(core_into_7_1(ch(1), 1, false)), [0., 0., 1., 0., 0., 0., 0., 0.]);
+        assert_eq!(first(core_into_7_1(ch(2), 0, false)), [1., 2., 0., 0., 0., 0., 0., 0.]);
+        assert_eq!(core_into_7_1(ch(2), 7, true).len(), 8);
+        assert!(core_into_7_1(Vec::new(), 7, true).iter().all(Vec::is_empty));
+    }
+
+    /// Garbage, truncated syncframes and lone dependent substreams give errors or silence-filled
+    /// eight-channel output, never a panic, and the decoder keeps going.
+    #[test]
+    fn garbage_packets_never_panic() {
+        let mut d = PacketDecoder::eac3_7_1();
+        let mut x = 0x005E_ED71_u32;
+        for len in [0usize, 1, 7, 40, 300, 3000, 9000] {
+            for _ in 0..200 {
+                let mut p: Vec<u8> = (0..len)
+                    .map(|_| {
+                        x ^= x << 13;
+                        x ^= x >> 17;
+                        x ^= x << 5;
+                        x as u8
+                    })
+                    .collect();
+                if len >= 6 {
+                    p[..2].copy_from_slice(&[0x0B, 0x77]);
+                    p[5] = (p[5] & 7) | 16 << 3;
+                }
+                if let Ok(out) = d.decode(&p, 0) {
+                    assert!(out.is_empty() || out.len() == 8);
+                }
+            }
+        }
+        let lone = frame(true, 1, 64);
+        assert!(d.decode(&lone, 0).is_ok_and(|o| o.is_empty()));
+        assert!(!eac3_programme_7_1(&lone) && !eac3_programme_7_1(&[]));
     }
 }
 

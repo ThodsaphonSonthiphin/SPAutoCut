@@ -50,6 +50,11 @@ struct MkvAudio {
     starts: Vec<i64>,
     /// Decoder pre-roll after a seek, in source sample frames (0: prime with one packet).
     preroll: i64,
+    /// An E-AC-3 track the file describes as eight channels whose first block starts with a
+    /// complete 7.1 access unit: it plays as its whole programme (see
+    /// [`crate::audio::eac3_programme_7_1`]). Other E-AC-3 tracks play their independent
+    /// substream, as before.
+    eac3_7_1: bool,
 }
 
 pub struct MkvSource {
@@ -452,7 +457,9 @@ impl MkvSource {
                     _ => 0,
                 };
                 let state = Mutex::new(AudioState { decoder: None, packets: HashMap::new(), order: Vec::new(), last_decoded: None, bytes: 0 });
-                Some(MkvAudio { track: i, state, starts, preroll })
+                let eac3_7_1 =
+                    matches!(t.codec, Codec::Eac3) && ainfo.channels == 8 && file.read_sample(&bytes, i, 0).is_ok_and(|b| crate::audio::eac3_programme_7_1(&b));
+                Some(MkvAudio { track: i, state, starts, preroll, eac3_7_1 })
             })
             .collect();
         // WebM transparency: VP8 / VP9 alpha in each block's BlockAdditional (ID 1)
@@ -527,7 +534,7 @@ impl MkvSource {
             }
             c => {
                 if st.decoder.is_none() {
-                    st.decoder = Some(self.audio_decoder(c, ainfo.sample_rate)?);
+                    st.decoder = Some(if a.eac3_7_1 { PacketDecoder::eac3_7_1() } else { self.audio_decoder(c, ainfo.sample_rate)? });
                 }
                 // Non-sequential access: reset and prime with the preceding packets (codec pre-roll:
                 // one packet, or `SeekPreRoll` worth for Opus).

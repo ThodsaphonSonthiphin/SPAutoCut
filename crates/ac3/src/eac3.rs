@@ -116,6 +116,12 @@ pub(crate) struct Bsi {
     /// reduced rates.
     pub fscod: usize,
     pub numblkscod: usize,
+    /// A dependent substream's explicit channel assignments (`chanmap`, Annex E), in coded
+    /// channel order from bit 15 down.
+    pub chanmap: Option<u16>,
+    /// Whether `compr` is present; in a dependent substream it also marks the last one of the
+    /// programme.
+    pub compre: bool,
 }
 
 /// Read syncinfo and bsi (§E2.2.1-2), leaving `r` at the audio frame.
@@ -137,7 +143,8 @@ pub(crate) fn read_bsi(r: &mut Bits) -> Result<Bsi> {
     let acmod = r.read(3) as usize;
     let lfeon = r.bit();
     r.skip(5 + 5); // bsid, dialnorm
-    if r.bit() {
+    let compre = r.bit();
+    if compre {
         r.skip(8); // compr
     }
     if acmod == 0 {
@@ -146,9 +153,7 @@ pub(crate) fn read_bsi(r: &mut Bits) -> Result<Bsi> {
             r.skip(8); // compr2
         }
     }
-    if strmtyp == 1 && r.bit() {
-        r.skip(16); // chanmap
-    }
+    let chanmap = if strmtyp == 1 && r.bit() { Some(r.read(16) as u16) } else { None };
     if r.bit() {
         // mixing metadata
         if acmod > 2 {
@@ -234,7 +239,7 @@ pub(crate) fn read_bsi(r: &mut Bits) -> Result<Bsi> {
         let l = r.read(6) as usize;
         r.skip((l + 1) * 8); // addbsi
     }
-    Ok(Bsi { strmtyp, fscod: rate_code, numblkscod })
+    Ok(Bsi { strmtyp, fscod: rate_code, numblkscod, chanmap, compre })
 }
 
 /// The audio frame (§E2.2.3) and the state that runs from block to block within a syncframe.
@@ -331,8 +336,13 @@ impl FrameInfo {
                 e.lfeexpstr[blk] = r.read(1) as u8;
             }
         }
-        if bsi.strmtyp == 0 && (six || r.bit()) {
-            r.skip(5 * nf); // convexpstr
+        if bsi.strmtyp == 0 {
+            // converter exponent strategies: in independent substreams only
+            let at = r.pos;
+            if six || r.bit() {
+                r.skip(5 * nf); // convexpstr
+            }
+            r.mark(at, true);
         }
         if ahte {
             // AHT flags exist for channels whose exponents are sent once in the frame (§E3.4.2)
@@ -372,8 +382,10 @@ impl FrameInfo {
         }
         if bsi.numblkscod != 0 && r.bit() {
             // blkstrtinfo: (blocks - 1) × (4 + ceil(log2(words per frame))) bits (§E2.3.2.27)
+            let at = r.pos;
             let log2 = (usize::BITS - words.saturating_sub(1).leading_zeros()) as usize;
             r.skip((nblocks - 1) * (4 + log2));
+            r.mark(at, false);
         }
         Ok(e)
     }

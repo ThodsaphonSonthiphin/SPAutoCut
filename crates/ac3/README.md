@@ -23,6 +23,10 @@ let mut dec = filmcraft_ac3::Decoder::new();
 let h = filmcraft_ac3::parse_header(frame)?;   // rate, channels, frame size
 let out = dec.decode(frame)?;                  // h.samples() per channel, WAV channel order
 dec.reset();                                    // before decoding from another position
+
+// E-AC-3 7.1: one access unit = the 3/2 + LFE core and its dependent surround substream
+let mut prog = filmcraft_ac3::ProgrammeDecoder::new();
+let f = prog.decode(access_unit)?;             // 8 × 1536 samples: L R C LFE Lrs Rrs Ls Rs
 ```
 
 ## Decoder
@@ -48,9 +52,19 @@ dec.reset();                                    // before decoding from another 
 
 ## E-AC-3 (bsid 11-16)
 
-- Independent substream 0 is decoded (stream types 0 and 2); dependent substreams (the channels
-  beyond 5.1 of a 7.1 program) and further independent programs decode to no channels, so a 7.1
-  stream plays as its 5.1 core. `Header::is_primary` tells them apart.
+- `Decoder` decodes independent substream 0 (stream types 0 and 2); dependent substreams (the
+  channels beyond 5.1 of a 7.1 program) and further independent programs decode to no channels,
+  so through it a 7.1 stream plays as its 5.1 core. `Header::is_primary` tells them apart.
+- `ProgrammeDecoder` decodes a whole 7.1 programme, one six-block access unit at a time: the
+  independent 3/2 + LFE substream and dependent substream 0, whose explicit channel map
+  (`chanmap`) names Ls, Rs, Lrs, Rrs. The dependent pair Ls/Rs replaces the core's surrounds
+  (their downmix), Lrs/Rrs add the back speakers; output is eight channels in WAV order (L R C
+  LFE Lrs Rrs Ls Rs) at full range (the core's dynamic range words describe its downmix). Both
+  CRCs, the frame bounds, substream ids, rates, block counts and the channel map are checked
+  before any audio is decoded; other topologies and any error return `Err` and reset the
+  overlap, so the caller can fall back to the core. Ported from craft-libs (`a247ccee0a`).
+- The `synth` feature (tests only) rewrites an independent six-block syncframe as a dependent
+  substream (`synth::dependent_from_independent`), since no free encoder writes one.
 - 1, 2, 3 or 6 blocks per syncframe (`Header::samples`), 32 / 44.1 / 48 kHz and the reduced rates
   16 / 22.05 / 24 kHz, every acmod with or without LFE.
 - The whole bsi (mixing and informational metadata, custom channel maps, addbsi) is parsed and
@@ -89,7 +103,8 @@ The noise row shows the difference is dither: two of our own decodes with differ
 sequences differ as much as we differ from FFmpeg. In MPEG-2 TS (AVCHD-style `.mts`) and VOB the
 maximum sample difference to FFmpeg is 2.3·10⁻³. E-AC-3 through `filmcraft-codecs`
 (`tests/eac3_oracle.rs`): 5.1 in MP4 and Matroska 91.3 dB, stereo in QuickTime 87.0 dB and
-MPEG-TS 79.5 dB against FFmpeg's decode.
+MPEG-TS 79.5 dB against FFmpeg's decode. 7.1 programmes built from FFmpeg's syncframes (`synth`):
+76–130 dB per channel raw, 83 dB through MP4 and Matroska, against FFmpeg's 7.1 decode.
 
 ## Gaps
 
@@ -102,5 +117,6 @@ MPEG-TS 79.5 dB against FFmpeg's decode.
   extension (no free encoder writes it), fewer blocks per syncframe, the reduced rates and the
   per-block syntax (shared with AC-3) are implemented from the standard and covered by unit tests
   on synthetic data, not by an oracle.
-- E-AC-3: no adaptive hybrid transform, enhanced coupling, transient pre-noise processing, or
-  channels from dependent substreams (7.1 plays as 5.1).
+- E-AC-3: no adaptive hybrid transform, enhanced coupling or transient pre-noise processing;
+  dependent substreams only as the 7.1 programme above (other channel maps, several dependent
+  substreams and frames of fewer than six blocks play as their core).
