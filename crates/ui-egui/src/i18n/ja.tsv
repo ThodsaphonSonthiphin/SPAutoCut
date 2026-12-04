@@ -4538,3 +4538,27 @@
 	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	選択したテイクの行を現在の色に設定します。右クリックまたは Shift+F10 でパレットを表示します
 	Color candle: {color}	テイクを色付け: {color}
 	Lined Script Pre-Roll Playback	ラインドスクリプトのプリロール再生
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	吹き替えパック…
+	Dub Pack	吹き替えパック
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	YouTube 用の他言語ナレーショントラック: 翻訳し、クローンした声で読み上げ、映像に合わせて、音楽と効果音の上にミックスします。
+	Languages:	言語:
+	{n} languages selected	{n} 言語を選択中
+	Defaults	既定
+	Folder:	フォルダー:
+	Choose the folder the pack is written to	パックの書き出し先フォルダーを選択
+	Voice:	声:
+	Your cloned voice (clone:<name>); empty: the one in your settings	クローンした声 (clone:<name>)。空欄なら設定の声
+	Format:	形式:
+	Range:	範囲:
+	Start (s)	開始 (秒)
+	End (s)	終了 (秒)
+	Empty: the whole sequence	空欄: シーケンス全体
+	Hear every line back and read unclear lines again (slower)	各行を聞き返し、不明瞭な行は読み直す (時間がかかります)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	時間がかかります: 各行を翻訳し、読み上げ、確認します。進行状況パネルに進み具合が表示されます。アップロードは行いません。
+	Plan Only	計画のみ
+	Make Pack	パックを作成
+	Planning a dub pack…	吹き替えパックを計画中…
+	Making a dub pack…	吹き替えパックを作成中…
+	The range is in seconds from the start of the sequence	範囲はシーケンスの先頭からの秒数で指定します
+	Choose at least one language	言語を 1 つ以上選択してください

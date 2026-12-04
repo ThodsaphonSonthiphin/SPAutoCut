@@ -3871,3 +3871,27 @@
 	Candle color	Farbe der Take-Linie
 	Lined Script Pre-Roll Playback	Wiedergabe mit Vorlauf im linierten Drehbuch
 	Script	Drehbuch
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	Synchronpaket…
+	Dub Pack	Synchronpaket
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	Sprecherspuren in anderen Sprachen für YouTube: übersetzt, mit deiner geklonten Stimme gesprochen, aufs Bild abgestimmt und über Musik und Effekte gemischt.
+	Languages:	Sprachen:
+	{n} languages selected	{n} Sprachen ausgewählt
+	Defaults	Standard
+	Folder:	Ordner:
+	Choose the folder the pack is written to	Wähle den Ordner, in den das Paket geschrieben wird
+	Voice:	Stimme:
+	Your cloned voice (clone:<name>); empty: the one in your settings	Deine geklonte Stimme (clone:<name>); leer: die aus deinen Einstellungen
+	Format:	Format:
+	Range:	Bereich:
+	Start (s)	Start (s)
+	End (s)	Ende (s)
+	Empty: the whole sequence	Leer: die ganze Sequenz
+	Hear every line back and read unclear lines again (slower)	Jede Zeile nachhören und unklare Zeilen neu sprechen (langsamer)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	Das dauert eine Weile: Jede Zeile wird übersetzt, gesprochen und geprüft. Das Fortschritt-Bedienfeld zeigt, wie weit es ist; hochgeladen wird nichts.
+	Plan Only	Nur planen
+	Make Pack	Paket erstellen
+	Planning a dub pack…	Synchronpaket wird geplant…
+	Making a dub pack…	Synchronpaket wird erstellt…
+	The range is in seconds from the start of the sequence	Der Bereich wird in Sekunden ab dem Anfang der Sequenz angegeben
+	Choose at least one language	Wähle mindestens eine Sprache

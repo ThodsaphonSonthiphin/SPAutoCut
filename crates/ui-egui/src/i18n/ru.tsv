@@ -3928,3 +3928,28 @@
 	Candle color	Цвет полосы
 	Lined Script Pre-Roll Playback	Преролл воспроизведения размеченного сценария
 	Script	Сценарий
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	Пакет дубляжа…
+	Dub Pack	Пакет дубляжа
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	Дорожки закадрового голоса на других языках для YouTube: перевод, озвучка вашим клонированным голосом, синхронизация с изображением и сведение поверх музыки и эффектов.
+	Languages:	Языки:
+	{n} languages selected	Выбрано языков: {n}
+	Defaults	По умолчанию
+	Folder:	Папка:
+	Choose the folder the pack is written to	Выберите папку, в которую будет записан пакет
+	Voice:	Голос:
+	Your cloned voice (clone:<name>); empty: the one in your settings	Ваш клонированный голос (clone:<name>); пусто: голос из настроек
+	Format:	Формат:
+	Range:	Диапазон:
+	Start (s)	Начало (с)
+	End (s)	Конец (с)
+	Empty: the whole sequence	Пусто: вся последовательность
+	Hear every line back and read unclear lines again (slower)	Прослушивать каждую реплику и перечитывать неразборчивые (медленнее)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	Это займёт время: каждая реплика переводится, озвучивается и проверяется. Панель «Прогресс» показывает ход работы; ничего не загружается.
+	Plan Only	Только план
+	Make Pack	Создать пакет
+	Planning a dub pack…	Планирование пакета дубляжа…
+	Making a dub pack…	Создание пакета дубляжа…
+	The range is in seconds from the start of the sequence	Диапазон задаётся в секундах от начала последовательности
+	Choose at least one language	Выберите хотя бы один язык
+	Choose a folder first	Сначала выберите папку

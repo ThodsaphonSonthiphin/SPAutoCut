@@ -1047,6 +1047,19 @@ mod tests {
         }
     }
 
+    /// Dub Pack (File ▸ Export ▸ Dub Pack…) is in all twelve catalogs: its menu label and every
+    /// string of its dialog.
+    #[test]
+    fn dub_pack_is_translated_everywhere() {
+        let dialog = tl_literals(include_str!("../panels/dub_pack.rs"));
+        assert!(dialog.len() >= 20, "{dialog:?}");
+        for lang in Language::ALL.into_iter().filter(|l| *l != Language::En) {
+            assert!(lang.has("Dub Pack…") && lang.tr("Dub Pack…") != "Dub Pack…", "{}: Dub Pack…", lang.code());
+            let missing: Vec<&String> = dialog.iter().filter(|s| translatable(s) && !lang.has(s)).collect();
+            assert!(missing.is_empty(), "{}: {missing:?}", lang.code());
+        }
+    }
+
     /// Every non-ASCII character of `text` renders with the bundled interface fonts, in every family.
     fn assert_bundled_fonts_cover(text: impl Iterator<Item = char>) {
         let ctx = egui::Context::default();

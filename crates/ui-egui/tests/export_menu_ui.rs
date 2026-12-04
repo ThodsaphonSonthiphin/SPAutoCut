@@ -202,3 +202,49 @@ fn marker_csv_save_cancel_and_disabled_menu_leave_the_session_alone() {
     assert_eq!(d.call("ui.menu.invoke", json!({"id":"markers.exportCsv"}))["ok"], false);
     assert!(asked.lock().unwrap().is_empty(), "disabled exports must not open a save dialog");
 }
+
+/// File ▸ Export ▸ Dub Pack… opens its dialog (no folder: nothing starts), every control has an
+/// automation id, a choice made over the control channel shows, Make Pack without a folder says
+/// so instead of starting, and `ui.set {dubPack: null}` closes it.
+#[test]
+fn dub_pack_from_the_menu_opens_its_dialog() {
+    let mut d = Driver::new(session(), None, Asked::default());
+    let menu = d.ok("ui.menu.list", json!({}));
+    let entry = menu.as_array().unwrap().iter().find(|i| i["id"] == "dub.make").expect("Dub Pack… in the menus");
+    assert_eq!(entry["path"], json!(["File", "Export"]));
+    assert_eq!(d.ok("ui.menu.invoke", json!({"id": "dub.make"}))["dialog"], "dubPack");
+    d.frames(3);
+    let ids: Vec<String> =
+        d.ok("ui.elements", json!({"prefix": "dubPack."})).as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap().to_string()).collect();
+    for want in [
+        "dubPack.lang.hi",
+        "dubPack.lang.fil",
+        "dubPack.defaults",
+        "dubPack.none",
+        "dubPack.out",
+        "dubPack.browse",
+        "dubPack.voice",
+        "dubPack.format.m4a",
+        "dubPack.check",
+        "dubPack.from",
+        "dubPack.to",
+        "dubPack.plan",
+        "dubPack.go",
+        "dubPack.cancel",
+    ] {
+        assert!(ids.iter().any(|i| i == want), "{want} missing: {ids:?}");
+    }
+    d.ok("ui.set", json!({"dubPack": {"languages": ["hi", "es"], "format": "wav"}}));
+    d.frames(2);
+    let draft = d.harness.state().ui.dub_pack.clone().expect("the dialog is open");
+    assert_eq!((draft.languages, draft.format.as_str()), (vec!["hi".to_string(), "es".to_string()], "wav"));
+    d.ok("ui.click", json!({"id": "dubPack.go"}));
+    d.frames(3);
+    let draft = d.harness.state().ui.dub_pack.clone().expect("still open: no folder");
+    assert!(!draft.error.is_empty(), "Make Pack without a folder says so");
+    assert!(d.harness.state().session.jobs.is_empty(), "nothing started");
+    assert_eq!(d.call("ui.set", json!({"dubPack": {"languages": "hi"}}))["ok"], false, "a bad value is refused");
+    d.ok("ui.set", json!({"dubPack": null}));
+    d.frames(2);
+    assert!(d.harness.state().ui.dub_pack.is_none());
+}

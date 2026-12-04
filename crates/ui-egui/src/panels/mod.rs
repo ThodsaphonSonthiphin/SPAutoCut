@@ -69,6 +69,7 @@ pub mod tts;
 pub mod voiceover;
 pub mod workspaces;
 // Sequence ▸ Quick Short…: a Short or Reel from a template filled automatically
+pub mod dub_pack;
 pub mod quick_short;
 
 use egui::{Align2, Color32, Rect};

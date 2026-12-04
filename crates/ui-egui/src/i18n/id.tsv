@@ -3960,3 +3960,27 @@
 	Candle color	Warna garis take
 	Lined Script Pre-Roll Playback	Pemutaran Pre-Roll Naskah Bergaris
 	Script	Naskah
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	Paket Sulih Suara…
+	Dub Pack	Paket Sulih Suara
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	Trek sulih suara dalam bahasa lain untuk YouTube: diterjemahkan, dibacakan dengan suara kloning Anda, diselaraskan dengan gambar, dan dicampur di atas musik dan efek.
+	Languages:	Bahasa:
+	{n} languages selected	{n} bahasa dipilih
+	Defaults	Bawaan
+	Folder:	Folder:
+	Choose the folder the pack is written to	Pilih folder tempat paket ditulis
+	Voice:	Suara:
+	Your cloned voice (clone:<name>); empty: the one in your settings	Suara kloning Anda (clone:<name>); kosong: suara di pengaturan Anda
+	Format:	Format:
+	Range:	Rentang:
+	Start (s)	Mulai (dtk)
+	End (s)	Selesai (dtk)
+	Empty: the whole sequence	Kosong: seluruh sekuens
+	Hear every line back and read unclear lines again (slower)	Dengarkan ulang setiap baris dan baca ulang yang tidak jelas (lebih lambat)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	Ini butuh waktu: setiap baris diterjemahkan, dibacakan, dan diperiksa. Panel Kemajuan menunjukkan sejauh mana prosesnya; tidak ada yang diunggah.
+	Plan Only	Rencana Saja
+	Make Pack	Buat Paket
+	Planning a dub pack…	Merencanakan paket sulih suara…
+	Making a dub pack…	Membuat paket sulih suara…
+	The range is in seconds from the start of the sequence	Rentang dalam detik sejak awal sekuens
+	Choose at least one language	Pilih setidaknya satu bahasa

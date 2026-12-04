@@ -4179,3 +4179,27 @@
 	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	将所选拍摄条行设为当前颜色；右键单击或按 Shift+F10 打开调色板
 	Color candle: {color}	为拍摄条着色：{color}
 	Lined Script Pre-Roll Playback	划线脚本前滚播放
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	配音包…
+	Dub Pack	配音包
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	用于 YouTube 的其他语言旁白音轨：经过翻译，由你的克隆声音朗读，与画面对齐，并混合在音乐和音效之上。
+	Languages:	语言：
+	{n} languages selected	已选择 {n} 种语言
+	Defaults	默认
+	Folder:	文件夹：
+	Choose the folder the pack is written to	选择配音包的保存文件夹
+	Voice:	声音：
+	Your cloned voice (clone:<name>); empty: the one in your settings	你的克隆声音（clone:<name>）；留空：使用设置中的声音
+	Format:	格式：
+	Range:	范围：
+	Start (s)	开始（秒）
+	End (s)	结束（秒）
+	Empty: the whole sequence	留空：整个序列
+	Hear every line back and read unclear lines again (slower)	回听每一句，不清楚的重新朗读（较慢）
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	这需要一段时间：每一句都要翻译、朗读并检查。进度面板会显示进度；不会上传任何内容。
+	Plan Only	仅规划
+	Make Pack	制作配音包
+	Planning a dub pack…	正在规划配音包…
+	Making a dub pack…	正在制作配音包…
+	The range is in seconds from the start of the sequence	范围以从序列开头起的秒数表示
+	Choose at least one language	请至少选择一种语言

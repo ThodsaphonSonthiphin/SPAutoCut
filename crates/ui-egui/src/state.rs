@@ -657,6 +657,9 @@ pub struct UiState {
     /// Quick Short… dialog (open when Some): the source, template, length, platform, topic, look.
     #[serde(default)]
     pub quick_short: Option<crate::panels::quick_short::QuickShortDraft>,
+    /// File ▸ Export ▸ Dub Pack… dialog (open when Some): languages, folder, voice, format, range.
+    #[serde(default)]
+    pub dub_pack: Option<crate::panels::dub_pack::DubPackDraft>,
 }
 
 /// An open Edit / Clip / File menu dialog: the engine command it runs on OK and the parameters
@@ -1165,6 +1168,7 @@ impl Default for UiState {
             project_panel: Default::default(),
             media_browser: Default::default(),
             quick_short: None,
+            dub_pack: None,
         }
     }
 }

@@ -633,6 +633,10 @@ pub fn invoke(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut params:
         "autocut.quick" if menu && params.as_object().is_none_or(|m| m.is_empty()) => {
             return crate::panels::quick_short::open(app);
         }
+        // File ▸ Export ▸ Dub Pack… opens its dialog; with a folder the pack starts directly.
+        "dub.make" if menu && params.get("out").is_none() => {
+            return crate::panels::dub_pack::open(app);
+        }
         // File ▸ Export ▸ Media… opens the Export mode, like ⌘M (#382); with a path it exports directly.
         "file.exportMedia" if menu && params.get("path").is_none() => {
             filmcraft_engine::find_command(id).map_or(Ok(()), |c| (c.enabled)(&app.session))?;

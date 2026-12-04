@@ -548,3 +548,31 @@
 	Candle color	Колір смуги
 	Lined Script Pre-Roll Playback	Прерол відтворення розміченого сценарію
 	Script	Сценарій
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	Пакет дубляжу…
+	Dub Pack	Пакет дубляжу
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	Доріжки закадрового голосу іншими мовами для YouTube: переклад, озвучення вашим клонованим голосом, синхронізація із зображенням і зведення поверх музики та ефектів.
+	Languages:	Мови:
+	{n} languages selected	Вибрано мов: {n}
+	Defaults	Типові
+	None	Немає
+	Folder:	Тека:
+	Choose the folder the pack is written to	Виберіть теку, у яку буде записано пакет
+	Browse…	Огляд…
+	Voice:	Голос:
+	Your cloned voice (clone:<name>); empty: the one in your settings	Ваш клонований голос (clone:<name>); порожньо: голос із налаштувань
+	Format:	Формат:
+	Range:	Діапазон:
+	Start (s)	Початок (с)
+	End (s)	Кінець (с)
+	Empty: the whole sequence	Порожньо: уся секвенція
+	Hear every line back and read unclear lines again (slower)	Прослуховувати кожну репліку й перечитувати нерозбірливі (повільніше)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	Це триває певний час: кожна репліка перекладається, озвучується й перевіряється. Панель «Перебіг» показує, як просувається робота; нічого не завантажується.
+	Cancel	Скасувати
+	Plan Only	Лише план
+	Make Pack	Створити пакет
+	Planning a dub pack…	Планування пакета дубляжу…
+	Making a dub pack…	Створення пакета дубляжу…
+	The range is in seconds from the start of the sequence	Діапазон задається в секундах від початку секвенції
+	Choose at least one language	Виберіть принаймні одну мову
+	Choose a folder first	Спочатку виберіть теку

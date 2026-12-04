@@ -4539,3 +4539,27 @@
 	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Aplicar el color actual a las filas seleccionadas de la toma; clic derecho o Mayús+F10 para abrir la paleta
 	Color candle: {color}	Colorear toma: {color}
 	Lined Script Pre-Roll Playback	Margen previo de reproducción del guion lineado
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	Paquete de doblaje…
+	Dub Pack	Paquete de doblaje
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	Pistas de voz en off en otros idiomas para YouTube: traducidas, leídas con tu voz clonada, sincronizadas con la imagen y mezcladas sobre la música y los efectos.
+	Languages:	Idiomas:
+	{n} languages selected	{n} idiomas seleccionados
+	Defaults	Predeterminados
+	Folder:	Carpeta:
+	Choose the folder the pack is written to	Elige la carpeta donde se guarda el paquete
+	Voice:	Voz:
+	Your cloned voice (clone:<name>); empty: the one in your settings	Tu voz clonada (clone:<name>); vacío: la de tus ajustes
+	Format:	Formato:
+	Range:	Intervalo:
+	Start (s)	Inicio (s)
+	End (s)	Fin (s)
+	Empty: the whole sequence	Vacío: toda la secuencia
+	Hear every line back and read unclear lines again (slower)	Escuchar cada frase de nuevo y volver a leer las que no se entienden (más lento)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	Esto tarda un rato: cada frase se traduce, se lee y se comprueba. El panel Progreso muestra cuánto falta; no se sube nada.
+	Plan Only	Solo planificar
+	Make Pack	Crear paquete
+	Planning a dub pack…	Planificando un paquete de doblaje…
+	Making a dub pack…	Creando un paquete de doblaje…
+	The range is in seconds from the start of the sequence	El intervalo se indica en segundos desde el inicio de la secuencia
+	Choose at least one language	Elige al menos un idioma

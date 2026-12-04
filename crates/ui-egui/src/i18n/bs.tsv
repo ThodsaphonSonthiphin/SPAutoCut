@@ -3931,3 +3931,28 @@
 	Candle color	Boja linije snimka
 	Lined Script Pre-Roll Playback	Reprodukcija s predrolom u liniranom scenariju
 	Script	Scenarij
+# Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
+	Dub Pack…	Paket sinhronizacije…
+	Dub Pack	Paket sinhronizacije
+	Voice-over tracks in other languages for YouTube: translated, read by your cloned voice, timed to the picture and mixed over the music and effects.	Snimci naracije na drugim jezicima za YouTube: prevedeni, pročitani vašim kloniranim glasom, usklađeni sa slikom i miksani preko muzike i efekata.
+	Languages:	Jezici:
+	{n} languages selected	Odabrano jezika: {n}
+	Defaults	Zadano
+	Folder:	Folder:
+	Choose the folder the pack is written to	Odaberite folder u koji se paket upisuje
+	Voice:	Glas:
+	Your cloned voice (clone:<name>); empty: the one in your settings	Vaš klonirani glas (clone:<name>); prazno: glas iz postavki
+	Format:	Format:
+	Range:	Raspon:
+	Start (s)	Početak (s)
+	End (s)	Kraj (s)
+	Empty: the whole sequence	Prazno: cijela sekvenca
+	Hear every line back and read unclear lines again (slower)	Preslušaj svaku rečenicu i ponovo pročitaj nejasne (sporije)
+	This takes a while: every line is translated, read and checked. The Progress panel shows how far it is; nothing is uploaded.	Ovo traje neko vrijeme: svaka rečenica se prevodi, čita i provjerava. Panel Napredak pokazuje dokle se stiglo; ništa se ne otprema.
+	Plan Only	Samo plan
+	Make Pack	Napravi paket
+	Planning a dub pack…	Planiranje paketa sinhronizacije…
+	Making a dub pack…	Pravljenje paketa sinhronizacije…
+	The range is in seconds from the start of the sequence	Raspon je u sekundama od početka sekvence
+	Choose at least one language	Odaberite barem jedan jezik
+	Choose a folder first	Prvo odaberite folder
