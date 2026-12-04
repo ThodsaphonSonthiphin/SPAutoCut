@@ -163,6 +163,33 @@ through More, including their selected state and Source/Program routing. A scrol
 retains all commands if even More cannot fit. `monitor_geometry` checks the painted readouts,
 control bounds, overflow actions and Source drag payloads across monitor widths and themes.
 
+## Marker properties
+
+Upstream #1435 (AV220). Double-click a marker in the Timeline ruler, the Source or Program mini
+timeline or the Markers panel, or choose **Edit Marker…** in its menu, to open Edit Marker
+(`panels::marker_properties`). It edits name, author, time and duration, notes, colour and type,
+and for Web Link markers a URL with an explicit Open Link button. Done is one `markers.edit`
+(one undo step); Cancel and Escape discard the draft; Previous and Next save valid changes and
+open the neighbouring marker of the same owner. Timecodes take complete `HH:MM:SS:FF` fields and
+Done stays disabled until they are valid; unedited fields keep imported sub-frame ticks. The
+owner (a sequence, or a Source clip or subclip) is captured when the dialog opens; a marker
+changed or removed by another command closes the draft rather than overwriting it.
+
+Markers and clips share the sixteen label presets (the user's colours from Settings ▸ Labels);
+Red, Orange, Cyan and Pink are aliases of Rose, Mango, Teal and Magenta. An exact `#RRGGBB`
+colour overrides the preset. The **+** swatch opens the shared opaque sRGB editor
+(`widgets::color_picker`: the macOS Colors panel through `HostHooks::pick_color`, else egui's
+picker with a hex field); Add color saves the swatch with `colors.addCustom` and selects it. The
+project keeps at most 64 swatches, named and edited in Project Colors (`panels::palette_manager`,
+Markers panel ▸ Manage Colors…). Clip and Project-panel Label menus list the same swatches
+(`panels::custom_colors`); Add and apply saves and applies one in a single `edit.label`. Bright
+custom clip fills get dark text.
+
+The Markers panel (`panels::markers_panel`) switches between Sequence and Source, searches name,
+notes and author, filters preset and custom colours, and selects with Command/Ctrl-click,
+Shift-click and Select all; bulk colour changes and deletion are one undo step each. Range
+markers draw half a flag at each end in the Timeline and both monitors.
+
 ## Export preview
 
 Export includes a seek bar, sequence timecode / last selected frame, Play/Stop, previous/next

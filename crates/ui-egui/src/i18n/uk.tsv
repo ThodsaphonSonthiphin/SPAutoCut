@@ -576,3 +576,78 @@
 	The range is in seconds from the start of the sequence	Діапазон задається в секундах від початку секвенції
 	Choose at least one language	Виберіть принаймні одну мову
 	Choose a folder first	Спочатку виберіть теку
+
+# Edit Marker dialog, Markers panel and project colours (upstream #1435, AV220).
+	Sequence: {name}	Секвенція: {name}
+	Source: {name} (shared source markers)	Джерело: {name} (спільні вихідні маркери)
+	Source: {name}	Джерело: {name}
+	Marker owner is unavailable	Об’єкт, якому належить маркер, недоступний
+	Marker changed or was removed. Reopen it to continue.	Маркер змінено або видалено. Відкрийте його знову, щоб продовжити.
+	Edit Marker	Редагувати маркер
+	Done	Готово
+	Enter a valid HH:MM:SS:FF timecode	Введіть коректний таймкод ГГ:ХХ:СС:КК (HH:MM:SS:FF)
+	Previous	Попередній
+	Next	Наступний
+	Delete	Видалити
+	Name	Назва
+	Author	Автор
+	Time	Час
+	Duration	Тривалість
+	Range marker	Маркер діапазону
+	Notes	Примітки
+	Options	Параметри
+	Color	Колір
+	Add custom color	Додати власний колір
+	URL	URL
+	Open Link	Відкрити посилання
+	Opens this address in your web browser	Відкриває цю адресу у веббраузері
+	Enter a valid HTTP or HTTPS URL without credentials	Введіть дійсну URL-адресу HTTP або HTTPS без облікових даних
+	Time is outside the supported range	Час за межами підтримуваного діапазону
+	A range marker needs a positive duration	Тривалість маркера діапазону має бути додатною
+	Comment Marker	Маркер коментаря
+	Chapter Marker	Маркер розділу
+	Segmentation Marker	Маркер сегментації
+	Web Link	Вебпосилання
+	Flash Cue Point	Точка сигналу Flash
+	Add Custom Color	Додати власний колір
+	Add color	Додати колір
+	Manage Colors…	Керування кольорами…
+	Manage Colors	Керування кольорами
+	Search name, notes, author	Пошук за назвою, примітками й автором
+	Search markers	Пошук маркерів
+	No source clip open	Немає відкритого вихідного кліпу
+	No sequence open	Немає відкритої секвенції
+	Select all	Вибрати все
+	Select all visible markers	Вибрати всі видимі маркери
+	Delete selected markers	Видалити вибрані маркери
+	Color selected markers	Змінити колір вибраних маркерів
+	{count} selected	Вибрано: {count}
+	No markers	Немає маркерів
+	No matching markers	Немає відповідних маркерів
+	Marker	Маркер
+	Chapter	Розділ
+	Add custom color…	Додати власний колір…
+	Add and apply	Додати й застосувати
+	Edit Custom Color	Змінити власний колір
+	Project Colors	Кольори проєкту
+	Save color	Зберегти колір
+	No saved colors	Немає збережених кольорів
+	Edit color	Змінити колір
+	Remove	Вилучити
+	Remove saved color	Видалити збережений колір
+	Editing or removing a swatch leaves assigned colors unchanged.	Зміна або видалення зразка не змінює призначені кольори.
+	Choose Color…	Вибрати колір…
+	Choose color with system picker	Вибрати колір у системному вікні
+	Enter six hex digits, for example FF80C0.	Введіть шість шістнадцяткових цифр, наприклад FF80C0.
+	System color picker unavailable: {error}	Системне вікно вибору кольору недоступне: {error}
+	Color picker	Вибір кольору
+	Hex	HEX
+	Hex color	Колір у форматі HEX
+	Custom Color…	Власний колір…
+	Custom Color	Власний колір
+	Edit Marker…	Редагувати маркер…
+	Delete Marker	Видалити маркер
+	Edit Markers	Редагувати маркери
+	Delete Markers	Видалити маркери
+	Remove Custom Color	Видалити власний колір
+	Type	Тип

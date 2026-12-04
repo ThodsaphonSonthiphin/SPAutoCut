@@ -4008,3 +4008,66 @@
 	Making a dub pack…	Création du pack de doublage…
 	The range is in seconds from the start of the sequence	La plage s'indique en secondes depuis le début de la séquence
 	Choose at least one language	Choisissez au moins une langue
+
+# Edit Marker dialog, Markers panel and project colours (upstream #1435, AV220).
+	Sequence: {name}	Séquence : {name}
+	Source: {name} (shared source markers)	Source : {name} (marqueurs source partagés)
+	Source: {name}	Source : {name}
+	Marker owner is unavailable	L’élément auquel appartient le marqueur est indisponible
+	Marker changed or was removed. Reopen it to continue.	Le marqueur a été modifié ou supprimé. Rouvrez-le pour continuer.
+	Edit Marker	Modifier le marqueur
+	Enter a valid HH:MM:SS:FF timecode	Saisissez un timecode valide HH:MM:SS:FF
+	Previous	Précédent
+	Next	Suivant
+	Range marker	Marqueur de plage
+	Notes	Notes
+	Add custom color	Ajouter une couleur personnalisée
+	URL	URL
+	Open Link	Ouvrir le lien
+	Opens this address in your web browser	Ouvre cette adresse dans votre navigateur web
+	Enter a valid HTTP or HTTPS URL without credentials	Saisissez une URL HTTP ou HTTPS valide sans identifiants
+	Time is outside the supported range	Le temps est en dehors de la plage prise en charge
+	A range marker needs a positive duration	Un marqueur de plage doit avoir une durée positive
+	Comment Marker	Marqueur de commentaire
+	Chapter Marker	Marqueur de chapitre
+	Segmentation Marker	Marqueur de segmentation
+	Web Link	Lien web
+	Flash Cue Point	Point de repère Flash
+	Add Custom Color	Ajouter une couleur personnalisée
+	Add color	Ajouter la couleur
+	Manage Colors…	Gérer les couleurs…
+	Manage Colors	Gérer les couleurs
+	Search name, notes, author	Rechercher nom, notes ou auteur
+	Search markers	Rechercher des marqueurs
+	No source clip open	Aucun clip source ouvert
+	No sequence open	Aucune séquence ouverte
+	Select all	Tout sélectionner
+	Select all visible markers	Sélectionner tous les marqueurs visibles
+	Delete selected markers	Supprimer les marqueurs sélectionnés
+	Color selected markers	Changer la couleur des marqueurs sélectionnés
+	{count} selected	{count} sélectionnés
+	No markers	Aucun marqueur
+	No matching markers	Aucun marqueur correspondant
+	Chapter	Chapitre
+	Add custom color…	Ajouter une couleur personnalisée…
+	Add and apply	Ajouter et appliquer
+	Edit Custom Color	Modifier la couleur personnalisée
+	Project Colors	Couleurs du projet
+	Save color	Enregistrer la couleur
+	No saved colors	Aucune couleur enregistrée
+	Edit color	Modifier la couleur
+	Remove saved color	Supprimer la couleur enregistrée
+	Editing or removing a swatch leaves assigned colors unchanged.	Modifier ou supprimer un échantillon ne change pas les couleurs déjà attribuées.
+	Choose Color…	Choisir une couleur…
+	Choose color with system picker	Choisir une couleur avec le sélecteur système
+	Enter six hex digits, for example FF80C0.	Saisissez six chiffres hexadécimaux, par exemple FF80C0.
+	System color picker unavailable: {error}	Sélecteur de couleur système indisponible : {error}
+	Color picker	Sélecteur de couleur
+	Hex	Hex
+	Hex color	Couleur hexadécimale
+	Custom Color…	Couleur personnalisée…
+	Edit Marker…	Modifier le marqueur…
+	Delete Marker	Supprimer le marqueur
+	Edit Markers	Modifier les marqueurs
+	Delete Markers	Supprimer les marqueurs
+	Remove Custom Color	Supprimer la couleur personnalisée

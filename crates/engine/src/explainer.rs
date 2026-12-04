@@ -1263,6 +1263,9 @@ fn place_timeline(
             for m in markers {
                 let color = if m.kind == MarkerKind::Chapter { Label::Violet } else { Label::Cerulean };
                 q.markers.push(Marker {
+                    url: String::new(),
+                    author: String::new(),
+                    custom_color: None,
                     id: MarkerId(ctx.alloc()),
                     start: at + m.start,
                     duration: m.duration,

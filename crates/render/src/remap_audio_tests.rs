@@ -25,6 +25,7 @@ fn clip(preset: &str, keep_pitch: bool) -> TrackItem {
         *e = remap_effect(keys, 100.0).unwrap();
     }
     TrackItem {
+        custom_label_color: None,
         id: ClipId(1),
         item: ItemId(1),
         name: "c".into(),

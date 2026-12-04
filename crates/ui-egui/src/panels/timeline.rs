@@ -1018,7 +1018,13 @@ fn draw_clip(
     t: &Tokens,
     rate: FrameRate,
 ) {
-    let base = label_color(app, it.label);
+    let base = it.custom_label_color.map_or_else(
+        || label_color(app, it.label),
+        |c| {
+            let [r, g, b] = c.0;
+            Color32::from_rgb(r, g, b)
+        },
+    );
     let inr = in_range(app, it);
     let fill = if !it.enabled {
         // Keep the configured label hue when disabled, with an opaque darker fill (#1190).
@@ -1090,7 +1096,14 @@ fn draw_clip(
             Align2::LEFT_CENTER,
             label,
             Tokens::ui(11.5),
-            if it.enabled { Color32::from_rgb(0xd9, 0xd9, 0xd9) } else { t.text_faint },
+            // dark text on a light exact label colour (upstream #1435)
+            if it.custom_label_color.is_some() && u32::from(fill.r()) * 299 + u32::from(fill.g()) * 587 + u32::from(fill.b()) * 114 > 140_000 {
+                Color32::BLACK
+            } else if it.enabled {
+                Color32::from_rgb(0xd9, 0xd9, 0xd9)
+            } else {
+                t.text_faint
+            },
         );
     }
     // fx badge right-aligned in the header (italic-ish "fx")
@@ -1816,21 +1829,32 @@ fn draw_top(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, seq: &Sequenc
             });
         }
     }
-    // markers: 8 × 12 pt pentagons in the marker colour, on the top row
+    // markers: 8 × 12 pt pentagons in the marker colour (the user's label palette, or the marker's
+    // exact colour), on the top row. Point flags stay whole; ranges split the same glyph across
+    // their endpoints.
     for m in &seq.markers {
         let x = layout.x_of(m.start);
-        let c = m.color.marker_rgb();
+        let c = m.custom_color.map_or_else(|| app.session.prefs.labels.rgb(m.color), |c| c.0);
         let c = Color32::from_rgb(c[0], c[1], c[2]);
-        let shape =
-            vec![pos2(x - 4.0, marker_y), pos2(x + 4.0, marker_y), pos2(x + 4.0, marker_y + 8.0), pos2(x, marker_y + 12.0), pos2(x - 4.0, marker_y + 8.0)];
+        let glyph = |x| Rect::from_min_size(pos2(x - 4.0, marker_y), vec2(8.0, 12.0));
         if let Some(band) = marker_range_rect(layout, m).filter(|r| r.width() > 0.0) {
             clip.rect_filled(band, 0.0, c.gamma_multiply(0.6));
             app.auto.add(&format!("timeline.markerRange.{}", m.id.0), band, &m.name);
         }
-        clip.add(egui::Shape::convex_polygon(shape, c, Stroke::NONE));
+        let end = crate::panels::timeline_hit::marker_end_rect(layout, m);
+        if let Some(end) = end {
+            crate::widgets::marker_glyph(&clip, glyph(x), 4.0, crate::widgets::MarkerPart::Left, c);
+            crate::widgets::marker_glyph(&clip, glyph(end.center().x), 4.0, crate::widgets::MarkerPart::Right, c);
+            let visible = end.intersect(ruler);
+            if visible.is_positive() {
+                app.auto.add(&format!("timeline.markerEnd.{}", m.id.0), visible, &m.name);
+            }
+        } else {
+            crate::widgets::marker_glyph(&clip, glyph(x), 4.0, crate::widgets::MarkerPart::Whole, c);
+        }
         let mr = marker_rect(layout, m.start);
         app.auto.add(&format!("timeline.marker.{}", m.id.0), mr, &m.name);
-        if ui.rect_contains_pointer(mr) && !m.name.is_empty() {
+        if (ui.rect_contains_pointer(mr) || end.is_some_and(|r| ui.rect_contains_pointer(r))) && !m.name.is_empty() {
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new(("mk", m.id.0)), egui::PopupAnchor::Pointer).show(|ui| {
                 ui.label(&m.name);
             });
@@ -3049,8 +3073,21 @@ fn interact(app: &mut FilmcraftApp, ui: &mut egui::Ui, seq: &Sequence, layout: &
         }
     }
 
+    // ---- double-click a marker (its flag, end flag or range band): Edit Marker (upstream #1435).
+    // Marker flags overlap the work area's hit padding; a double-click has one owner.
+    let marker_double_clicked = if resp.double_clicked()
+        && let Some(p) = resp.interact_pointer_pos()
+        && let Some(marker) = marker_under_pointer(seq, layout, p)
+    {
+        crate::panels::marker_properties::open(app, marker);
+        true
+    } else {
+        false
+    };
+
     // ---- double-click the work area bar: it spans the part of the sequence the ruler shows
     if resp.double_clicked()
+        && !marker_double_clicked
         && let Some(p) = resp.interact_pointer_pos()
         && let Hit::WorkArea { .. } = hit(seq, layout, p)
     {
@@ -3200,6 +3237,13 @@ fn interact(app: &mut FilmcraftApp, ui: &mut egui::Ui, seq: &Sequence, layout: &
                                         ui.close();
                                     }
                                 }
+                                // the project's custom colours and the palette (upstream #1435)
+                                crate::panels::custom_colors::menu(
+                                    app,
+                                    ui,
+                                    json!({"clips":sel.iter().map(|id| id.0).collect::<Vec<_>>(),"items":[],"sequence":app.session.state.active_sequence.map(|id|id.0)}),
+                                    "timeline.clipMenu.label",
+                                );
                             });
                             app.auto.add_response("timeline.clipMenu.edit.label", &menu.response, crate::i18n::t(label));
                         });

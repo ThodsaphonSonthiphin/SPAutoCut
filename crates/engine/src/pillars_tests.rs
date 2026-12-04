@@ -97,6 +97,7 @@ fn f(n: i64) -> Tick {
 /// A clip of media `item` at frame `start`, `dur` frames long, from media frame `src`.
 fn clip(id: u64, item: u64, start: i64, dur: i64, src: i64) -> TrackItem {
     TrackItem {
+        custom_label_color: None,
         id: ClipId(id),
         item: ItemId(item),
         name: format!("c{id}"),

@@ -975,6 +975,9 @@ fn chaptered_project() -> (Arc<Project>, ItemId, SourceMap) {
     let (p, seq, m) = project();
     let mut p = Arc::unwrap_or_clone(p);
     let marker = |at: i64, kind: filmcraft_project::MarkerKind, name: &str| filmcraft_project::Marker {
+        url: String::new(),
+        author: String::new(),
+        custom_color: None,
         id: filmcraft_project::MarkerId(at as u64 + 1),
         start: Tick(at * TICKS_PER_SECOND / 1000),
         duration: Tick::ZERO,

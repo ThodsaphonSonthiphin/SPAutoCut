@@ -346,9 +346,10 @@ frames: the warning stays and the exit status is 0. The export result lists the 
 `markers.exportCsv {path}` exports all markers in the active sequence, including colours hidden
 in the UI and markers outside In/Out, sorted by start then id. The UTF-8 CSV has a header and CRLF
 records; quotes, commas and embedded newlines are escaped. Columns are Sequence, Marker ID, Name,
-Comment, Kind, Color, Start Timecode, End Timecode, Duration Frames, Start Ticks, Duration Ticks and
-Frame Rate (exact numerator/denominator). Color uses the user's display label from Settings ▸
-Labels. Timecodes include the sequence's start timecode and
+Comment, Kind, Color, Start Timecode, End Timecode, Duration Frames, Start Ticks, Duration Ticks,
+Frame Rate (exact numerator/denominator), Author and URL. Custom colours are written as canonical
+`#RRGGBB`; a preset Color uses the user's display label from Settings ▸ Labels. Timecodes include
+the sequence's start timecode and
 drop-frame setting; End is exclusive, and a point marker's End equals Start. Duration Frames is
 rounded down; tick columns preserve sub-frame timing (254016000000 ticks per second).
 An empty sequence writes just the header. User text starting with a spreadsheet formula character
@@ -358,6 +359,48 @@ and uses the host's file service (atomic
 on desktop, a download on web). It exports sequence markers only, not clip/source markers;
 reports are limited to 100000 markers and a conservative 16 MiB output budget. Invalid timing or a
 failed write reports an error. The menu opens the normal save dialog; cancelling writes nothing.
+
+**Marker authors, web addresses and custom colours** (upstream #1435, AV220–AV221).
+`markers.add`, `markers.addRange`, `markers.addRangeInOut`, `markers.addChapter`,
+`markers.addFlashCue` and `markers.edit` take `author` (text, at most 1024 UTF-8 bytes without
+control characters) and `color` (a label name, one of the aliases Red, Orange, Cyan and Pink for
+Rose, Mango, Teal and Magenta, or six hex digits with or without `#`). Commands, inspect reports
+and the CSV give custom colours as uppercase `#RRGGBB`. In an edit, an omitted or null `author`
+keeps it and `""` clears it; choosing a preset clears a custom colour. `markers.add` still checks
+`durationFrames` (a whole number from 0 to 10000000).
+
+`markers.edit` takes `marker` or `markers:[id]` (bulk colour, name, comment, author, kind or URL
+edits, one undo step), the owner (`target:"program"` with an optional `sequence`, or
+`target:"source"` with an optional `item`; a subclip edits its parent's markers within its own
+range), `time` (ticks) or `frame`, `durationFrames`, `kind`
+(`comment|chapter|segmentation|webLink|flashCue`) and `url` (an absolute HTTP or HTTPS address of at
+most 8192 bytes without credentials; `""` clears it, omitted or null keeps it; it survives kind
+changes). `markers.delete` takes the same owner and ids. Every refused value leaves the project
+and undo history unchanged. Source markers outside the clip's range are refused, not clamped.
+
+`colors.addCustom {color, name?}`, `colors.updateCustom {color, replacement?, name?}` and
+`colors.removeCustom {color}` keep the project's saved swatches (at most 64, names at most 128
+bytes); editing or removing a swatch leaves colours already assigned unchanged. `edit.label`
+takes a hex `label`, explicit `clips` / `items` / `sequence`, and `saveColor:true` to save and
+apply a custom clip colour in one step. Markers and clips share the sixteen label presets.
+`markers.filterColors` hides preset or custom colours (`hidden_custom_marker_colors`), and Show
+All Marker Colors clears both. FilmCraft projects and OTIO keep authors, URLs, custom colours
+and the palette; EDL, FCP7 XML, FCPXML, AAF and OMF exports warn that they drop them.
+
+The Edit Marker dialog (`markerProperties.*`: `name`, `author`, `time`, `range`, `duration`,
+`comment`, `preset.<label>`, `custom.<hex>`, `addColor`, `kind.<kind>`, `url`, `openLink`,
+`apply`, `cancel`, `previous`, `next`, `delete`) opens on a double-click on a marker in the
+Timeline ruler, the Source or Program mini timeline or the Markers panel, and from Edit Marker… in
+a marker's menu. Done is one `markers.edit`; Previous and Next save valid changes and open the
+neighbouring marker of the same owner; Cancel and Escape change nothing; a marker changed or
+removed by another command closes the dialog. Time and Duration take `HH:MM:SS:FF` (three frame
+digits at 100 fps and above). Range markers draw half a flag at each end
+(`timeline.markerEnd.<id>`, `source.markerEnd.<id>`, `program.markerEnd.<id>`). The Markers panel
+(`markers.scope.Sequence|Source`, `markers.search`, `markers.selectAll`, `markers.deleteSelected`,
+`markers.bulkColor.<color>`, `markers.manageColors`) searches name, notes and author and edits
+selected markers in bulk; Manage Colors opens Project Colors (`palette.*`). On macOS custom
+colours are picked in the system Color panel; elsewhere in FilmCraft's sRGB picker with a hex
+field (`*.hex`).
 
 **A robot-showcase round** (the album's new clips, review notes into the plan with
 `showcase-plan`, both languages built with privacy in one `showcase --languages en,ml` run, QA and

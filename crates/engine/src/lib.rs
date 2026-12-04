@@ -75,6 +75,7 @@ mod keyframe_move;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod loopback_http;
 pub mod loudness;
+mod marker_edit;
 mod marker_export;
 pub mod masks;
 pub mod media_browser;
@@ -99,6 +100,7 @@ pub mod nadir;
 pub mod narration;
 pub mod object_mask;
 mod output_safety;
+mod palette;
 pub mod panels;
 pub mod paste_media;
 pub mod perf;
@@ -612,6 +614,10 @@ pub struct EditorState {
     /// Marker colours hidden in the Markers panel (Show All Marker Colors clears this).
     #[serde(default)]
     pub hidden_marker_colors: Vec<filmcraft_project::Label>,
+    /// Exact custom marker colours hidden in the Markers panel (Show All Marker Colors clears
+    /// this too).
+    #[serde(default)]
+    pub hidden_custom_marker_colors: Vec<filmcraft_project::HexColor>,
     /// Sequence markers copied with the clipboard clips (start relative to the copied range).
     #[serde(skip)]
     pub clipboard_markers: Vec<filmcraft_project::Marker>,

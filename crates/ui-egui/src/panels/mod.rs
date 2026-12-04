@@ -409,3 +409,9 @@ pub fn panel_menu_popup(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
 }
 
 pub(crate) mod transcript_cache;
+
+// Upstream #1435: the Edit Marker dialog, the Markers panel and the project palette.
+pub mod custom_colors;
+pub mod marker_properties;
+pub mod markers_panel;
+pub mod palette_manager;

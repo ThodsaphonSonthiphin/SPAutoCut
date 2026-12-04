@@ -3895,3 +3895,67 @@
 	Making a dub pack…	Synchronpaket wird erstellt…
 	The range is in seconds from the start of the sequence	Der Bereich wird in Sekunden ab dem Anfang der Sequenz angegeben
 	Choose at least one language	Wähle mindestens eine Sprache
+
+# Edit Marker dialog, Markers panel and project colours (upstream #1435, AV220).
+	Sequence: {name}	Sequenz: {name}
+	Source: {name} (shared source markers)	Quelle: {name} (gemeinsame Quellmarker)
+	Source: {name}	Quelle: {name}
+	Marker owner is unavailable	Das zugehörige Markerobjekt ist nicht verfügbar
+	Marker changed or was removed. Reopen it to continue.	Die Markierung wurde geändert oder entfernt. Öffne sie erneut, um fortzufahren.
+	Edit Marker	Marker bearbeiten
+	Enter a valid HH:MM:SS:FF timecode	Gültigen Timecode als HH:MM:SS:FF eingeben
+	Previous	Zurück
+	Next	Weiter
+	Author	Autor
+	Range marker	Bereichsmarker
+	Notes	Notizen
+	Add custom color	Benutzerdefinierte Farbe hinzufügen
+	URL	URL
+	Open Link	Link öffnen
+	Opens this address in your web browser	Öffnet diese Adresse im Webbrowser
+	Enter a valid HTTP or HTTPS URL without credentials	Eine gültige HTTP- oder HTTPS-URL ohne Zugangsdaten eingeben
+	Time is outside the supported range	Die Zeit liegt außerhalb des unterstützten Bereichs
+	A range marker needs a positive duration	Ein Bereichsmarker benötigt eine positive Dauer
+	Comment Marker	Kommentarmarkierung
+	Chapter Marker	Kapitelmarkierung
+	Segmentation Marker	Segmentierungsmarkierung
+	Web Link	Weblink
+	Flash Cue Point	Flash-Cue-Punkt
+	Add Custom Color	Benutzerdefinierte Farbe hinzufügen
+	Add color	Farbe hinzufügen
+	Manage Colors…	Farben verwalten…
+	Manage Colors	Farben verwalten
+	Search name, notes, author	Name, Notizen oder Autor suchen
+	Search markers	Marker suchen
+	No source clip open	Kein Quellclip geöffnet
+	No sequence open	Keine Sequenz geöffnet
+	Select all	Alle auswählen
+	Select all visible markers	Alle sichtbaren Marker auswählen
+	Delete selected markers	Ausgewählte Marker löschen
+	Color selected markers	Farbe ausgewählter Marker ändern
+	{count} selected	{count} ausgewählt
+	No markers	Keine Marker
+	No matching markers	Keine passenden Marker
+	Chapter	Kapitel
+	Add custom color…	Benutzerdefinierte Farbe hinzufügen…
+	Add and apply	Hinzufügen und anwenden
+	Edit Custom Color	Benutzerdefinierte Farbe bearbeiten
+	Project Colors	Projektfarben
+	Save color	Farbe speichern
+	No saved colors	Keine gespeicherten Farben
+	Edit color	Farbe bearbeiten
+	Remove saved color	Gespeicherte Farbe entfernen
+	Editing or removing a swatch leaves assigned colors unchanged.	Das Bearbeiten oder Entfernen eines Farbfelds ändert bereits zugewiesene Farben nicht.
+	Choose Color…	Farbe auswählen…
+	Choose color with system picker	Farbe mit der Systemauswahl wählen
+	Enter six hex digits, for example FF80C0.	Sechs Hexadezimalziffern eingeben, zum Beispiel FF80C0.
+	System color picker unavailable: {error}	Systemfarbauswahl nicht verfügbar: {error}
+	Color picker	Farbauswahl
+	Hex	Hex
+	Hex color	Hexadezimale Farbe
+	Custom Color…	Benutzerdefinierte Farbe…
+	Edit Marker…	Marker bearbeiten…
+	Delete Marker	Marker löschen
+	Edit Markers	Marker bearbeiten
+	Delete Markers	Marker löschen
+	Remove Custom Color	Benutzerdefinierte Farbe entfernen

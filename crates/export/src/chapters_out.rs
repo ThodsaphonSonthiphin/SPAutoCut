@@ -38,6 +38,9 @@ mod tests {
 
     fn marker(seconds_x10: i64, kind: MarkerKind, name: &str) -> Marker {
         Marker {
+            url: String::new(),
+            author: String::new(),
+            custom_color: None,
             id: MarkerId(0),
             start: Tick(seconds_x10 * TICKS_PER_SECOND / 10),
             duration: Tick::ZERO,

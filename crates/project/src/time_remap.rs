@@ -252,6 +252,7 @@ mod tests {
 
     fn clip(dur_s: f64, speed: f64) -> TrackItem {
         TrackItem {
+            custom_label_color: None,
             id: ClipId(1),
             item: ItemId(1),
             name: "c".into(),

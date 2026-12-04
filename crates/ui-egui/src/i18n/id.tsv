@@ -3984,3 +3984,66 @@
 	Making a dub pack…	Membuat paket sulih suara…
 	The range is in seconds from the start of the sequence	Rentang dalam detik sejak awal sekuens
 	Choose at least one language	Pilih setidaknya satu bahasa
+
+# Edit Marker dialog, Markers panel and project colours (upstream #1435, AV220).
+	Sequence: {name}	Sekuens: {name}
+	Source: {name} (shared source markers)	Sumber: {name} (penanda sumber bersama)
+	Source: {name}	Sumber: {name}
+	Marker owner is unavailable	Pemilik penanda tidak tersedia
+	Marker changed or was removed. Reopen it to continue.	Penanda telah diubah atau dihapus. Buka kembali untuk melanjutkan.
+	Edit Marker	Edit Penanda
+	Enter a valid HH:MM:SS:FF timecode	Masukkan kode waktu HH:MM:SS:FF yang valid
+	Previous	Sebelumnya
+	Next	Berikutnya
+	Range marker	Penanda rentang
+	Notes	Catatan
+	Add custom color	Tambah warna kustom
+	URL	URL
+	Open Link	Buka Tautan
+	Opens this address in your web browser	Membuka alamat ini di peramban web
+	Enter a valid HTTP or HTTPS URL without credentials	Masukkan URL HTTP atau HTTPS yang valid tanpa kredensial
+	Time is outside the supported range	Waktu di luar rentang yang didukung
+	A range marker needs a positive duration	Penanda rentang memerlukan durasi positif
+	Comment Marker	Penanda Komentar
+	Chapter Marker	Penanda Bab
+	Segmentation Marker	Penanda Segmentasi
+	Web Link	Tautan Web
+	Flash Cue Point	Titik Isyarat Flash
+	Add Custom Color	Tambah Warna Kustom
+	Add color	Tambah warna
+	Manage Colors…	Kelola Warna…
+	Manage Colors	Kelola Warna
+	Search name, notes, author	Cari nama, catatan, pembuat
+	Search markers	Cari penanda
+	No source clip open	Tidak ada klip sumber yang terbuka
+	No sequence open	Tidak ada sekuens yang terbuka
+	Select all	Pilih semua
+	Select all visible markers	Pilih semua penanda yang terlihat
+	Delete selected markers	Hapus penanda terpilih
+	Color selected markers	Ubah warna penanda terpilih
+	{count} selected	{count} dipilih
+	No markers	Tidak ada penanda
+	No matching markers	Tidak ada penanda yang cocok
+	Chapter	Bab
+	Add custom color…	Tambah warna kustom…
+	Add and apply	Tambah dan terapkan
+	Edit Custom Color	Edit Warna Kustom
+	Project Colors	Warna Proyek
+	Save color	Simpan warna
+	No saved colors	Tidak ada warna tersimpan
+	Edit color	Edit warna
+	Remove saved color	Hapus warna tersimpan
+	Editing or removing a swatch leaves assigned colors unchanged.	Mengedit atau menghapus contoh warna tidak mengubah warna yang sudah diterapkan.
+	Choose Color…	Pilih Warna…
+	Choose color with system picker	Pilih warna dengan pemilih sistem
+	Enter six hex digits, for example FF80C0.	Masukkan enam digit heksadesimal, misalnya FF80C0.
+	System color picker unavailable: {error}	Pemilih warna sistem tidak tersedia: {error}
+	Color picker	Pemilih warna
+	Hex	Heksadesimal
+	Hex color	Warna heksadesimal
+	Custom Color…	Warna Kustom…
+	Edit Marker…	Edit Penanda…
+	Delete Marker	Hapus Penanda
+	Edit Markers	Edit Penanda
+	Delete Markers	Hapus Penanda
+	Remove Custom Color	Hapus Warna Kustom

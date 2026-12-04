@@ -56,6 +56,11 @@
 //!   step; older builds must refuse scripts rather than fail to parse them or drop them on save. A
 //!   project without Script items is written below it ([`schema_for`]), so older builds keep
 //!   opening it.
+//! - **v21**: marker and label properties (upstream FilmCraft's v16/v17, #1435): marker authors,
+//!   web addresses and exact `#RRGGBB` marker colours, exact clip and item label colours, and the
+//!   project's saved custom swatches with their names. Optional no-op step: only projects that use
+//!   one of them are written as v21 ([`schema_for`]); older builds refuse those rather than drop
+//!   the properties when saving.
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
@@ -83,7 +88,7 @@ pub type Migration = fn(Value) -> Result<Value, String>;
 /// edit a shipped one.
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10, v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15,
-    v15_to_v16, v16_to_v17, v17_to_v18, v18_to_v19, v19_to_v20,
+    v15_to_v16, v16_to_v17, v17_to_v18, v18_to_v19, v19_to_v20, v20_to_v21,
 ];
 
 /// The newest schema version this build reads, and writes when the project needs it.
@@ -95,12 +100,17 @@ pub const RAW_SCHEMA: u32 = 19;
 /// The schema that first stores Lined Script Project items (`ItemKind::Script`).
 pub const SCRIPT_SCHEMA: u32 = 20;
 
+/// The schema that first stores marker authors, URLs and exact colours, exact label colours and
+/// the project's saved custom swatches.
+pub const MARKER_SCHEMA: u32 = 21;
+
 /// Schema steps that only some projects need: (version, does this project need it?). A project
 /// that needs none of them is written at the version below them, so builds from before the step
 /// keep opening the projects that hold nothing they would refuse. Optional steps are no-op
 /// migrations at the end of the table: a project that needs any later step is written at that
 /// later version.
-const OPTIONAL_STEPS: &[(u32, fn(&Project) -> bool)] = &[(RAW_SCHEMA, has_raw_settings), (SCRIPT_SCHEMA, has_script_items)];
+const OPTIONAL_STEPS: &[(u32, fn(&Project) -> bool)] =
+    &[(RAW_SCHEMA, has_raw_settings), (SCRIPT_SCHEMA, has_script_items), (MARKER_SCHEMA, has_marker_properties)];
 
 /// A file at `found` reads straight into the model when every step after it is optional (and so
 /// a no-op).
@@ -120,9 +130,31 @@ fn has_script_items(project: &Project) -> bool {
     project.items.values().any(|item| matches!(item.kind, filmcraft_project::ItemKind::Script(_)))
 }
 
+/// Whether anything in `project` uses the v21 marker and label properties: a saved custom swatch
+/// or its name, a marker with an author, URL or exact colour (sequence, clip or media markers), or
+/// an item or clip with an exact label colour.
+fn has_marker_properties(project: &Project) -> bool {
+    use filmcraft_project::{ItemKind, Marker};
+    let extra = |m: &Marker| m.custom_color.is_some() || !m.author.is_empty() || !m.url.is_empty();
+    !project.custom_colors.is_empty()
+        || !project.custom_color_names.is_empty()
+        || project.items.values().any(|item| {
+            item.custom_label_color.is_some()
+                || match &item.kind {
+                    ItemKind::Media(media) => media.markers.iter().any(extra),
+                    ItemKind::Sequence(seq) => {
+                        seq.markers.iter().any(extra)
+                            || seq.all_tracks().flat_map(|track| &track.items).any(|clip| clip.custom_label_color.is_some() || clip.markers.iter().any(extra))
+                    }
+                    _ => false,
+                }
+        })
+}
+
 /// The schema `project` is written in: [`SCHEMA_VERSION`], or the version below the optional
 /// steps it doesn't need ([`RAW_SCHEMA`] only for projects with camera raw settings,
-/// [`SCRIPT_SCHEMA`] only for projects with Script items).
+/// [`SCRIPT_SCHEMA`] only for projects with Script items, [`MARKER_SCHEMA`] only for projects
+/// with marker or label properties).
 pub fn schema_for(project: &Project) -> u32 {
     let mut version = SCHEMA_VERSION;
     while version > OLDEST_SCHEMA
@@ -526,13 +558,20 @@ fn v19_to_v20(doc: Value) -> Result<Value, String> {
     Ok(doc)
 }
 
+/// v20 → v21: marker authors, URLs and exact colours, exact label colours and the saved custom
+/// swatches. Existing colours stay presets and the new fields default empty (optional,
+/// [`MARKER_SCHEMA`]).
+fn v20_to_v21(doc: Value) -> Result<Value, String> {
+    Ok(doc)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn schema_version_matches_table() {
-        assert_eq!(SCHEMA_VERSION, 20);
+        assert_eq!(SCHEMA_VERSION, 21);
     }
 
     #[test]
@@ -733,7 +772,8 @@ mod tests {
     fn only_projects_with_scripts_need_the_script_schema() {
         use filmcraft_project::{ItemKind, Label, ScriptDocument};
         let mut p = Project::new("no script");
-        assert_eq!(SCRIPT_SCHEMA, SCHEMA_VERSION, "the optional Script step is the newest");
+        assert!(OPTIONAL_STEPS.iter().any(|(step, _)| *step == SCRIPT_SCHEMA), "the Script step is optional");
+        assert!(SCRIPT_SCHEMA < SCHEMA_VERSION && OPTIONAL_STEPS.iter().all(|(step, _)| *step <= SCHEMA_VERSION));
         assert_eq!(schema_for(&p), 18, "neither optional step is needed");
         let plain = encode(&p, false);
         let v: Value = serde_json::from_slice(&plain).unwrap();
@@ -763,7 +803,7 @@ mod tests {
         let e = migrate_with(&MIGRATIONS[..17], serde_json::from_slice(&bytes).unwrap(), SCRIPT_SCHEMA).unwrap_err();
         assert!(matches!(e, FormatError::TooNew { found: 20, supported: 18 }));
         assert!(e.to_string().contains("newer version of FilmCraft"), "{e}");
-        assert!(reads_directly(18) && reads_directly(19) && reads_directly(20) && !reads_directly(17));
+        assert!(reads_directly(18) && reads_directly(19) && reads_directly(20) && reads_directly(21) && !reads_directly(17));
     }
 
     /// Camera raw Source Settings are an optional step too: only a project with them is written
@@ -807,6 +847,65 @@ mod tests {
         assert!(matches!(e, FormatError::TooNew { found: 19, supported: 18 }));
         p.add_item("Script", Label::Blue, ItemKind::Script(std::sync::Arc::new(ScriptDocument::from_text("one").unwrap())), None);
         assert_eq!(schema_for(&p), SCRIPT_SCHEMA);
+    }
+
+    /// Marker and label properties are an optional step: a plain project stays at v18, and each
+    /// property alone (a swatch, a swatch name, a marker author, URL or exact colour, an exact
+    /// item or clip label colour) moves it to [`MARKER_SCHEMA`], which older builds refuse
+    /// instead of dropping the property when they save.
+    #[test]
+    fn only_projects_with_marker_properties_need_the_marker_schema() {
+        use filmcraft_project::{HexColor, Label, Marker, MarkerId, MarkerKind, SequenceSettings};
+        use filmcraft_time::Tick;
+        let mut p = Project::new("markers");
+        let seq = p.new_sequence("Sequence", SequenceSettings::default(), 1, 1, None);
+        let marker = Marker {
+            url: String::new(),
+            author: String::new(),
+            custom_color: None,
+            id: MarkerId(p.alloc_id()),
+            start: Tick::ZERO,
+            duration: Tick::ZERO,
+            name: "plain".into(),
+            comment: String::new(),
+            kind: MarkerKind::Comment,
+            color: Label::Rose,
+        };
+        if let Some(q) = p.sequence_mut(seq) {
+            q.markers.push(marker.clone());
+        }
+        assert_eq!(schema_for(&p), 18, "preset markers need no step");
+        let colour = HexColor::parse("#12ABCD").unwrap();
+        let changes: [&dyn Fn(&mut Project); 6] = [
+            &|p| p.custom_colors.push(colour),
+            &|p| {
+                p.custom_color_names.insert(colour, "Review".into());
+            },
+            &|p| p.sequence_mut(seq).unwrap().markers[0].author = "Editor".into(),
+            &|p| p.sequence_mut(seq).unwrap().markers[0].url = "https://example.com".into(),
+            &|p| p.sequence_mut(seq).unwrap().markers[0].custom_color = Some(colour),
+            &|p| p.item_mut(seq).unwrap().custom_label_color = Some(colour),
+        ];
+        for (i, change) in changes.iter().enumerate() {
+            let mut q = p.clone();
+            change(&mut q);
+            assert_eq!(schema_for(&q), MARKER_SCHEMA, "change {i}");
+            let bytes = encode(&q, false);
+            let v: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(v["schema_version"], MARKER_SCHEMA);
+            let l = decode(&bytes).unwrap();
+            assert_eq!((l.schema_version, l.migrated()), (MARKER_SCHEMA, false));
+            assert_eq!(l.project, q, "change {i} round-trips");
+            // what an older build sees: a version it refuses, not a silent loss on save
+            let e = migrate_with(&MIGRATIONS[..17], serde_json::from_slice(&bytes).unwrap(), MARKER_SCHEMA).unwrap_err();
+            assert!(matches!(e, FormatError::TooNew { found: 21, supported: 18 }), "{e}");
+        }
+        // a plain v18 file reads straight into the model, with the new fields empty
+        let plain = encode(&p, false);
+        let l = decode(&plain).unwrap();
+        assert_eq!((l.schema_version, l.migrated()), (18, false));
+        assert_eq!(l.project, p);
+        assert!(!String::from_utf8_lossy(&plain).contains("custom_color"), "plain projects keep their v18 shape");
     }
 
     #[test]

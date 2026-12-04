@@ -4203,3 +4203,66 @@
 	Making a dub pack…	正在制作配音包…
 	The range is in seconds from the start of the sequence	范围以从序列开头起的秒数表示
 	Choose at least one language	请至少选择一种语言
+
+# Edit Marker dialog, Markers panel and project colours (upstream #1435, AV220).
+	Sequence: {name}	序列：{name}
+	Source: {name} (shared source markers)	源：{name}（共享源标记）
+	Source: {name}	源：{name}
+	Marker owner is unavailable	标记所属对象不可用
+	Marker changed or was removed. Reopen it to continue.	标记已更改或删除。请重新打开以继续。
+	Edit Marker	编辑标记
+	Enter a valid HH:MM:SS:FF timecode	请输入有效的 HH:MM:SS:FF 时间码
+	Previous	上一个
+	Next	下一个
+	Range marker	范围标记
+	Notes	备注
+	Add custom color	添加自定义颜色
+	URL	网址
+	Open Link	打开链接
+	Opens this address in your web browser	在网页浏览器中打开此地址
+	Enter a valid HTTP or HTTPS URL without credentials	请输入不含凭据的有效 HTTP 或 HTTPS 网址
+	Time is outside the supported range	时间超出支持的范围
+	A range marker needs a positive duration	范围标记的持续时间必须大于零
+	Comment Marker	注释标记
+	Chapter Marker	章节标记
+	Segmentation Marker	分段标记
+	Web Link	Web 链接
+	Flash Cue Point	闪存提示点
+	Add Custom Color	添加自定义颜色
+	Add color	添加颜色
+	Manage Colors…	管理颜色…
+	Manage Colors	管理颜色
+	Search name, notes, author	搜索名称、备注、作者
+	Search markers	搜索标记
+	No source clip open	未打开源片段
+	No sequence open	未打开序列
+	Select all	全选
+	Select all visible markers	选择所有可见标记
+	Delete selected markers	删除所选标记
+	Color selected markers	更改所选标记的颜色
+	{count} selected	已选择 {count} 个
+	No markers	没有标记
+	No matching markers	没有匹配的标记
+	Chapter	章节
+	Add custom color…	添加自定义颜色…
+	Add and apply	添加并应用
+	Edit Custom Color	编辑自定义颜色
+	Project Colors	项目颜色
+	Save color	保存颜色
+	No saved colors	没有已保存的颜色
+	Edit color	编辑颜色
+	Remove saved color	移除已保存的颜色
+	Editing or removing a swatch leaves assigned colors unchanged.	编辑或移除色板不会更改已分配的颜色。
+	Choose Color…	选择颜色…
+	Choose color with system picker	使用系统取色器选择颜色
+	Enter six hex digits, for example FF80C0.	请输入六位十六进制数，例如 FF80C0。
+	System color picker unavailable: {error}	系统取色器不可用：{error}
+	Color picker	取色器
+	Hex	十六进制
+	Hex color	十六进制颜色
+	Custom Color…	自定义颜色…
+	Edit Marker…	编辑标记…
+	Delete Marker	删除标记
+	Edit Markers	编辑标记
+	Delete Markers	删除标记
+	Remove Custom Color	移除自定义颜色

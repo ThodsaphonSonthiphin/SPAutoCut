@@ -66,6 +66,7 @@ writing them is `crates/format` (`filmcraft-format`); the engine's `file.*` comm
 | 18 | PX5.1 | keyframe eases: the `Spring`, `Steps`, `Wiggle` and `Custom` interpolations and a keyframe's optional `ease` (`spring`, `steps`, `wiggle`, `curve`, `perceptual`); older keyframes have no `ease` and load and save unchanged; no-op step |
 | 19 | AV213 | camera raw Source Settings on media items (`Interpretation::raw`: white balance, exposure, highlights, demosaic quality, output colour space; upstream FilmCraft's schema 18); absent = as the file says; an optional no-op step: only projects with raw settings are written as v19 |
 | 20 | AV215 | Script Project items (`ItemKind::Script`: lines with scene, page and screenplay element, setups with thumbnails and outline colours, linked takes with coverage, row colours, offscreen passages and source-frame marks); an optional no-op step: only projects with a Script item are written as v20 |
+| 21 | AV220 | marker and label properties (upstream FilmCraft's schemas 16 and 17, #1435): `Marker::author`, `Marker::url` and `Marker::custom_color`, `custom_label_color` on project items and clips, and the saved project swatches `Project::custom_colors` / `custom_color_names`; new fields default empty and preset colours stay as they were; an optional no-op step: only projects that use one of them are written as v21, so older builds refuse them instead of dropping them on save |
 
 ### Migrations
 

@@ -1376,6 +1376,9 @@ fn mark_slot(s: &mut Session, p: &Value) -> Result<Value> {
                 it.markers.retain(|mk| !mk.name.starts_with(tapply::SLOT_MARKER));
                 if let Some(k) = kind.filter(|_| !clear) {
                     it.markers.push(Marker {
+                        url: String::new(),
+                        author: String::new(),
+                        custom_color: None,
                         id: MarkerId(ctx.alloc()),
                         start: it.source_in,
                         duration: Tick::ZERO,

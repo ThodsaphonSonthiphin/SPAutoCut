@@ -4562,3 +4562,66 @@
 	Making a dub pack…	吹き替えパックを作成中…
 	The range is in seconds from the start of the sequence	範囲はシーケンスの先頭からの秒数で指定します
 	Choose at least one language	言語を 1 つ以上選択してください
+
+# Edit Marker dialog, Markers panel and project colours (upstream #1435, AV220).
+	Sequence: {name}	シーケンス：{name}
+	Source: {name} (shared source markers)	ソース：{name}（共有ソースマーカー）
+	Source: {name}	ソース：{name}
+	Marker owner is unavailable	マーカーの所有元を利用できません
+	Marker changed or was removed. Reopen it to continue.	マーカーが変更または削除されました。続行するには開き直してください。
+	Edit Marker	マーカーを編集
+	Enter a valid HH:MM:SS:FF timecode	有効なタイムコードを HH:MM:SS:FF 形式で入力してください
+	Previous	前へ
+	Next	次へ
+	Range marker	範囲マーカー
+	Notes	メモ
+	Add custom color	カスタムカラーを追加
+	URL	URL
+	Open Link	リンクを開く
+	Opens this address in your web browser	このアドレスをウェブブラウザーで開きます
+	Enter a valid HTTP or HTTPS URL without credentials	認証情報を含まない有効な HTTP または HTTPS URL を入力してください
+	Time is outside the supported range	時刻が対応範囲外です
+	A range marker needs a positive duration	範囲マーカーのデュレーションは正の値にしてください
+	Comment Marker	コメントマーカー
+	Chapter Marker	チャプターマーカー
+	Segmentation Marker	セグメンテーションマーカー
+	Web Link	Web リンク
+	Flash Cue Point	フラッシュキューポイント
+	Add Custom Color	カスタムカラーを追加
+	Add color	カラーを追加
+	Manage Colors…	カラーを管理…
+	Manage Colors	カラーを管理
+	Search name, notes, author	名前、メモ、作成者を検索
+	Search markers	マーカーを検索
+	No source clip open	ソースクリップが開かれていません
+	No sequence open	シーケンスが開かれていません
+	Select all	すべて選択
+	Select all visible markers	表示中のすべてのマーカーを選択
+	Delete selected markers	選択したマーカーを削除
+	Color selected markers	選択したマーカーのカラーを変更
+	{count} selected	{count} 個選択中
+	No markers	マーカーがありません
+	No matching markers	一致するマーカーがありません
+	Chapter	チャプター
+	Add custom color…	カスタムカラーを追加…
+	Add and apply	追加して適用
+	Edit Custom Color	カスタムカラーを編集
+	Project Colors	プロジェクトカラー
+	Save color	カラーを保存
+	No saved colors	保存済みのカラーがありません
+	Edit color	カラーを編集
+	Remove saved color	保存済みのカラーを削除
+	Editing or removing a swatch leaves assigned colors unchanged.	スウォッチを編集または削除しても、割り当て済みのカラーは変わりません。
+	Choose Color…	カラーを選択…
+	Choose color with system picker	システムのカラーピッカーで選択
+	Enter six hex digits, for example FF80C0.	16進数を6桁入力してください（例：FF80C0）。
+	System color picker unavailable: {error}	システムのカラーピッカーを利用できません：{error}
+	Color picker	カラーピッカー
+	Hex	16進数
+	Hex color	16進数カラー
+	Custom Color…	カスタムカラー…
+	Edit Marker…	マーカーを編集…
+	Delete Marker	マーカーを削除
+	Edit Markers	マーカーを編集
+	Delete Markers	マーカーを削除
+	Remove Custom Color	カスタムカラーを削除

@@ -519,7 +519,18 @@ impl Builder {
         let id = MarkerId(self.p.alloc_id());
         let comment = text.map(|(s, i)| format!("{}{s}:{i}", crate::apply::TEXT_MARKER)).unwrap_or_default();
         if let Some(q) = self.p.sequence_mut(self.seq) {
-            q.markers.push(Marker { id, start: at, duration: Tick::ZERO, name: name.into(), comment, kind: MarkerKind::Chapter, color: Label::Mango });
+            q.markers.push(Marker {
+                url: String::new(),
+                author: String::new(),
+                custom_color: None,
+                id,
+                start: at,
+                duration: Tick::ZERO,
+                name: name.into(),
+                comment,
+                kind: MarkerKind::Chapter,
+                color: Label::Mango,
+            });
             q.markers.sort_by_key(|m| m.start);
         }
     }

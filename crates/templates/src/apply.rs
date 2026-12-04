@@ -538,6 +538,9 @@ fn rebase_keyframes(c: &mut TrackItem, t: &TrackItem, offset: Tick) {
 
 fn slot_marker(p: &mut Project, slot: &Slot, placement: usize, layer: Option<u64>, at: Tick) -> Marker {
     Marker {
+        url: String::new(),
+        author: String::new(),
+        custom_color: None,
         id: MarkerId(p.alloc_id()),
         start: at,
         duration: Tick::ZERO,

@@ -440,6 +440,18 @@ pub struct KeyframeRef {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UiState {
+    /// The Markers panel's scope, search and selection (upstream #1435).
+    #[serde(default)]
+    pub markers_panel: crate::panels::markers_panel::State,
+    /// Open Project Colors dialog (Markers panel ▸ Manage Colors…).
+    #[serde(skip)]
+    pub palette_manager: Option<crate::panels::palette_manager::Draft>,
+    /// Open Edit Marker dialog (double-click a marker, or Edit Marker… in its menu).
+    #[serde(skip)]
+    pub marker_properties: Option<crate::panels::marker_properties::Draft>,
+    /// Open Add Custom Color dialog of a clip or item Label menu.
+    #[serde(skip)]
+    pub custom_label_color: Option<crate::panels::custom_colors::Draft>,
     #[serde(default)]
     pub language: crate::i18n::Language,
     pub tool: Tool,
@@ -1089,6 +1101,10 @@ fn yes() -> bool {
 impl Default for UiState {
     fn default() -> Self {
         Self {
+            markers_panel: Default::default(),
+            palette_manager: None,
+            marker_properties: None,
+            custom_label_color: None,
             language: crate::i18n::Language::default(),
             tool: Tool::Selection,
             mode: Mode::Edit,

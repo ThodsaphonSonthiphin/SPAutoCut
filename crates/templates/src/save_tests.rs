@@ -187,6 +187,9 @@ fn authored(p: &mut Project) -> (ItemId, ClipId, ClipId, ClipId, ItemId) {
         crop.params.insert("right".into(), Param::new(ParamValue::Float(50.0)));
         c.effects.push(crop);
         c.markers.push(filmcraft_project::Marker {
+            url: String::new(),
+            author: String::new(),
+            custom_color: None,
             id: filmcraft_project::MarkerId(9001),
             start: Tick::ZERO,
             duration: Tick::ZERO,
@@ -204,6 +207,9 @@ fn authored(p: &mut Project) -> (ItemId, ClipId, ClipId, ClipId, ItemId) {
         m.params.insert("scale".into(), Param::new(ParamValue::Float(50.0)));
         m.params.insert("position".into(), Param::new(ParamValue::Vec2(Vec2::new(960.0, 540.0))));
         c.markers.push(filmcraft_project::Marker {
+            url: String::new(),
+            author: String::new(),
+            custom_color: None,
             id: filmcraft_project::MarkerId(9002),
             start: Tick::ZERO,
             duration: Tick::ZERO,
