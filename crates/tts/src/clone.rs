@@ -2502,6 +2502,7 @@ mod natural {
                                     agreement: st.agreement,
                                     voice: voice.as_mut().map(|f| f as &mut dyn FnMut(&[f32]) -> Result<f64, TtsError>),
                                     min_similarity: st.min_similarity,
+                                    words: st.words,
                                 };
                                 let (a, c) = heard::read_until_clear_judged(&words, &st.policy, rate, &mut read, &mut hear, &mut judges)?;
                                 checks.push(c);

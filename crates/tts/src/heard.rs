@@ -212,6 +212,58 @@ pub fn score(said: &str, heard: &str) -> Score {
     Score { cer: edits as f64 / a.len() as f64, start_cer, starts }
 }
 
+/// A word is heard wrongly when more than this share of its characters is ([`wrong_words`]):
+/// a third (a respelling the recogniser prefers costs a character or two of a long word).
+pub const WORD_FAILS: f64 = 0.34;
+/// Readings made at most for the sake of a word alone (the word check): a word both
+/// recognisers always write their own way would otherwise cost every reading there is.
+pub const WORD_READINGS: u32 = 3;
+/// What each word still wrong weighs when readings are ranked ([`Try`]'s badness).
+const WORD_BADNESS: f64 = 0.3;
+
+/// Each word of `said` and its error rate in `heard`: the edits of an alignment of the two
+/// texts' comparable characters that fall on the word, over its characters. A recogniser that
+/// joins or splits words differently costs nothing; speech heard that was not said counts half,
+/// against the word it was heard in front of.
+pub fn word_errors(said: &str, heard: &str) -> Vec<(String, f64)> {
+    let (mut a, mut owner, mut words) = (Vec::new(), Vec::new(), Vec::new());
+    for w in said.split_whitespace() {
+        let c = comparable(w);
+        if c.is_empty() || a.len() + c.len() > MAX_COMPARED {
+            continue;
+        }
+        owner.extend(std::iter::repeat_n(words.len(), c.len()));
+        a.extend(c);
+        words.push(w.trim_matches(|c: char| c.is_ascii_punctuation() || c == '।').to_string());
+    }
+    let b = comparable(heard);
+    let mut errs = vec![0.0f64; words.len()];
+    let mut len = vec![0usize; words.len()];
+    for o in &owner {
+        if let Some(l) = len.get_mut(*o) {
+            *l += 1;
+        }
+    }
+    let mut add = |i: usize, e: f64| {
+        if let Some(x) = owner.get(i).and_then(|o| errs.get_mut(*o)) {
+            *x += e;
+        }
+    };
+    for step in align(&a, &b) {
+        match step {
+            Step::Pair(_, _, true) => {}
+            Step::Pair(i, _, false) | Step::Missed(i) => add(i, 1.0),
+            Step::Extra(i) => add(i.min(a.len().saturating_sub(1)), 0.5),
+        }
+    }
+    words.into_iter().zip(errs.iter().zip(&len)).map(|(w, (e, n))| (w, e / (*n).max(1) as f64)).collect()
+}
+
+/// The words of `said` heard wrongly in `heard`: those with an error rate over [`WORD_FAILS`].
+pub fn wrong_words(said: &str, heard: &str) -> Vec<String> {
+    word_errors(said, heard).into_iter().filter(|(_, e)| *e > WORD_FAILS).map(|(w, _)| w).collect()
+}
+
 /// When a reading is clear enough, and how often to try.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -286,6 +338,10 @@ pub struct Try {
     /// What failed the reading: `first`, `second` (the recognisers), `voice`, `signal`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub flagged: Vec<String>,
+    /// The words both recognisers heard wrongly (the word check, [`Judges::words`]): the reading
+    /// may pass all the same, but another is read while there are readings left.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
 }
 
 /// A second recogniser's hearing of a reading.
@@ -307,7 +363,7 @@ impl Try {
             _ => first,
         };
         let voice = self.similarity.filter(|s| *s < min_similarity).map_or(0.0, |s| 0.5 + (min_similarity - s));
-        text + 0.25 * self.signal.len() as f64 + voice
+        text + 0.25 * self.signal.len() as f64 + voice + WORD_BADNESS * self.words.len() as f64
     }
 }
 
@@ -376,12 +432,14 @@ pub struct Strict<'a> {
     /// The voice gate, and the least similarity that passes.
     pub voice: Option<&'a dyn VoiceMatch>,
     pub min_similarity: f64,
+    /// The word check ([`Judges::words`]): needs the second recogniser.
+    pub words: bool,
 }
 
 impl<'a> Strict<'a> {
     /// One recogniser, no voice gate.
     pub fn new(hearer: &'a dyn Hearer, policy: Policy) -> Self {
-        Strict { hearer, policy, second: None, agreement: Agreement::Both, voice: None, min_similarity: 0.0 }
+        Strict { hearer, policy, second: None, agreement: Agreement::Both, voice: None, min_similarity: 0.0, words: false }
     }
 
     /// What the check is, for cache keys and reports: the recogniser, then the second opinion
@@ -393,6 +451,9 @@ impl<'a> Strict<'a> {
         }
         if let Some(v) = self.voice {
             id = format!("{id}, voice {} >= {:.2}", v.id(), self.min_similarity);
+        }
+        if self.words && self.second.is_some() {
+            id = format!("{id}, words");
         }
         id
     }
@@ -408,6 +469,7 @@ impl<'a> Strict<'a> {
             agreement: self.agreement,
             voice: voice.as_mut().map(|f| f as &mut dyn FnMut(&[f32]) -> Result<f64, TtsError>),
             min_similarity: self.min_similarity,
+            words: self.words,
         };
         read_until_clear_judged(text, &self.policy, rate, read, &mut hear, &mut judges)
     }
@@ -422,6 +484,14 @@ pub struct Judges<'a> {
     /// The voice gate: a reading's similarity to the voice (an error: not measured).
     pub voice: Option<&'a mut dyn FnMut(&[f32]) -> Result<f64, TtsError>>,
     pub min_similarity: f64,
+    /// The word check: a reading in which **both** recognisers hear a word wrongly
+    /// ([`wrong_words`]) is read again while there are readings left, even when its error rate
+    /// as a whole passes — one mispronounced word costs little of a long utterance's — up to
+    /// [`WORD_READINGS`] readings, and of the readings made the one with the fewest such words
+    /// is kept. What passes is unchanged:
+    /// a reading with a word still wrong passes as it did, and reports the word. Needs `second`
+    /// (one recogniser's slips alone would read every line four times).
+    pub words: bool,
 }
 
 /// What the strict check found for one utterance.
@@ -453,6 +523,10 @@ pub struct Checked {
     /// What failed the kept reading (empty when it passed).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub flagged: Vec<String>,
+    /// The words of the kept reading that both recognisers heard wrongly (the word check):
+    /// candidates for the pronunciation lexicon ([`crate::lexicon`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
     /// The voice style it was read in and the style reference it was read after (a voice that
     /// keeps references per style, [`crate::styles`]), when not plain.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -498,8 +572,11 @@ pub fn read_until_clear_judged(
         let heard = hear(&r.samples)?;
         let sc = score(text, &heard);
         let first_ok = policy.passes(&sc);
+        // the word check: the first recogniser's wrong words, then the second's opinion of them
+        let check_words = judges.words && judges.second.is_some() && judges.agreement != Agreement::First;
+        let first_words = if check_words { wrong_words(text, &heard) } else { Vec::new() };
         let ask = match judges.agreement {
-            Agreement::Both => !first_ok,
+            Agreement::Both => !first_ok || !first_words.is_empty(),
             Agreement::Either => true,
             Agreement::First => false,
         };
@@ -532,13 +609,25 @@ pub fn read_until_clear_judged(
             flagged.push("signal".to_string());
         }
         let passed = text_ok && voice_ok && sig.is_empty();
-        let t = Try { attempt, seed: r.seed, score: sc, heard, signal: sig, second, similarity, flagged: if passed { Vec::new() } else { flagged } };
+        // wrong for both recognisers (no second opinion this time: nothing is held against it)
+        let words: Vec<String> = match &second {
+            Some(o) if !first_words.is_empty() => {
+                let also = wrong_words(text, &o.heard);
+                first_words.into_iter().filter(|w| also.contains(w)).collect()
+            }
+            _ => Vec::new(),
+        };
+        let clear = passed && words.is_empty();
+        let t = Try { attempt, seed: r.seed, score: sc, heard, signal: sig, second, similarity, flagged: if passed { Vec::new() } else { flagged }, words };
         tries.push(t.clone());
         let bad = t.badness(judges.agreement, min_similarity);
-        if passed || best.as_ref().is_none_or(|(b, _, _, _)| bad < *b) {
+        // a reading that passes over one that does not; then the less bad (fewer wrong words)
+        let better = best.as_ref().is_none_or(|(b, _, _, was)| (passed && !*was) || (passed == *was && bad < *b));
+        if better {
             best = Some((bad, r.samples, t, passed));
         }
-        if passed {
+        // clear, or it passes and enough has been read for the sake of a word
+        if clear || (passed && attempt + 1 >= WORD_READINGS) {
             break;
         }
     }
@@ -556,6 +645,7 @@ pub fn read_until_clear_judged(
         second: t.second.clone(),
         similarity: t.similarity,
         flagged: t.flagged.clone(),
+        words: t.words.clone(),
         style: None,
         tries,
     };
@@ -908,6 +998,93 @@ mod tests {
 
     /// The second opinion: under `both` a reading the first recogniser rejects passes when the
     /// second hears it right; under `either` it needs both; the second is asked only when needed.
+    #[test]
+    fn wrong_words_are_found_whatever_the_spacing() {
+        let said = "അതിനു മുമ്പ് എനിക്യൂബിക്കിന്റെ ഒരു ചെറിയ മെഷീനാണ്.";
+        // a brand name heard as other words
+        assert_eq!(wrong_words(said, "അതിനു മുമ്പ് എനിക്ക് വിവിക്കേണ്ട ഒരു ചെറിയ മെഷീനാണ്"), vec!["എനിക്യൂബിക്കിന്റെ"]);
+        // joined, split and respelled a little: nothing wrong
+        assert!(wrong_words(said, "അതിനുമുമ്പ് എനി ക്യൂബിക്കിന്റെ ഒരുചെറിയ മെഷീൻ ആണ്").is_empty());
+        assert!(wrong_words(said, said).is_empty());
+        // a letter name swallowed between vowels
+        assert_eq!(wrong_words("എ ഐ ഡിറ്റക്ഷനും ഉണ്ട്", "ഐഡിറ്റക്ഷനും ഉണ്ട്"), vec!["എ"]);
+        // a word dropped from the start
+        assert_eq!(wrong_words("ഹായ്, എല്ലാവർക്കും വെൽക്കം.", "എല്ലാവർക്കും വെൽക്കം"), vec!["ഹായ്"]);
+        // a loanword spelled the recogniser's way is under the threshold
+        assert!(wrong_words("നോസിലിന്റെ ടെമ്പറേച്ചർ", "നോസ്സിലിന്റെ ടെമ്പ്രേച്ചർ").is_empty());
+        // nothing heard: every word; nothing said: none; punctuation alone is no word
+        assert_eq!(wrong_words("ഒന്ന് രണ്ട്", "").len(), 2);
+        assert!(wrong_words("", "ഒന്ന്").is_empty() && wrong_words(" , . ", "ഒന്ന്").is_empty());
+        let errs = word_errors("ഒന്ന് രണ്ട്", "ഒന്ന്");
+        assert_eq!(errs.len(), 2);
+        // (the alignment may lend the missing word a character of its neighbour)
+        assert!(errs[0].1 <= WORD_FAILS && errs[1].1 > WORD_FAILS, "{errs:?}");
+        assert_eq!(wrong_words("ഒന്ന് രണ്ട്", "ഒന്ന്"), vec!["രണ്ട്"]);
+        // hostile lengths are bounded
+        let long = "ക ".repeat(5000);
+        assert!(word_errors(&long, &long).len() <= MAX_COMPARED);
+    }
+
+    #[test]
+    fn a_word_wrong_for_both_recognisers_is_read_again() {
+        let text = "ഇതാണ് ബോസ്റ്റൺ ഡൈനാമിക്സിന്റെ സ്പോട്ട് എന്ന റോബോട്ട് നായ, അത് പടികൾ കയറും.";
+        let wrong = "ഇതാണ് ബോസ്റ്റൺ ഡൈനാമിക്സിന്റെ സ്പോട്ട് എന്ന റോബോട്ട് നായ, അത് കുടകൾ കയറും.";
+        let p = Policy::default();
+        assert!(p.passes(&score(text, wrong)), "one word costs little of the utterance");
+        assert_eq!(wrong_words(text, wrong), vec!["പടികൾ"]);
+        // both mishear the word in the first reading and hear the second right
+        let mut read = |attempt| Ok(tone(attempt));
+        let hearing = |x: &[f32]| Ok(if attempt_of(x) >= 1 { text.to_string() } else { wrong.to_string() });
+        let (mut first, mut second) = (hearing, hearing);
+        let mut j = Judges { second: Some(&mut second), words: true, ..Judges::default() };
+        let (audio, c) = read_until_clear_judged(text, &p, RATE, &mut read, &mut first, &mut j).unwrap();
+        assert_eq!((c.takes, c.kept, c.passed, attempt_of(&audio)), (2, 1, true, 1), "{c:?}");
+        assert!(c.words.is_empty() && c.flagged.is_empty());
+        // the first reading passed as it always did, and says which word was wrong
+        assert_eq!(c.tries[0].words, vec!["പടികൾ"]);
+        assert!(c.tries[0].flagged.is_empty());
+        // without the word check the first reading is kept, and the second recogniser not asked
+        let mut asked = 0;
+        let mut counted = |x: &[f32]| {
+            asked += 1;
+            hearing(x)
+        };
+        let mut j = Judges { second: Some(&mut counted), ..Judges::default() };
+        let (_, c) = read_until_clear_judged(text, &p, RATE, &mut |a| Ok(tone(a)), &mut first, &mut j).unwrap();
+        assert_eq!((c.takes, c.kept, asked), (1, 0, 0));
+        assert!(c.words.is_empty());
+        // one recogniser's slip alone is not held against a reading
+        let mut right = |_: &[f32]| Ok(text.to_string());
+        let mut slips = |_: &[f32]| Ok(wrong.to_string());
+        let mut j = Judges { second: Some(&mut right), words: true, ..Judges::default() };
+        let (_, c) = read_until_clear_judged(text, &p, RATE, &mut |a| Ok(tone(a)), &mut slips, &mut j).unwrap();
+        assert_eq!((c.takes, c.passed), (1, true), "{c:?}");
+        assert!(c.words.is_empty());
+        // a word both get wrong in every reading: three readings are made for it (not every one
+        // there is), the reading still passes, and the word is reported
+        let mut always = |_: &[f32]| Ok(wrong.to_string());
+        let mut always2 = |_: &[f32]| Ok(wrong.to_string());
+        let mut j = Judges { second: Some(&mut always2), words: true, ..Judges::default() };
+        let (_, c) = read_until_clear_judged(text, &p, RATE, &mut |a| Ok(tone(a)), &mut always, &mut j).unwrap();
+        assert_eq!((c.takes, c.kept, c.passed), (WORD_READINGS, 0, true), "{c:?}");
+        assert!(WORD_READINGS < p.max_takes);
+        assert_eq!(c.words, vec!["പടികൾ"]);
+        // a reading that fails outright is never kept over one that passes with a word wrong
+        let garbled = "ഹ്മ്";
+        let mut worse = |x: &[f32]| Ok(if attempt_of(x) == 0 { wrong.to_string() } else { garbled.to_string() });
+        let mut worse2 = |x: &[f32]| Ok(if attempt_of(x) == 0 { wrong.to_string() } else { garbled.to_string() });
+        let mut j = Judges { second: Some(&mut worse2), words: true, ..Judges::default() };
+        let (audio, c) = read_until_clear_judged(text, &p, RATE, &mut |a| Ok(tone(a)), &mut worse, &mut j).unwrap();
+        assert_eq!((c.kept, c.passed, attempt_of(&audio)), (0, true, 0), "{c:?}");
+        // the word check needs a second recogniser, and `first` never asks one
+        let mut j = Judges { words: true, ..Judges::default() };
+        let (_, c) = read_until_clear_judged(text, &p, RATE, &mut |a| Ok(tone(a)), &mut always, &mut j).unwrap();
+        assert_eq!((c.takes, c.words.len()), (1, 0));
+        let mut j = Judges { second: Some(&mut always2), words: true, agreement: Agreement::First, ..Judges::default() };
+        let (_, c) = read_until_clear_judged(text, &p, RATE, &mut |a| Ok(tone(a)), &mut always, &mut j).unwrap();
+        assert_eq!((c.takes, c.words.len()), (1, 0));
+    }
+
     #[test]
     fn a_second_opinion_decides_with_the_first() {
         let text = "ഇതാണ് ബോസ്റ്റൺ ഡൈനാമിക്സിന്റെ സ്പോട്ട്.";

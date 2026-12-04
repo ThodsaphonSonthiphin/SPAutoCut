@@ -646,6 +646,8 @@ impl Judges {
             agreement: self.agreement,
             voice: self.voice.as_deref(),
             min_similarity: self.min_similarity,
+            // the word check wherever there is a second opinion (Malayalam)
+            words: self.second.is_some() && self.agreement == tts::heard::Agreement::Both,
         }
     }
 
@@ -1666,8 +1668,12 @@ mod tests {
         };
         let Check::Strict(j) = check_for(&s, "t", &json!({}), &ml()).unwrap() else { panic!("not strict") };
         assert!(j.second.is_some() && j.voice.is_some() && j.agreement == tts::heard::Agreement::Both);
-        assert_eq!(j.id(), "ear v1 + ear v1 (both), voice gate >= 0.30");
+        // with a second opinion the check is also the word check, and says so (the cache keys
+        // checked readings on it)
+        assert_eq!(j.id(), "ear v1 + ear v1 (both), voice gate >= 0.30, words");
+        assert!(j.strict().words);
         assert_eq!(j.first_only().id(), "ear v1", "the earlier check's name: its cache entries are adopted");
+        assert!(!j.first_only().strict().words, "one recogniser alone never holds a word against a reading");
         let Check::Strict(j) = check_for(&s, "t", &json!({"agreement": "first", "voiceGate": false}), &ml()).unwrap() else { panic!("not strict") };
         assert!(j.second.is_none() && j.voice.is_none());
         // English reads under the English policy
