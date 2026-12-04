@@ -1339,3 +1339,30 @@ fn set_param_rejects_curve_coordinate_that_overflows_f32() {
     let bytes = filmcraft_format::encode(&s.project, false);
     filmcraft_format::decode(&bytes).unwrap();
 }
+
+/// Upstream e956fde67 (#5485): Duplicate and Simplify Sequence give the copy its own ids.
+#[test]
+fn a_selection_left_from_a_closed_sequence_copy_never_clears_a_clip_from_the_original() {
+    // both copy the active sequence into a new item and leave the copy open
+    let duplicate = |s: &mut Session| {
+        s.execute("project.select", json!({"items": [s.state.active_sequence.unwrap().0]})).unwrap();
+        let copy = s.execute("edit.duplicate", json!({})).unwrap()["items"][0].as_u64().unwrap();
+        s.execute("sequence.open", json!({"item": copy})).unwrap();
+        ItemId(copy)
+    };
+    let simplify = |s: &mut Session| ItemId(s.execute("sequence.simplify", json!({})).unwrap()["sequence"].as_u64().unwrap());
+    for (name, make_copy) in [("Duplicate", &duplicate as &dyn Fn(&mut Session) -> ItemId), ("Simplify Sequence", &simplify)] {
+        let mut s = demo();
+        let original = s.state.active_sequence.unwrap();
+        let copy = make_copy(&mut s);
+        assert_eq!(s.state.active_sequence, Some(copy), "{name}: the copy is open");
+        let clip = s.active_sequence().unwrap().video_tracks[0].items[0].id;
+        s.state.selection = vec![clip];
+        s.execute("sequence.close", json!({"item": copy.0})).unwrap();
+        assert_eq!(s.state.active_sequence, Some(original), "{name}: closing the copy goes back to the original");
+
+        let before = s.project.sequence(original).unwrap().clone();
+        let _ = s.execute("edit.clear", json!({}));
+        assert_eq!(s.project.sequence(original), Some(&before), "{name}: Clear acted on the original through a clip of the copy");
+    }
+}

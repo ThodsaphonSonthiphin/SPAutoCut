@@ -412,6 +412,20 @@ pub struct ProjectItem {
     pub split: SplitMarks,
 }
 
+impl ItemKind {
+    /// Give every id this item owns a fresh one from `alloc` (a sequence's tracks, clips and the
+    /// rest, see [`Sequence::reassign_ids`]; a media item's markers). References to other project
+    /// items stay. Call it on a copy before the copy joins the project, so it shares no id with
+    /// its source (upstream e956fde67).
+    pub fn reassign_ids(&mut self, alloc: &mut impl FnMut() -> u64) {
+        match self {
+            ItemKind::Media(m) => m.markers.iter_mut().for_each(|mk| mk.id = MarkerId(alloc())),
+            ItemKind::Sequence(seq) => std::sync::Arc::make_mut(seq).reassign_ids(alloc),
+            ItemKind::Script(_) | ItemKind::Subclip { .. } | ItemKind::AdjustmentLayer { .. } | ItemKind::Graphic { .. } => {}
+        }
+    }
+}
+
 impl ProjectItem {
     pub fn as_media(&self) -> Option<&MediaClip> {
         match &self.kind {
@@ -1259,6 +1273,72 @@ impl Sequence {
     }
     pub fn all_tracks_mut(&mut self) -> impl Iterator<Item = &mut Track> {
         self.video_tracks.iter_mut().chain(self.audio_tracks.iter_mut())
+    }
+    /// Give every id this sequence owns a fresh one from `alloc`: tracks (submix and caption
+    /// tracks too), clips, captions, transitions, markers, and clip link and group numbers.
+    /// References between them (transition ends, mixer sends and outputs, multi-camera tracks,
+    /// auto-duck trigger tracks and ducked clips) follow; references to project items stay. Call
+    /// it on a copy before the copy joins the project, so it shares no id with its source.
+    /// [`Project::max_id`] walks the same ids.
+    pub fn reassign_ids(&mut self, alloc: &mut impl FnMut() -> u64) {
+        fn markers(markers: &mut [Marker], alloc: &mut impl FnMut() -> u64) {
+            for m in markers {
+                m.id = MarkerId(alloc());
+            }
+        }
+        let mut tracks: std::collections::HashMap<TrackId, TrackId> = std::collections::HashMap::new();
+        let mut clips: std::collections::HashMap<ClipId, ClipId> = std::collections::HashMap::new();
+        let mut links: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
+        let mut groups: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
+        markers(&mut self.markers, alloc);
+        for t in self.video_tracks.iter_mut().chain(&mut self.audio_tracks).chain(&mut self.submix_tracks) {
+            let id = TrackId(alloc());
+            tracks.insert(t.id, id);
+            t.id = id;
+            for c in &mut t.items {
+                let id = ClipId(alloc());
+                clips.insert(c.id, id);
+                c.id = id;
+                if let Some(l) = &mut c.link {
+                    *l = *links.entry(*l).or_insert_with(&mut *alloc);
+                }
+                if let Some(g) = &mut c.group {
+                    *g = *groups.entry(*g).or_insert_with(&mut *alloc);
+                }
+                markers(&mut c.markers, alloc);
+            }
+        }
+        for t in &mut self.caption_tracks {
+            let id = TrackId(alloc());
+            tracks.insert(t.id, id);
+            t.id = id;
+            for c in &mut t.captions {
+                c.id = ClipId(alloc());
+            }
+        }
+        // ids that belong to nothing in this sequence (a dangling reference) are left as they are
+        let track = |t: &mut TrackId| *t = tracks.get(t).copied().unwrap_or(*t);
+        let clip = |c: &mut ClipId| *c = clips.get(c).copied().unwrap_or(*c);
+        let mixer = |m: &mut MixerStrip| {
+            m.sends.iter_mut().for_each(|s| track(&mut s.target));
+            m.output.iter_mut().for_each(track);
+        };
+        mixer(&mut self.master_mixer);
+        for t in self.video_tracks.iter_mut().chain(&mut self.audio_tracks).chain(&mut self.submix_tracks) {
+            mixer(&mut t.mixer);
+            for tr in &mut t.transitions {
+                tr.id = TransitionId(alloc());
+                tr.from.iter_mut().chain(&mut tr.to).for_each(clip);
+            }
+            // AutoCut's auto-duck names the tracks that trigger it and the clips it ducked
+            if let Some(duck) = &mut t.auto_duck {
+                duck.under.iter_mut().for_each(track);
+                duck.clips.iter_mut().for_each(|d| clip(&mut d.clip));
+            }
+        }
+        for cam in self.multicam.iter_mut().flat_map(|m| &mut m.cameras) {
+            cam.video_track.iter_mut().chain(&mut cam.audio_tracks).for_each(track);
+        }
     }
     pub fn track(&self, id: TrackId) -> Option<&Track> {
         self.all_tracks().find(|t| t.id == id)
@@ -2164,6 +2244,127 @@ fn has_auto_point(e: &EffectInstance) -> bool {
 mod tests {
     use super::*;
     use filmcraft_media::{DemoScene, MediaSource};
+
+    /// Upstream e956fde67 (#5485): a sequence copy gets ids of its own for everything it owns, and
+    /// its references (transition ends, links, groups, mixer sends and outputs, multi-camera
+    /// tracks, and AutoCut's auto-duck tracks and ducked clips) follow them.
+    #[test]
+    fn reassigned_sequence_ids_are_all_new_and_its_references_follow_them() {
+        let (mut p, clip, seq) = demo_project();
+        let rate = FrameRate::FPS_24;
+        let marker = |id: u64| Marker {
+            url: String::new(),
+            author: String::new(),
+            custom_color: None,
+            id: MarkerId(id),
+            start: Tick(0),
+            duration: Tick(0),
+            name: String::new(),
+            comment: String::new(),
+            kind: MarkerKind::Comment,
+            color: Label::Iris,
+        };
+        let mut v = Vec::new();
+        for at in [0, 48] {
+            let mut it = p.make_track_item(clip, TrackKind::Video, rate.tick_of(at), TimeRange::new(Tick(0), rate.tick_of(48)), rate).unwrap();
+            it.markers.push(marker(p.alloc_id()));
+            v.push(it);
+        }
+        let mut a = p.make_track_item(clip, TrackKind::Audio, Tick(0), TimeRange::new(Tick(0), rate.tick_of(48)), rate).unwrap();
+        let (link, group) = (p.alloc_id(), p.alloc_id());
+        (v[0].link, a.link) = (Some(link), Some(link));
+        (v[0].group, v[1].group) = (Some(group), Some(group));
+        let transition = Transition {
+            id: TransitionId(p.alloc_id()),
+            effect: effect::find_effect("opacity").unwrap().instance(),
+            start: rate.tick_of(36),
+            duration: rate.tick_of(24),
+            from: Some(v[0].id),
+            to: Some(v[1].id),
+            align: TransitionAlign::CenterAtCut,
+            reverse: false,
+            sound: None,
+        };
+        let submix = Track::new(TrackId(p.alloc_id()), TrackKind::Audio, "Submix 1".into());
+        let mut captions = CaptionTrack::new(TrackId(p.alloc_id()), "Subtitle".into(), CaptionFormat::Cea608);
+        captions.captions.push(Caption {
+            id: ClipId(p.alloc_id()),
+            start: Tick(0),
+            duration: Tick(TICKS_PER_SECOND),
+            text: "Hello".into(),
+            speaker: None,
+            cue_id: None,
+            settings: String::new(),
+            words: Vec::new(),
+        });
+        let seq_marker = marker(p.alloc_id());
+        let q = p.sequence_mut(seq).unwrap();
+        let ducked = a.id;
+        q.video_tracks[0].items = v;
+        q.video_tracks[0].transitions.push(transition);
+        q.audio_tracks[0].items.push(a);
+        q.audio_tracks[0].mixer.sends.push(TrackSend::new(submix.id));
+        q.audio_tracks[0].mixer.output = Some(submix.id);
+        q.submix_tracks.push(submix);
+        q.caption_tracks.push(captions);
+        q.markers.push(seq_marker);
+        let (v1, a1, a2) = (q.video_tracks[0].id, q.audio_tracks[0].id, q.audio_tracks[1].id);
+        // AutoCut: A2 ducks under A1, and A1's clip is remembered as ducked
+        q.audio_tracks[1].auto_duck = Some(auto_duck::AutoDuck {
+            under: vec![a1],
+            clips: vec![auto_duck::DuckedClip { clip: ducked, base_db: 0.0, signature: 1 }],
+            ..Default::default()
+        });
+        q.multicam = Some(MulticamSource {
+            cameras: vec![Camera { name: "Camera 1".into(), video_track: Some(v1), audio_tracks: vec![a1], enabled: true, source: Some(clip) }],
+            audio: MulticamAudio::default(),
+            sync: String::new(),
+        });
+
+        let original = p.sequence(seq).unwrap().clone();
+        let mut copy = original.clone();
+        copy.reassign_ids(&mut || p.alloc_id());
+
+        // every id the sequence owns, of any kind
+        fn owned(q: &Sequence) -> Vec<u64> {
+            let mut ids: Vec<u64> = q.markers.iter().map(|m| m.id.0).collect();
+            for t in q.all_tracks().chain(&q.submix_tracks) {
+                ids.push(t.id.0);
+                for c in &t.items {
+                    ids.push(c.id.0);
+                    ids.extend(c.markers.iter().map(|m| m.id.0));
+                    ids.extend(c.link.into_iter().chain(c.group));
+                }
+                ids.extend(t.transitions.iter().map(|tr| tr.id.0));
+            }
+            for t in &q.caption_tracks {
+                ids.push(t.id.0);
+                ids.extend(t.captions.iter().map(|c| c.id.0));
+            }
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        }
+        let (old, new) = (owned(&original), owned(&copy));
+        assert_eq!(old.len(), new.len(), "the copy owns as many ids as its source");
+        assert!(new.iter().all(|id| !old.contains(id)), "the copy shares no id with its source");
+        assert!(new.iter().all(|id| *id < p.next_id), "the copy's ids come from the project's allocator");
+
+        let (cv, ca) = (&copy.video_tracks[0], &copy.audio_tracks[0]);
+        let tr = &cv.transitions[0];
+        assert_eq!((tr.from, tr.to), (Some(cv.items[0].id), Some(cv.items[1].id)), "the transition joins the copy's own clips");
+        assert!(cv.items[0].link.is_some() && cv.items[0].link == ca.items[0].link, "linked partners stay linked");
+        assert!(cv.items[0].group.is_some() && cv.items[0].group == cv.items[1].group, "grouped clips stay grouped");
+        let submix = copy.submix_tracks[0].id;
+        assert_eq!((ca.mixer.sends[0].target, ca.mixer.output), (submix, Some(submix)), "sends and outputs reach the copy's submix");
+        let cam = &copy.multicam.as_ref().unwrap().cameras[0];
+        assert_eq!((cam.video_track, cam.audio_tracks.as_slice()), (Some(cv.id), [ca.id].as_slice()), "cameras name the copy's tracks");
+        let duck = copy.audio_tracks[1].auto_duck.as_ref().unwrap();
+        assert_eq!((duck.under.as_slice(), duck.clips[0].clip), ([ca.id].as_slice(), ca.items[0].id), "auto-duck names the copy's track and clip");
+        assert_ne!(copy.audio_tracks[1].id, a2);
+        assert!(copy.all_tracks().flat_map(|t| &t.items).all(|c| c.item == clip), "clips still play their source item");
+        assert_eq!(cam.source, Some(clip), "a camera still names the item it came from");
+    }
 
     fn demo_project() -> (Project, ItemId, ItemId) {
         let mut p = Project::new("Test");
