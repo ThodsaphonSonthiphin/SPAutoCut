@@ -1,0 +1,9 @@
+# The fixed English test script of the steadiness lab (examples/steady_lab.rs): original lines.
+Hi everyone, welcome back to the channel.
+Today we are looking at the Creality K1 Max.
+Before this I was using a small Anycubic machine.
+A flexible fish, Batman, and a flying hero were my first prints.
+In 2014 I bought my first Prusa i3 kit for about $350.
+The nozzle goes up to 220 degrees, and the speed is 600 millimetres per second.
+Is it really that fast? Let's find out.
+Thanks for watching, and I will see you in the next video.

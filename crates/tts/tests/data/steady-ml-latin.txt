@@ -1,0 +1,11 @@
+# Malayalam lines with English words and names left in Latin letters, as scripts often come:
+# the steadiness lab reads them as written and through the pronunciation lexicon
+# (examples/steady_lab.rs, configurations `aslex` and `lex`). Original lines.
+ഇത് Creality-യുടെ K1 Max ആണ്.
+അതിനു മുമ്പ് ഞാൻ Anycubic-ന്റെ ഒരു ചെറിയ printer ആണ് ഉപയോഗിച്ചത്.
+WiFi വഴി phone-ൽ നിന്ന് തന്നെ print സ്റ്റാർട്ട് ചെയ്യാം.
+YouTube-ൽ ഈ video കണ്ടിട്ട് subscribe ചെയ്യാൻ മറക്കല്ലേ.
+Tesla-യുടെ പുതിയ model വളരെ നല്ലതാണ്.
+ഈ camera-യുടെ quality എനിക്ക് ഇഷ്ടപ്പെട്ടു.
+Batman, പിന്നെ ഒരു drone, ഇതൊക്കെ ഞാൻ print ചെയ്തു.
+software update കഴിഞ്ഞപ്പോൾ speed കൂടി.
