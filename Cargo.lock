@@ -2692,6 +2692,7 @@ dependencies = [
  "filmcraft-avi",
  "filmcraft-bitstream",
  "filmcraft-color",
+ "filmcraft-dng",
  "filmcraft-dnx",
  "filmcraft-frame",
  "filmcraft-h264",
