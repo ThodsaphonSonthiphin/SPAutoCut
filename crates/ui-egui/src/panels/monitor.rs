@@ -206,9 +206,11 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
         let draft = crate::frames::draft_playback(playing, scale, app.session.prefs.playback.draft_decode);
         let key = FrameKey { target, frame, size: size_key, revision: rev, draft };
         let project = app.session.project.clone();
+        let speed = if which == Which::Program { app.playback.speed } else { app.source_playback.clock.speed };
+        // while playing, which way: the monitor looks back on the side already played
+        let dir = if playing && speed < 0.0 { -1 } else { 1 };
         if playing {
             let preroll = which == Which::Program && app.playback.preroll.is_some();
-            let speed = if which == Which::Program { app.playback.speed } else { app.source_playback.clock.speed };
             app.frames.schedule_playback(key, rate, scale, &project, speed, preroll);
             if preroll {
                 app.playback.preroll_ready = app.frames.preroll_ready(key, app.playback.speed, rate.frame_at(duration) - 1);
@@ -224,21 +226,26 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
         } else {
             format!("monitor-{prefix}")
         };
+        // How far back a picture is still worth showing while the exact frame is not ready: the
+        // measured picture latency (a slow source shows its newest picture instead of freezing),
+        // behind the playhead in the play direction (in reverse, the pictures still finishing are
+        // above it).
+        let back = crate::frames::Lookback { frames: app.frames.plan_lookback(key.target, rate.as_f64()), dir };
         let (shown, on_screen) = if use_gpu {
             let found = app
                 .frames
                 .get_plan(&key)
                 .map(|p| (key, p))
-                .or_else(|| app.frames.nearest_plan(key, 6))
+                .or_else(|| app.frames.nearest_plan(key, back))
                 .or_else(|| asked.iter().find_map(|k| app.frames.get_plan(k).map(|p| (*k, p))));
             match found {
                 Some((k, plan)) => (app.gpu_present(k, &plan).map(|(id, _)| id), Some(k)),
                 None => (app.gpu.as_ref().and_then(|g| g.texture), app.gpu.as_ref().and_then(|g| g.last_key)),
             }
         } else if grid {
-            cpu_texture_as(app, &ctx, &tex_name, key, &asked, display, true)
+            cpu_texture_as(app, &ctx, &tex_name, key, &asked, display, true, back)
         } else {
-            cpu_texture(app, &ctx, &tex_name, key, &asked, display)
+            cpu_texture_as(app, &ctx, &tex_name, key, &asked, display, false, back)
         };
         let exact = on_screen == Some(key);
         if which == Which::Program {
@@ -274,7 +281,8 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
                 ui.painter().rect_filled(rpic, 0.0, t.monitor_bg);
             }
             let (reference, _) = if mv.transparency_grid {
-                cpu_texture_as(app, &ctx, &format!("monitor-{prefix}-ref-grid"), rkey, &[], DisplayMode::Composite, true)
+                let back = crate::frames::Lookback::backward(6);
+                cpu_texture_as(app, &ctx, &format!("monitor-{prefix}-ref-grid"), rkey, &[], DisplayMode::Composite, true, back)
             } else {
                 cpu_texture(app, &ctx, &format!("monitor-{prefix}-ref"), rkey, &[], DisplayMode::Composite)
             };
@@ -522,9 +530,10 @@ fn asked_before(app: &mut FilmcraftApp, prefix: &str, key: FrameKey, playing: bo
     before
 }
 
-/// A monitor texture from the CPU frame path: the exact frame, else the nearest cached one before
-/// it, else the newest ready one of `asked` (see [`asked_before`]), with the display mode's
-/// channel mapping. Returns the texture and the frame it shows.
+/// A monitor texture from the CPU frame path: the exact frame, else the nearest cached one up to
+/// six frames before it, else the newest ready one of `asked` (see [`asked_before`]), with the
+/// display mode's channel mapping. Returns the texture and the frame it shows. The monitor picture
+/// itself calls [`cpu_texture_as`] with the GPU path's look-back.
 fn cpu_texture(
     app: &mut FilmcraftApp,
     ctx: &egui::Context,
@@ -533,10 +542,12 @@ fn cpu_texture(
     asked: &[FrameKey],
     mode: DisplayMode,
 ) -> (Option<egui::TextureId>, Option<FrameKey>) {
-    cpu_texture_as(app, ctx, name, key, asked, mode, false)
+    cpu_texture_as(app, ctx, name, key, asked, mode, false, crate::frames::Lookback::backward(6))
 }
 
-/// [`cpu_texture`], keeping the frame's alpha when `alpha` is set (the Transparency Grid).
+/// [`cpu_texture`], keeping the frame's alpha when `alpha` is set (the Transparency Grid) and
+/// looking for a stand-in within `back` (in the play direction) instead of six earlier frames.
+#[allow(clippy::too_many_arguments)]
 fn cpu_texture_as(
     app: &mut FilmcraftApp,
     ctx: &egui::Context,
@@ -545,12 +556,13 @@ fn cpu_texture_as(
     asked: &[FrameKey],
     mode: DisplayMode,
     alpha: bool,
+    back: crate::frames::Lookback,
 ) -> (Option<egui::TextureId>, Option<FrameKey>) {
     let found = app
         .frames
         .get(&key)
         .map(|img| (key, img))
-        .or_else(|| (1..=6).map(|d| FrameKey { frame: key.frame.saturating_sub(d), ..key }).find_map(|k| app.frames.get(&k).map(|img| (k, img))))
+        .or_else(|| back.frames_before(key.frame).map(|frame| FrameKey { frame, ..key }).find_map(|k| app.frames.get(&k).map(|img| (k, img))))
         .or_else(|| asked.iter().find_map(|k| app.frames.get(k).map(|img| (*k, img))));
     match found {
         Some((k, img)) => {
