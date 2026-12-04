@@ -453,6 +453,31 @@ fn seconds_p(cmd: &str, p: &Value, key: &str) -> Result<Option<f64>> {
     }
 }
 
+/// The cloned voice the sequence's own narration speaks in: the `clone:` voice of most of its
+/// enabled narration clips on unmuted tracks (ties go to the earliest), so a pack is read by the
+/// voice the video already uses.
+pub(crate) fn narration_voice(project: &Project, seq: &filmcraft_project::Sequence) -> Option<String> {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for t in seq.audio_tracks.iter().filter(|t| !t.muted) {
+        for it in t.items.iter().filter(|i| i.enabled) {
+            let Some(n) = project.narrations.get(&it.item) else { continue };
+            let v = n.voice.trim();
+            if !v.starts_with("clone:") {
+                continue;
+            }
+            if let Some(i) = counts.iter().position(|(name, _)| name == v) {
+                if let Some((_, c)) = counts.get_mut(i) {
+                    *c = c.saturating_add(1);
+                }
+            } else if counts.len() < 64 {
+                counts.push((v.to_string(), 1));
+            }
+        }
+    }
+    let best = counts.iter().map(|(_, c)| *c).max()?;
+    counts.into_iter().find(|(_, c)| *c == best).map(|(v, _)| v)
+}
+
 /// The first natural clone among the user's voices (feature `neural-voices`).
 fn default_voice(dir: Option<&Path>) -> Option<String> {
     #[cfg(feature = "neural-voices")]
@@ -563,7 +588,9 @@ fn job_from(s: &Session, p: &Value, kind: Kind) -> Result<Job> {
     }
     let models = models_dir();
     let voice = match p.get("voice") {
-        None | Some(Value::Null) => settings.voice.clone().or_else(|| default_voice(models.as_deref())).unwrap_or_default(),
+        None | Some(Value::Null) => {
+            settings.voice.clone().or_else(|| narration_voice(&s.project, q)).or_else(|| default_voice(models.as_deref())).unwrap_or_default()
+        }
         Some(Value::String(v)) => v.trim().to_string(),
         Some(_) => return Err(bad(cmd, "`voice` is `clone:<name>`")),
     };

@@ -161,6 +161,23 @@ fn rig(name: &str, texts: &[&str]) -> Rig {
     Rig { s, translator, said, voices }
 }
 
+/// A pack is read by the cloned voice most of the sequence's narration speaks in; built-in
+/// voices don't count, and with none the settings or the first clone decide.
+#[test]
+fn the_narrations_cloned_voice_is_the_default() {
+    let mut r = rig("narration-voice", &["one", "two", "three"]);
+    let seq = r.s.state.active_sequence.unwrap();
+    let ids: Vec<ItemId> = r.s.project.narrations.keys().copied().collect();
+    assert_eq!(ids.len(), 3);
+    assert_eq!(crate::dub::narration_voice(&r.s.project, r.s.project.sequence(seq).unwrap()), None, "built-in voices only");
+    let project = Arc::make_mut(&mut r.s.project);
+    for (i, id) in ids.iter().enumerate() {
+        project.narrations.get_mut(id).unwrap().voice = if i == 1 { "clone:other".into() } else { "clone:main".into() };
+    }
+    let q = r.s.project.sequence(seq).unwrap();
+    assert_eq!(crate::dub::narration_voice(&r.s.project, q).as_deref(), Some("clone:main"));
+}
+
 #[test]
 fn the_language_table_covers_the_defaults() {
     let all = lines::languages();
