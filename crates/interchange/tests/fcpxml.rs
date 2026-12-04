@@ -3,7 +3,7 @@
 
 mod support;
 
-use filmcraft_interchange::{ExportOptions, FcpxmlVersion, Format, detect, import};
+use filmcraft_interchange::{ExportOptions, FcpxmlVersion, Format, Report, detect, import};
 use filmcraft_project::{
     ItemId, ItemKind, Keyframe, Label, Marker, MarkerId, MarkerKind, MediaRef, Param, ParamValue, Project, Sequence, TrackKind, TransitionAlign,
 };
@@ -867,4 +867,174 @@ fn deferred_audio_preserves_encounter_order_with_ordinary_audio() {
         failures.push("a recoverable encounter-order placement reported a false track-cap skip".into());
     }
     assert!(failures.is_empty(), "deferred audio changed encounter-order lanes: {failures:?}");
+}
+
+fn assert_outside_audio_control(seq: &Sequence, report: &Report, expected: &[(String, Tick, Tick, usize)]) {
+    assert_eq!(deferred_audio_lanes(seq).as_slice(), expected, "permanently outside preferences must not move valid neighbours");
+    assert!(seq.audio_tracks.len() <= 256 && seq.video_tracks.len() <= 256);
+    assert!(seq.all_tracks().flat_map(|t| &t.items).all(|i| !i.name.starts_with("Outside ")));
+    assert!(seq.markers.iter().all(|m| !m.name.starts_with("Outside ")));
+    assert!(seq.all_tracks().flat_map(|t| &t.items).flat_map(|i| &i.markers).all(|m| !m.name.starts_with("Outside ")));
+    deferred_audio_pair(seq, "Adjusted");
+    deferred_audio_pair(seq, "Positive lane");
+    assert!(seq.audio_tracks[3].items[0].link.is_none(), "the ordinary audio neighbour must remain unpaired");
+    let cap_failures =
+        report.entries.iter().filter(|e| e.message == "FCPXML Audio lane exceeds the 256-track import limit; clip was skipped").map(|e| e.count).sum::<u32>();
+    assert_eq!(cap_failures, 2, "each outside reference contributes exactly one final diagnostic: {report}");
+}
+
+/// Unlike an in-range collision, a preferred track index of 256 can never fit. Both an ordinary
+/// asset and a deferred reference must leave only their final track-limit warnings.
+#[test]
+fn deferred_audio_outside_the_track_limit_leaves_valid_neighbours() {
+    let (warm, _) = import(prewarm(&deferred_audio_document_at(61, ENCOUNTER_ORDER_REFS, "", false)).as_bytes(), Format::Fcpxml, None).unwrap();
+    let expected = deferred_audio_lanes(deferred_audio_sequence(&warm.project, "M61").1);
+    let outside = r#"
+      <asset-clip ref="av" name="Outside ordinary" lane="-257" offset="3s" duration="2s" srcEnable="audio">
+        <adjust-volume amount="-9dB"/><marker start="1s" value="Outside ordinary marker"/>
+      </asset-clip>
+      <ref-clip ref="m63" name="Outside deferred" lane="-257" offset="3s" duration="2s" srcEnable="audio">
+        <adjust-volume amount="-12dB"/><marker start="1s" value="Outside deferred marker"/>
+      </ref-clip>
+    </ref-clip>"#;
+    assert_eq!(ENCOUNTER_ORDER_REFS.matches("</ref-clip>").count(), 1);
+    let outside_refs = ENCOUNTER_ORDER_REFS.replacen("</ref-clip>", outside, 1);
+    let outside_xml = deferred_audio_document_at(61, &outside_refs, "", false);
+    let prewarmed_outside = prewarm(&outside_xml);
+    for text in [&outside_xml, &prewarmed_outside] {
+        let (imported, report) = import(text.as_bytes(), Format::Fcpxml, None).unwrap();
+        let (_, seq) = deferred_audio_sequence(&imported.project, "M61");
+        assert_outside_audio_control(seq, &report, &expected);
+    }
+}
+
+#[test]
+fn deferred_audio_export_keeps_unmerged_nested_sound_on_its_own_lane() {
+    let refs = r#"
+      <asset-clip ref="av" name="Existing sound" offset="0s" duration="4s" srcEnable="audio"/>
+      <ref-clip ref="m63" name="Restored" offset="0s" duration="4s"/>
+      <asset-clip ref="av" name="Neighbour" offset="6s" duration="1s" srcEnable="video"/>
+    "#;
+    let xml = deferred_audio_document_at(61, refs, "", false);
+    let (imported, _) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    let (id, seq) = deferred_audio_sequence(&imported.project, "M61");
+    deferred_audio_pair(seq, "Restored");
+    assert_eq!(seq.audio_tracks[1].items[0].name, "Restored", "the collision must leave picture and sound on different lanes");
+    let expected = deferred_audio_lanes(seq);
+    let original = [seq.video_tracks.iter().flat_map(|t| &t.items).find(|i| i.name == "Restored").unwrap().clone(), seq.audio_tracks[1].items[0].clone()];
+    let (reopened, text, report) = roundtrip(&imported.project, id, Format::Fcpxml, &ExportOptions::default());
+    assert!(!report.mentions("track import limit"), "{report}");
+    // Separate source selections carry the two lanes (craft-libs ef9a0ee6d4): a ref-clip has no
+    // way to name the model's internal link, so the reopened pair is not linked.
+    let xml = roxmltree::Document::parse_with_options(&text, roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() }).unwrap();
+    let refs = xml.descendants().filter(|e| e.has_tag_name("ref-clip") && e.attribute("name") == Some("Restored")).collect::<Vec<_>>();
+    assert_eq!(refs.len(), 2, "exactly one picture ref and one sound ref must be exported: {text}");
+    let picture = refs.iter().find(|e| e.attribute("lane").is_none()).unwrap();
+    let sound = refs.iter().find(|e| e.attribute("lane") == Some("-2")).unwrap();
+    assert_eq!(picture.attribute("srcEnable"), Some("video"), "an unmerged nested picture must not reintroduce its sound");
+    assert_eq!(sound.attribute("srcEnable"), Some("audio"));
+    assert!(picture.attribute("ref").is_some());
+    assert_eq!(picture.attribute("ref"), sound.attribute("ref"), "both selections must still reference the same nested resource");
+    let again = reopened.project.sequence(only_seq(&reopened)).unwrap();
+    assert_eq!(deferred_audio_lanes(again), expected, "the unmerged picture must not create a second audio reference");
+    let picture = again.video_tracks.iter().flat_map(|t| &t.items).find(|i| i.name == "Restored").unwrap();
+    let sound = again.audio_tracks[1].items.iter().find(|i| i.name == "Restored").unwrap();
+    assert_eq!(picture.item, sound.item);
+    for (before, after) in original.iter().zip([picture, sound]) {
+        assert!(after.link.is_none());
+        assert_eq!(reopened.project.item(after.item).unwrap().name, imported.project.item(before.item).unwrap().name);
+        assert_eq!(
+            (after.start, after.duration, after.source_in, after.speed, after.reverse, after.enabled),
+            (before.start, before.duration, before.source_in, before.speed, before.reverse, before.enabled),
+            "split source selections must retain their timing and state"
+        );
+    }
+    let neighbour = again.video_tracks.iter().flat_map(|t| &t.items).find(|i| i.name == "Neighbour").unwrap();
+    assert_eq!((neighbour.start, neighbour.duration), (Tick(6 * TICKS_PER_SECOND), Tick(TICKS_PER_SECOND)));
+}
+
+/// Unsupported audio effects of deferred audio are reported once its sound is placed, and not at
+/// all when it never is. (Craft's test also covers its per-import report limit, which the fork's
+/// importer does not have: its report caps distinct messages instead.)
+#[test]
+fn deferred_audio_diagnostics_require_final_placed_sound() {
+    let refs = r#"
+      <ref-clip ref="m63" name="Pending" duration="4s"><filter-audio name="Missing deferred filter"/></ref-clip>
+      <title name="Actual omission" offset="5s" duration="1s"/>
+    "#;
+    let xml = deferred_audio_document_at(61, refs, "", false);
+    let leaf = r#"<asset-clip ref="av" name="Real audio" duration="20s"/>"#;
+    let silent = xml.replacen(leaf, r#"<asset-clip ref="av" name="Real audio" duration="20s" srcEnable="video"/>"#, 1);
+    for (text, recovered) in [(&xml, true), (&silent, false)] {
+        let (_, report) = import(text.as_bytes(), Format::Fcpxml, None).unwrap();
+        let count = report.entries.iter().filter(|e| e.message.contains("Missing deferred filter")).map(|e| e.count).sum::<u32>();
+        assert_eq!(count, u32::from(recovered), "only placed audio may report its filter, once: {report}");
+        assert!(report.mentions("<title>"), "{report}");
+    }
+    let filters = r#"<filter-audio name="A"/><filter-audio name="B"/><filter-audio name="Amplify"/>"#;
+    let (_, report) = import(xml.replace(r#"<filter-audio name="Missing deferred filter"/>"#, filters).as_bytes(), Format::Fcpxml, None).unwrap();
+    for name in ["A", "B"] {
+        let message = format!("effect \"{name}\" is not supported and was skipped");
+        assert_eq!(report.entries.iter().find(|e| e.message == message).map(|e| e.count), Some(1), "{report}");
+    }
+    assert!(!report.mentions("\"Amplify\""), "a supported filter is not reported: {report}");
+}
+
+#[test]
+fn deferred_audio_replay_updates_ordinary_video_partners() {
+    for (offset, placed) in [(0, false), (6, true)] {
+        let refs = format!(
+            r#"<gap duration="10s">
+              <ref-clip ref="m63" name="Earlier sound" lane="-256" offset="0s" duration="5s" srcEnable="audio"/>
+              <asset-clip ref="av" name="Ordinary pair" lane="255" offset="{offset}s" duration="3s"/>
+            </gap>"#
+        );
+        let xml = deferred_audio_document_at(61, &refs, "", false);
+        let (imported, _) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+        let (_, seq) = deferred_audio_sequence(&imported.project, "M61");
+        let video = seq.video_tracks.iter().flat_map(|t| &t.items).find(|i| i.name == "Ordinary pair").unwrap();
+        let audio = seq.audio_tracks.iter().flat_map(|t| &t.items).find(|i| i.name == "Ordinary pair");
+        assert_eq!(audio.is_some(), placed, "the earlier deferred sound has first choice of the final lane");
+        assert_eq!(video.link.is_some(), placed, "a displaced ordinary sound must not leave a dangling video link");
+        if let Some(audio) = audio {
+            assert_eq!(audio.link, video.link);
+        }
+    }
+    // The last AV clip initially loses its audio to a collision, then fits after replay moves O1.
+    // Its existing picture must regain the same pair identity.
+    let refs = r#"<gap duration="13s">
+      <ref-clip ref="m63" name="D" lane="-255" offset="0s" duration="5s" srcEnable="audio"/>
+      <asset-clip ref="av" name="O0" lane="-255" offset="0s" duration="10s" srcEnable="audio"/>
+      <asset-clip ref="av" name="O1" lane="-255" offset="9s" duration="3s" srcEnable="audio"/>
+      <asset-clip ref="av" name="O2 pair" lane="255" offset="11s" duration="2s"/>
+    </gap>"#;
+    let xml = deferred_audio_document_at(61, refs, "", false);
+    let (imported, report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    let (_, seq) = deferred_audio_sequence(&imported.project, "M61");
+    assert!(!report.mentions("track import limit"), "{report}");
+    deferred_audio_pair(seq, "O2 pair");
+
+    // No successful replay is available to clear this pair: either there is no pending child, or
+    // the pending child becomes video-only when rebuilt.
+    for silent_child in [false, true] {
+        let pending = if silent_child { r#"<ref-clip ref="m63" name="Silent child" lane="-1" offset="6s" duration="1s" srcEnable="audio"/>"# } else { "" };
+        let refs = format!(
+            r#"<gap duration="10s">
+              <asset-clip ref="av" name="Occupier" lane="-256" offset="0s" duration="5s" srcEnable="audio"/>
+              <asset-clip ref="av" name="Failed pair" lane="255" offset="0s" duration="3s"/>
+              {pending}
+            </gap>"#
+        );
+        let xml = deferred_audio_document_at(61, &refs, "", false).replace(
+            r#"<asset-clip ref="av" name="Real audio" duration="20s"/>"#,
+            r#"<asset-clip ref="av" name="Real audio" duration="20s" srcEnable="video"/>"#,
+        );
+        let (imported, report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+        let (_, seq) = deferred_audio_sequence(&imported.project, "M61");
+        assert!(seq.audio_tracks.iter().flat_map(|t| &t.items).all(|a| a.name != "Failed pair"));
+        let video = seq.video_tracks.iter().flat_map(|t| &t.items).find(|v| v.name == "Failed pair").unwrap();
+        assert!(video.link.is_none(), "an initially unplaced sound has no partner even without a ready replay");
+        let cap_count = report.entries.iter().filter(|e| e.message.contains("Audio lane exceeds")).map(|e| e.count).sum::<u32>();
+        assert_eq!(cap_count, 1, "only the final ordinary placement failed: {report}");
+    }
 }
