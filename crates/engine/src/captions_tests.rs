@@ -373,3 +373,104 @@ fn mcc_export_can_write_a_packet_on_every_frame() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A fresh, empty data directory for one test's caption style presets.
+fn preset_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("fc-caption-style-presets-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn caption_track_styles_copy_paste_and_saved_presets_are_undoable_and_persisted() {
+    let dir = preset_dir("persist");
+    let mut s = demo();
+    s.caption_style_presets.set_dir(&dir);
+    let first = s.execute("captions.newTrack", json!({"name": "First"})).unwrap()["track"].as_u64().unwrap();
+    let second = s.execute("captions.newTrack", json!({"name": "Second"})).unwrap()["track"].as_u64().unwrap();
+    s.execute("playhead.set", json!({"seconds": 1.0})).unwrap();
+    s.execute("captions.add", json!({"track": first, "text": "Keep my timing"})).unwrap();
+    s.execute("playhead.set", json!({"seconds": 4.0})).unwrap();
+    s.execute("captions.add", json!({"track": second, "text": "Also keep mine"})).unwrap();
+    s.execute("captions.setStyle", json!({"track": first, "font": "Inter", "size": 42.0, "color": "#22aaff", "anchor": "top"})).unwrap();
+    let first_style = s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == first).unwrap().style.clone();
+    let second_captions = s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == second).unwrap().captions.clone();
+
+    s.execute("captions.copyStyle", json!({"track": first})).unwrap();
+    s.execute("captions.setStyle", json!({"track": second, "size": 24.0, "anchor": "bottom"})).unwrap();
+    s.execute("captions.pasteStyle", json!({"track": second})).unwrap();
+    let target = s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == second).unwrap();
+    assert_eq!(target.style, first_style);
+    assert_eq!(target.captions, second_captions, "style paste preserves caption text and timing");
+    s.execute("edit.undo", json!({})).unwrap();
+    let target = s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == second).unwrap();
+    assert_eq!(target.style.size, 24.0, "pasting a style is one undo step");
+
+    s.execute("captions.stylePreset.save", json!({"track": first, "name": "Broadcast Blue"})).unwrap();
+    s.execute("captions.setStyle", json!({"track": first, "size": 18.0})).unwrap();
+    s.execute("captions.stylePreset.apply", json!({"track": first, "name": "Broadcast Blue"})).unwrap();
+    assert_eq!(s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == first).unwrap().style, first_style);
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == first).unwrap().style.size, 18.0);
+    let list = s.execute("captions.stylePreset.list", json!({})).unwrap();
+    assert_eq!(list["presets"][0]["name"], "Broadcast Blue");
+
+    let mut loaded = crate::captions::CaptionStyleLibrary::default();
+    loaded.set_dir(&dir);
+    assert_eq!(loaded.find("Broadcast Blue"), Some(first_style));
+    assert!(loaded.delete("Broadcast Blue").unwrap());
+    assert!(loaded.find("Broadcast Blue").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// AutoCut's own caption looks (word-by-word animated captions with keywords, emoji and a
+/// platform safe zone, the horizontal shift) are part of a saved preset: applying it, or loading
+/// it in a later session, gives the whole look back.
+#[test]
+fn caption_style_presets_keep_animated_captions_and_the_horizontal_shift() {
+    let dir = preset_dir("autocut");
+    let mut s = demo();
+    s.caption_style_presets.set_dir(&dir);
+    let track = s.execute("captions.newTrack", json!({"name": "Manglish"})).unwrap()["track"].as_u64().unwrap();
+    s.execute(
+        "captions.setAnimatedStyle",
+        json!({"track": track, "preset": "karaoke", "options": {
+            "wordsPerPage": 5, "keywords": ["chettan", "adipoli"], "emoji": {"adipoli": "🔥"}, "platform": "reels",
+            "pop": 1.2, "position": "top", "panel": true
+        }}),
+    )
+    .unwrap();
+    s.execute("captions.setStyle", json!({"track": track, "xOffset": -0.1})).unwrap();
+    let style = |s: &Session| s.active_sequence().unwrap().caption_tracks.iter().find(|t| t.id.0 == track).unwrap().style.clone();
+    let look = style(&s);
+    let animated = look.animated.clone().expect("animated captions");
+    assert_eq!((animated.keywords.len(), animated.emoji.len(), animated.platform.is_some()), (2, 1, true));
+    assert_eq!(look.x_offset, -0.1);
+    s.execute("captions.stylePreset.save", json!({"track": track, "name": "Reel Karaoke"})).unwrap();
+    s.execute("captions.setAnimatedStyle", json!({"track": track, "preset": "off"})).unwrap();
+    s.execute("captions.setStyle", json!({"track": track, "xOffset": 0.0, "size": 30.0})).unwrap();
+    assert_ne!(style(&s), look);
+    s.execute("captions.stylePreset.apply", json!({"track": track, "name": "Reel Karaoke"})).unwrap();
+    assert_eq!(style(&s), look, "the preset brings back the whole animated look");
+    let mut loaded = crate::captions::CaptionStyleLibrary::default();
+    loaded.set_dir(&dir);
+    assert_eq!(loaded.find("Reel Karaoke"), Some(look), "and so does the saved file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn caption_style_preset_commands_reject_hostile_parameters_without_mutation() {
+    let mut s = demo();
+    s.execute("captions.newTrack", json!({"name": "Hostile test"})).unwrap();
+    let original_style = s.active_sequence().unwrap().caption_tracks[0].style.clone();
+    for name in [String::new(), "x".repeat(101), "line\nbreak".to_string()] {
+        assert!(s.execute("captions.stylePreset.save", json!({"track": "C1", "name": name})).is_err());
+    }
+    assert!(s.execute("captions.stylePreset.save", json!({"track": "C1"})).is_err(), "no name");
+    assert!(s.execute("captions.stylePreset.save", json!({"track": 999_999, "name": "Nowhere"})).is_err(), "no such track");
+    assert!(s.execute("captions.stylePreset.apply", json!({"track": "C1", "name": "missing"})).is_err());
+    assert!(s.execute("captions.stylePreset.delete", json!({"name": "missing"})).is_err());
+    assert!(s.execute("captions.pasteStyle", json!({"track": "C1"})).is_err());
+    assert!(s.caption_style_presets.all().is_empty());
+    assert_eq!(s.active_sequence().unwrap().caption_tracks[0].style, original_style);
+}

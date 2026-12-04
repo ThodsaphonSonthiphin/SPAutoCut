@@ -744,6 +744,10 @@ pub struct Session {
     pub music_preview: music_preview::MusicPreview,
     /// Effect presets (built-in + the user's, persisted in the data directory).
     pub presets: presets::PresetLibrary,
+    /// User-saved caption track styles, persisted in the data directory.
+    pub caption_style_presets: captions::CaptionStyleLibrary,
+    /// Caption style copied for use on another track in this session.
+    pub caption_style_clipboard: Option<filmcraft_project::CaptionStyle>,
     /// Export presets (built-in + the user's, persisted in the data directory) and favourites.
     pub export_presets: export_tools::ExportPresetLibrary,
     /// The export queue (session state, not saved with the project).
@@ -859,6 +863,12 @@ impl Default for Session {
 }
 
 impl Session {
+    /// Changes only when a different document is installed (open, new, revert…), never on an
+    /// ordinary edit: a dialog bound to the open project closes when it changes.
+    pub fn document_epoch(&self) -> u64 {
+        self.document_epoch
+    }
+
     pub fn new(services: Arc<dyn Services>) -> Self {
         Self {
             project: Arc::new(Project::new("Untitled")),
@@ -916,6 +926,8 @@ impl Session {
             soundfonts: Default::default(),
             music_preview: Default::default(),
             presets: Default::default(),
+            caption_style_presets: Default::default(),
+            caption_style_clipboard: None,
             export_presets: Default::default(),
             export_queue: Default::default(),
             stepped: Vec::new(),
@@ -981,6 +993,7 @@ impl Session {
         self.media.set_use_proxies(self.prefs.media.enable_proxies);
         self.shortcuts.set_dir(&cfg.data_dir);
         self.presets.set_dir(&cfg.data_dir);
+        self.caption_style_presets.set_dir(&cfg.data_dir);
         self.export_presets.set_dir(&cfg.data_dir);
         self.use_narration_cache(&cfg.data_dir);
         self.use_redaction_cache(&cfg.data_dir);

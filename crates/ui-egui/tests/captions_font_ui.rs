@@ -1,5 +1,6 @@
-//! Headless UI test of the caption track font picker in the Text panel's Captions tab: picking a
-//! family sets the track style's font, and macOS-private (`.`-prefixed) faces are not offered.
+//! Headless UI test of the caption track style strip in the Text panel's Captions tab: picking a
+//! family sets the track style's font, and macOS-private (`.`-prefixed) faces are not offered; the
+//! Style menu copies a track's style and saves reusable caption style presets.
 
 use std::sync::mpsc::{Sender, channel};
 
@@ -12,16 +13,20 @@ use serde_json::{Value, json};
 struct Driver {
     harness: Harness<'static, FilmcraftApp>,
     tx: Sender<ControlRequest>,
+    // caption style presets are saved in the app data directory; the test's own, removed with it
+    _data: tempfile::TempDir,
 }
 
 impl Driver {
     fn demo() -> Self {
         let mut session = Session::default();
         session.execute("file.openDemoProject", json!({})).expect("demo project");
+        let data = tempfile::tempdir().expect("temp data dir");
+        session.caption_style_presets.set_dir(data.path());
         let (tx, rx) = channel();
         let app = FilmcraftApp::new(session).with_control(rx);
         let harness = Harness::builder().with_size(egui::vec2(1600.0, 980.0)).with_max_steps(10_000).build_eframe(move |_cc| app);
-        let mut d = Driver { harness, tx };
+        let mut d = Driver { harness, tx, _data: data };
         d.frames(4);
         d
     }
@@ -52,6 +57,11 @@ impl Driver {
     fn ids(&mut self, prefix: &str) -> Vec<String> {
         let v = self.ok("ui.elements", json!({"prefix": prefix}));
         v.as_array().unwrap().iter().filter_map(|e| e["id"].as_str().map(str::to_string)).collect()
+    }
+
+    fn style(&mut self, track: u64) -> Value {
+        let r = self.ok("engine.execute", json!({"command": "captions.list", "params": {}}));
+        r["tracks"].as_array().unwrap().iter().find(|t| t["id"] == json!(track)).expect("track")["style"].clone()
     }
 
     fn font(&mut self, track: u64) -> String {
@@ -141,4 +151,54 @@ fn import_captions_button_label_is_legible_in_both_themes() {
         let contrast = (hi + 0.05) / (lo + 0.05);
         assert!(contrast >= 4.5, "{theme}: label {color:?} on {field_bg:?} has contrast {contrast:.2}:1");
     }
+}
+
+/// The Style menu at the start of the strip: Copy and Paste Track Style, and Save Current Style as
+/// Preset…, whose dialog saves the style of the track it was opened for; a saved preset is then
+/// one click away in the same menu. AutoCut's animated captions travel with the preset.
+#[test]
+fn caption_style_menu_copies_and_saves_reusable_styles() {
+    let mut d = Driver::demo();
+    d.ok("ui.set", json!({"workspace": "Captions and Graphics"}));
+    let track = d.ok("engine.execute", json!({"command": "captions.newTrack", "params": {"format": "Subtitle"}}))["track"].as_u64().unwrap();
+    d.ok("engine.execute", json!({"command": "captions.setStyle", "params": {"track": track, "size": 42.0}}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.tab.Captions"}));
+    d.frames(3);
+
+    d.ok("ui.click", json!({"id": "text.captions.style.menu"}));
+    d.frames(2);
+    assert!(d.ids("text.captions.style.copy").iter().any(|id| id == "text.captions.style.copy"), "copy action appears in the style menu");
+    d.ok("ui.click", json!({"id": "text.captions.style.copy"}));
+    d.frames(2);
+    d.ok("engine.execute", json!({"command": "captions.setStyle", "params": {"track": track, "size": 18.0}}));
+    d.ok("ui.click", json!({"id": "text.captions.style.menu"}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.captions.style.paste"}));
+    d.frames(3);
+    assert_eq!(d.style(track)["size"], json!(42.0), "paste restores the copied style");
+
+    d.ok("engine.execute", json!({"command": "captions.setAnimatedStyle", "params": {"track": track, "preset": "karaoke", "options": {"keywords": ["adipoli"], "keepStyle": true}}}));
+    let saved = d.style(track);
+    assert!(saved["animated"].is_object(), "{saved}");
+    d.ok("ui.click", json!({"id": "text.captions.style.menu"}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.captions.style.preset.openSave"}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.captions.style.preset.name"}));
+    d.ok("ui.type", json!({"text": "Broadcast Blue"}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.captions.style.preset.save"}));
+    d.frames(3);
+    assert!(d.ids("text.captions.style.preset.name").is_empty(), "the dialog closes on Save");
+    d.ok("engine.execute", json!({"command": "captions.setAnimatedStyle", "params": {"track": track, "preset": "off"}}));
+    d.ok("engine.execute", json!({"command": "captions.setStyle", "params": {"track": track, "size": 22.0}}));
+    assert_ne!(d.style(track), saved);
+    d.ok("ui.click", json!({"id": "text.captions.style.menu"}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.captions.style.preset.0.apply"}));
+    d.frames(3);
+    assert_eq!(d.style(track), saved, "the saved style, animated captions included, can be applied again");
+    let list = d.ok("engine.execute", json!({"command": "captions.stylePreset.list", "params": {}}));
+    assert_eq!(list["presets"][0]["name"], json!("Broadcast Blue"));
 }

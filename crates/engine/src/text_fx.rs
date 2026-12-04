@@ -44,8 +44,10 @@ fn has_graphic(s: &Session) -> std::result::Result<(), String> {
 }
 
 /// Most keywords and emoji kept, and their longest text.
-const MAX_LIST: usize = 200;
-const MAX_WORD_CHARS: usize = 64;
+pub(crate) const MAX_LIST: usize = 200;
+pub(crate) const MAX_WORD_CHARS: usize = 64;
+/// The longest emoji kept after a word.
+pub(crate) const MAX_EMOJI_CHARS: usize = 8;
 
 /// A colour: `"#rrggbb[aa]"` or `[r, g, b(, a)]` (0–255).
 /// The backing panel `"panel": true` puts behind animated captions: black at 60 %.
@@ -236,7 +238,7 @@ fn set_animated_style(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn emoji_p(v: &Value) -> Option<Vec<WordEmoji>> {
-    let pair = |w: &str, e: &str| WordEmoji { word: short(w), emoji: e.trim().chars().take(8).collect() };
+    let pair = |w: &str, e: &str| WordEmoji { word: short(w), emoji: e.trim().chars().take(MAX_EMOJI_CHARS).collect() };
     let v = match v {
         Value::Null => Vec::new(),
         Value::Object(m) => m.iter().filter_map(|(w, e)| e.as_str().map(|e| pair(w, e))).collect(),
