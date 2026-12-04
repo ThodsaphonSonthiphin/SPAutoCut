@@ -100,3 +100,39 @@ buttons use `craft-ui::layout::fit_toolbar`; commands beyond the available width
 through More, including their selected state and Source/Program routing. A scrolling fallback
 retains all commands if even More cannot fit. `monitor_geometry` checks the painted readouts,
 control bounds, overflow actions and Source drag payloads across monitor widths and themes.
+
+## Export preview
+
+Export includes a seek bar, sequence timecode / last selected frame, Play/Stop, previous/next
+frame and start/end buttons. Space, Left/Right and Shift+I/Shift+O address the sequence while
+Export is open, even if Source previously had focus (an explicit `monitor` parameter still picks
+the monitor, and an agent's `engine.execute` keeps the engine command's own meaning). The
+`export.preview.*` commands work in Export mode only. Dragging the seek bar pauses playback.
+Playback uses the existing sequence audio clock, prefetch and preroll; cached pictures remain
+visible while the next frame renders.
+
+The seek bar and playback respect Entire Source, Source In/Out (inclusive Out), Work Area and
+Custom. Playback stops on the last selected frame (or, in reverse, on the first); Play there
+restarts at the range start. If a range change excludes the playing frame, playback stops at the
+nearest new boundary, including during preroll. Playback and in-range seeks do not show cached
+pictures outside the selected range; explicitly positioned paused-frame inspection is preserved.
+Export does not loop even if Program looping is enabled; the Program preference is preserved.
+Navigation changes the shared sequence playhead without altering clips, marks, export settings,
+dirty state or undo history. Audio-only formats keep audition and navigation controls.
+Entering Export finishes any active editing/recording transport. Preview playback never starts
+mixer automation, multicamera recording or voice-over capture, including with a mixer strip in
+Write mode. The details below the picture (with the Google Photos and YouTube uploads) scroll on
+smaller windows, leaving the Export buttons accessible.
+
+The picture previews sequence composition at reduced resolution with output dimensions/aspect
+and Fit/Fill/Stretch framing. It does not simulate encoder compression, output frame-rate
+conversion, export-only overlays, colour conversion or audio encoding/processing. It auditions
+the sequence mix; the Export Audio checkbox does not mute audition. Rendered-frame monitoring
+during an export job is separate and is not added here.
+
+Automation: `export.preview.seek {frame: i64}`, `.toggle`, `.first`, `.last`, `.stepBack` and
+`.stepForward` are UI commands (`ui.menu.invoke`); the seek widget is `export.preview.scrub`,
+the readout is `export.preview.timecode`. Invalid seek arguments fail without changing state.
+Unit and headless UI regressions cover range boundaries, hostile values, keyboard routing,
+play/stop, stepping, pointer scrubbing, range changes while playing, and preservation of
+project/export state.

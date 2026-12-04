@@ -1089,6 +1089,16 @@ impl FilmcraftApp {
 
     // ---------------------------------------------------------------- playback
 
+    /// Switch to `mode`. Entering Export (a read-only preview) first finishes any editing or
+    /// recording transport: playback, a voice-over take, a mixer automation pass, multicam cuts.
+    pub(crate) fn set_mode(&mut self, mode: state::Mode) {
+        if mode == state::Mode::Export && self.ui.mode != mode {
+            self.stop();
+            self.stop_source();
+        }
+        self.ui.mode = mode;
+    }
+
     pub fn toggle_play(&mut self, speed: f64) {
         if self.playback.playing {
             self.stop();
@@ -1137,15 +1147,18 @@ impl FilmcraftApp {
         self.playback.anchor_tick = self.session.playhead();
         self.playback.audio_seen = (0, now);
         self.start_audio(now);
-        // Audio Track Mixer: an automation pass runs while playing forward in real time
-        if (self.playback.speed - 1.0).abs() < 1e-9 && !self.session.mixrec.active() {
-            let t = self.session.playhead();
-            let _ = self.session.execute("mixer.recordStart", json!({"time": t.0}));
+        // Export preview is read-only: its transport never arms an editing or recording pass.
+        if self.ui.mode != state::Mode::Export {
+            // Audio Track Mixer: an automation pass runs while playing forward in real time
+            if (self.playback.speed - 1.0).abs() < 1e-9 && !self.session.mixrec.active() {
+                let t = self.session.playhead();
+                let _ = self.session.execute("mixer.recordStart", json!({"time": t.0}));
+            }
+            // Multi-Camera view: playing records live cuts (keys 1–9 / clicking angles)
+            panels::multicam::on_play(self);
+            // voice-over: the capture starts with the audio clock
+            panels::voiceover::on_play(self);
         }
-        // Multi-Camera view: playing records live cuts (keys 1–9 / clicking angles)
-        panels::multicam::on_play(self);
-        // voice-over: the capture starts with the audio clock
-        panels::voiceover::on_play(self);
     }
 
     /// Play the last Text to Speech preview (`Session::tts_preview`) on the audio output, stopping
@@ -1328,6 +1341,22 @@ impl FilmcraftApp {
         if !self.playback.playing {
             return;
         }
+        // Export: a range edit can leave the playing frame outside the range, in either playback
+        // direction and even while preroll waits. Stop at the nearest new boundary before the old
+        // clock or buffered audio moves on.
+        if self.ui.mode == state::Mode::Export
+            && let Some((first, last)) = panels::export_mode::preview_bounds(self)
+        {
+            let rate = self.session.sequence_rate();
+            let frame = rate.frame_at(self.session.playhead());
+            let bounded = frame.max(first).min(last);
+            if frame != bounded {
+                self.stop();
+                self.session.set_playhead(rate.tick_of(bounded));
+                ctx.request_repaint();
+                return;
+            }
+        }
         let now = ctx.input(|i| i.time);
         if let Some(since) = self.playback.preroll {
             let since = if since < 0.0 { now } else { since };
@@ -1395,25 +1424,34 @@ impl FilmcraftApp {
         let t = self.playback.anchor_tick + Tick::from_seconds_f64(elapsed * self.playback.speed);
         let seq = self.session.active_sequence();
         let dur = seq.map(|q| q.duration()).unwrap_or_default();
-        let (lo, hi) = if self.playback.looping {
+        // Export's preview plays the export range once: no loop (the Program preference is
+        // kept), no stop-at, and it stops on the range's last (or, in reverse, first) frame.
+        let exporting = self.ui.mode == state::Mode::Export;
+        let looping = self.playback.looping && !exporting;
+        let (lo, hi) = if exporting {
+            panels::export_mode::preview_bounds(self)
+                .map(|(first, last)| (rate.tick_of(first), rate.tick_of(last.saturating_add(1))))
+                .unwrap_or((Tick::ZERO, dur))
+        } else if looping {
             (seq.and_then(|q| q.mark_in).unwrap_or(Tick::ZERO), seq.and_then(|q| q.mark_out).map(|o| o + rate.frame_duration()).unwrap_or(dur))
         } else {
             (Tick::ZERO, dur)
         };
-        if let Some(end) = self.playback.stop_at.filter(|e| t >= *e && self.playback.speed > 0.0 && !self.playback.looping) {
+        let reverse_end = if exporting { lo } else { Tick::ZERO };
+        if let Some(end) = self.playback.stop_at.filter(|e| !exporting && t >= *e && self.playback.speed > 0.0 && !looping) {
             self.session.set_playhead(self.playback.rest_at.unwrap_or(end));
             self.stop();
-        } else if t >= hi && self.playback.speed > 0.0 && (self.playback.looping || !self.session.voiceover.recording()) {
+        } else if t >= hi && self.playback.speed > 0.0 && (exporting || looping || !self.session.voiceover.recording()) {
             // a voice-over take keeps playing (and recording) into the empty timeline past the end
-            if self.playback.looping {
+            if looping {
                 self.session.set_playhead(lo);
                 self.play(self.playback.speed);
             } else {
                 self.session.set_playhead(hi - rate.frame_duration());
                 self.stop();
             }
-        } else if t <= Tick::ZERO && self.playback.speed < 0.0 {
-            self.session.set_playhead(Tick::ZERO);
+        } else if t <= reverse_end && self.playback.speed < 0.0 {
+            self.session.set_playhead(reverse_end);
             self.stop();
         } else {
             self.session.set_playhead(t);
