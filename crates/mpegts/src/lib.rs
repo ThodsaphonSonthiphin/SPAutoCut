@@ -137,6 +137,11 @@ pub enum Codec {
     Mpeg2Video,
     H264,
     Hevc,
+    /// MPEG-4 Part 2 visual (ISO/IEC 14496-2), stream type 0x10. Identified, not decoded.
+    Mpeg4Part2,
+    /// AV1 (stream type 0x06 with the registration descriptor "AV01", Carriage of AV1 in MPEG-2
+    /// TS). Identified; its access units are not split out yet.
+    Av1,
     /// MPEG-1/2 audio (layers I-III; the layer is in each frame header).
     MpegAudio,
     /// AAC in ADTS frames.
@@ -146,6 +151,9 @@ pub enum Codec {
     Ac3,
     Eac3,
     Dts,
+    /// Opus (stream type 0x06 with the registration descriptor "Opus", the Opus transport draft).
+    /// Identified; its access units are not split out yet.
+    Opus,
     TrueHd,
     /// Blu-ray / AVCHD LPCM (a 4-byte header per PES packet, big-endian samples).
     LpcmBluray,
@@ -163,12 +171,15 @@ impl Codec {
             Codec::Mpeg2Video => "MPEG-2 Video".into(),
             Codec::H264 => "H.264".into(),
             Codec::Hevc => "HEVC".into(),
+            Codec::Mpeg4Part2 => "MPEG-4 Part 2".into(),
+            Codec::Av1 => "AV1".into(),
             Codec::MpegAudio => "MPEG Audio".into(),
             Codec::AacAdts => "AAC (ADTS)".into(),
             Codec::AacLatm => "AAC (LATM)".into(),
             Codec::Ac3 => "AC-3".into(),
             Codec::Eac3 => "E-AC-3".into(),
             Codec::Dts => "DTS".into(),
+            Codec::Opus => "Opus".into(),
             Codec::TrueHd => "Dolby TrueHD".into(),
             Codec::LpcmBluray => "LPCM (Blu-ray)".into(),
             Codec::LpcmDvd => "LPCM (DVD)".into(),
@@ -178,10 +189,17 @@ impl Codec {
     }
     pub fn kind(&self) -> Kind {
         match self {
-            Codec::Mpeg1Video | Codec::Mpeg2Video | Codec::H264 | Codec::Hevc => Kind::Video,
-            Codec::MpegAudio | Codec::AacAdts | Codec::AacLatm | Codec::Ac3 | Codec::Eac3 | Codec::Dts | Codec::TrueHd | Codec::LpcmBluray | Codec::LpcmDvd => {
-                Kind::Audio
-            }
+            Codec::Mpeg1Video | Codec::Mpeg2Video | Codec::H264 | Codec::Hevc | Codec::Mpeg4Part2 | Codec::Av1 => Kind::Video,
+            Codec::MpegAudio
+            | Codec::AacAdts
+            | Codec::AacLatm
+            | Codec::Ac3
+            | Codec::Eac3
+            | Codec::Dts
+            | Codec::Opus
+            | Codec::TrueHd
+            | Codec::LpcmBluray
+            | Codec::LpcmDvd => Kind::Audio,
             Codec::Subtitle(_) => Kind::Subtitle,
             Codec::Unknown(_) => Kind::Other,
         }

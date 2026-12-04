@@ -37,7 +37,10 @@ let au: Vec<u8> = file.read_unit(&bytes, v, 0)?;      // the first access unit
   stream 1 split by sub-stream id. Garbage resynchronises on the next pack or PES start code.
 - **Streams**: MPEG-1/2 video, H.264, HEVC, MPEG audio, AAC (ADTS, LATM/LOAS), AC-3, E-AC-3,
   DTS, TrueHD, Blu-ray LPCM, DVD LPCM (format from the sub-stream header), PGS / DVB / teletext
-  subtitles; ISO 639 language from the PMT.
+  subtitles; ISO 639 language from the PMT. MPEG-4 Part 2 (stream type 0x10), Opus and AV1
+  (0x06 with the "Opus" / "AV01" registration descriptor) are identified, so a player can list
+  them as unsupported; their units are PES packets (craft-libs `1ab3eb3c99` also splits Opus
+  access units by their control headers and rewrites AV1 to low-overhead OBUs: not ported yet).
 - **Access units**, found while the file is scanned (one pass, streaming; only a few bytes of
   each stream are buffered):
   - MPEG-1/2 video: a coded frame — a frame picture, or two field pictures (paired by

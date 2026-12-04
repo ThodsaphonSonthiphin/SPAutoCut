@@ -253,6 +253,7 @@ pub(crate) fn codec_of(stream_type: u8, desc: &[u8], hdmv: bool) -> Codec {
         0x02 => Codec::Mpeg2Video,
         0x03 | 0x04 => Codec::MpegAudio,
         0x0F => Codec::AacAdts,
+        0x10 => Codec::Mpeg4Part2,
         0x11 => Codec::AacLatm,
         0x1B => Codec::H264,
         0x24 => Codec::Hevc,
@@ -265,6 +266,10 @@ pub(crate) fn codec_of(stream_type: u8, desc: &[u8], hdmv: bool) -> Codec {
         0x87 => Codec::Eac3,
         0x90 if hdmv => Codec::Subtitle("PGS subtitles"),
         0x92 if hdmv => Codec::Subtitle("Text subtitles"),
+        // the registration descriptors of the Opus transport draft and of Carriage of AV1 in
+        // MPEG-2 TS
+        0x06 if reg == Some(*b"Opus") => Codec::Opus,
+        0x06 if reg == Some(*b"AV01") => Codec::Av1,
         0x06 => {
             if tags.contains(&0x6A) || reg == Some(*b"AC-3") {
                 Codec::Ac3
@@ -754,5 +759,25 @@ mod dup_tests {
         assert!(!g.is_dup(&pk(false, true)), "adaptation-only packets are never dropped");
         assert!(!g.is_dup(&pk(true, false)), "payload A with CC=3 after the restart is new");
         assert!(g.is_dup(&pk(true, false)), "a real repeat is still dropped");
+    }
+}
+
+#[cfg(test)]
+mod codec_of_tests {
+    use super::*;
+
+    /// Opus and AV1 (stream type 0x06 with their registration descriptors) and MPEG-4 Part 2 (0x10)
+    /// are named, so a file holding them lists them as unsupported instead of dropping them.
+    #[test]
+    fn opus_av1_and_mpeg4_part2_are_identified() {
+        let reg = |id: &[u8; 4]| [&[5u8, 4][..], id].concat();
+        assert_eq!(codec_of(0x06, &reg(b"Opus"), false), Codec::Opus);
+        assert_eq!(codec_of(0x06, &reg(b"AV01"), false), Codec::Av1);
+        assert_eq!(codec_of(0x10, &[], false), Codec::Mpeg4Part2);
+        assert_eq!((Codec::Opus.kind(), Codec::Av1.kind(), Codec::Mpeg4Part2.kind()), (crate::Kind::Audio, crate::Kind::Video, crate::Kind::Video));
+        // other private data, and a registration cut short, stay as before
+        assert_eq!(codec_of(0x06, &reg(b"AC-3"), false), Codec::Ac3);
+        assert_eq!(codec_of(0x06, &[5, 4, b'O', b'p'], false), Codec::Unknown(6));
+        assert_eq!(codec_of(0x06, &[], false), Codec::Unknown(6));
     }
 }

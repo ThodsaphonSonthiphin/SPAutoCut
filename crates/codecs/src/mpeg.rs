@@ -121,6 +121,15 @@ fn vkind(c: &Codec) -> Option<VKind> {
     }
 }
 
+/// Why a stream of codec `c` in a transport or program stream does not play: Opus and AV1 have
+/// decoders, but their access units are not split out of these containers yet.
+fn no_decoder_reason(c: &Codec) -> &'static str {
+    match c {
+        Codec::Opus | Codec::Av1 => "FilmCraft does not read it from this container yet",
+        _ => "FilmCraft has no decoder for it",
+    }
+}
+
 fn audio_supported(c: &Codec) -> bool {
     matches!(c, Codec::MpegAudio | Codec::AacAdts | Codec::AacLatm | Codec::LpcmBluray | Codec::LpcmDvd | Codec::Ac3 | Codec::Eac3)
 }
@@ -262,7 +271,7 @@ impl MpegSource {
                     }
                 }
                 None => {
-                    src.unsupported_video = Some(format!("{} video in {} (FilmCraft has no decoder for it)", st.codec.name(), file.format.name()));
+                    src.unsupported_video = Some(format!("{} video in {} ({})", st.codec.name(), file.format.name(), no_decoder_reason(&st.codec)));
                     src.info.video = Some(VideoStreamInfo {
                         width: 0,
                         height: 0,
@@ -507,7 +516,7 @@ impl MpegSource {
         let st = &file.streams[ai];
         let codec_name = st.codec.name();
         if !audio_supported(&st.codec) || st.units.is_empty() {
-            let why = format!("{codec_name} audio in {} (FilmCraft has no decoder for it)", file.format.name());
+            let why = format!("{codec_name} audio in {} ({})", file.format.name(), no_decoder_reason(&st.codec));
             return self.audio_unsupported(&codec_name, why);
         }
         let first = match file.read_unit(&self.bytes, ai, 0) {

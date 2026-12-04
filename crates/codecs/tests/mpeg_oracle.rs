@@ -709,3 +709,36 @@ fn generate_fixtures() {
         });
     }
 }
+
+/// MPEG-4 Part 2 video and Opus audio in a transport stream (ffmpeg's muxer: stream type 0x10, and
+/// 0x06 with the "Opus" registration descriptor) were both unknown, so the file did not open at
+/// all. Now it opens with both listed as unsupported, saying why, instead of failing or playing
+/// nothing silently.
+#[test]
+fn mpeg4_part2_and_opus_in_ts_are_listed_as_unsupported() {
+    let ff = filmcraft_testkit::require_ffmpeg!();
+    let args = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=64x64:rate=10:duration=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=d=1:sample_rate=48000",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "libopus",
+        "-f",
+        "mpegts",
+    ];
+    let f = fixture(&ff, "ts_mpeg4_opus.ts", &args).expect("could not write the fixture");
+    let src = open(&f);
+    let info = src.info();
+    let v = info.video.as_ref().expect("the video stream is listed");
+    assert_eq!(v.codec, "MPEG-4 Part 2 (unsupported)");
+    assert_eq!(info.audio().map(|a| a.codec.as_str()), Some("Opus (unsupported)"));
+    let e = src.video_frame(filmcraft_media::FrameRequest::full(filmcraft_time::Tick::ZERO)).map(|_| ()).unwrap_err().to_string();
+    assert!(e.contains("MPEG-4 Part 2"), "{e}");
+}
