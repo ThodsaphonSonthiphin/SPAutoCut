@@ -1424,7 +1424,7 @@ pub struct Reading {
     pub max_pause_ms: u32,
     /// The wobble of each utterance's pitch about its own trend is brought down to the wobble of
     /// the speaker's own speech in the reference clip (`filmcraft_audio_dsp::prosody::steadying`;
-    /// an utterance that wobbles no more than he does is left exactly as read). The vocoder adds
+    /// an utterance that wobbles no more than the speaker does is left exactly as read). The vocoder adds
     /// about a quarter to a low voice's wobble.
     pub steady: bool,
 }
@@ -1433,9 +1433,9 @@ pub struct Reading {
 /// second ("Malayalam read aloud runs about 5–6").
 pub const BRISK_RATE: (f64, f64) = (4.6, 6.0);
 /// The speaker's own pace ([`Reading::natural`]): IndicF5 is given the time the reference's
-/// speaker takes (the measured owner: 3.5 syllables a second with his pauses), within a guard
+/// speaker takes (the measured owner: 3.5 syllables a second with their pauses), within a guard
 /// against estimates that are far off. Measured (`docs/malayalam-narration.md`, "Steadiness,
-/// pronunciation and naturalness"): his pauses and a wider pitch range, and on the readings'
+/// pronunciation and naturalness"): the speaker's pauses and a wider pitch range, and on the readings'
 /// usual seed fewer swallowed words — but on another seed more lost sentence starts, so it is
 /// offered, not the default.
 pub const NATURAL_RATE: (f64, f64) = (3.0, 6.0);
@@ -3714,7 +3714,7 @@ pub(crate) mod tests {
         // a style's intonation and the steadying are one pass: the range widens, the wobble does not
         let both = malayalam_voice::reshape_steadied(&shaky, rate, 1.3, 0.0, 0.9, Some(20.0));
         assert!(both.len() == shaky.len() && both.iter().all(|v| v.is_finite()));
-        // the speaker's own wobble: measured from his clip, within sane bounds, a default without one
+        // the speaker's own wobble: measured from their clip, within sane bounds, a default without one
         let own = malayalam_voice::own_wobble(&voice(30.0), rate);
         assert!((18.0..=40.0).contains(&own), "{own}");
         assert_eq!(malayalam_voice::own_wobble(&[0.0; 24_000], rate), malayalam_voice::OWN_WOBBLE_CENTS);

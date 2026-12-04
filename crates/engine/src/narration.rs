@@ -510,7 +510,7 @@ pub(crate) fn hear_malayalam_second(
 }
 
 /// The least similarity of a reading to its voice's sample that passes the voice gate: the
-/// owner's cloned readings measured against his sample (crate README of `filmcraft-speech`,
+/// owner's cloned readings measured against their sample (crate README of `filmcraft-speech`,
 /// "The voice gate") sit well above it; a reading that came out as someone else falls under it.
 pub const MIN_VOICE_SIMILARITY: f64 = 0.3;
 

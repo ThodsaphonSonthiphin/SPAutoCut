@@ -18,7 +18,7 @@
 //! - **Styles** ([`styles`]): IndicF5 candidates sorted by delivery — calm, plain,
 //!   conversational, warm, excited, amazed, curious — from their prosody (pitch range and
 //!   movement, energy variation, syllable rate, pitch level, the final contour) against the
-//!   speaker's own spread over all his candidates.
+//!   speaker's own spread over all their candidates.
 //!
 //! The models are the caller's ([`Models`]): pure functions here, tested on synthetic audio.
 

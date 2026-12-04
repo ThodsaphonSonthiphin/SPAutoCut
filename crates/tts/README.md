@@ -172,11 +172,11 @@ clip behaviour: `crates/engine/src/narration.rs`.
     vocoder's floor is too loud for the plain silence trim). **Steadied**: the wobble of each
     utterance's pitch about its own trend is brought down to the wobble of the speaker's own
     speech in the reference clip (`filmcraft_audio_dsp::prosody::steadying`, in the same
-    overlap-add pass as a style's expressiveness; an utterance that wobbles no more than he does
+    overlap-add pass as a style's expressiveness; an utterance that wobbles no more than the speaker does
     is left bit for bit) — Vocos alone adds a quarter to this speaker's wobble.
     `Reading::before_steady()` is the reading before both and `Reading::natural()` the default
     at the speaker's own pace (the time the reference's speaker takes, held within 3–6 syllables
-    a second: his pauses and a wider pitch range, but measured no better for the words, so it is
+    a second: the speaker's pauses and a wider pitch range, but measured no better for the words, so it is
     offered, not the default); `FILMCRAFT_ML_READING=old` or `=natural` reads with them
     (`Reading::in_use`), the old one finding its cached readings again. The
     reference's words reach IndicF5 as written (Malayalam through the Malayalam front end,
@@ -292,7 +292,7 @@ clip behaviour: `crates/engine/src/narration.rs`.
     (`Candidate::ends_sentence`, from `sentence_edges`) measured for prosody
     (`filmcraft_audio_dsp::prosody::expressiveness`: pitch level, range and movement, energy
     variation, syllable rate, final contour), placed on the speaker's own scale (`norms`: robust
-    median and spread over his candidates, pulled towards `PRIORS` — his measured speech — with
+    median and spread over the speaker's candidates, pulled towards `PRIORS` — the speaker's measured speech — with
     the weight of four candidates), scored per delivery (`scores`: calm, plain, conversational,
     warm, excited, amazed, curious; the rules in the module docs) and shared out by a softmax
     (`assess`: the style and its confidence); `pick` lists the best per style (share × the
@@ -603,7 +603,7 @@ held-out speech is mostly that session's microphone and room: similarity follows
 as well as the voice. So the library holds no clearly better recording of the speaker: a
 purpose-made one is the way to a better clone ([docs/voice-recording.md](../../docs/voice-recording.md)).
 
-## Delivery styles: the author's clips and his narrations (measured 2026-10-28)
+## Delivery styles: the author's clips and narrations (measured 2026-10-28)
 
 **How flat is the synthesis?** `filmcraft-cli voice prosody` (`filmcraft_audio_dsp::prosody`,
 24 kHz) on five IndicF5 narrations of the 3D Printing Saga (`Narration 1, 2, 3, 10, 20.wav`) and
@@ -614,12 +614,12 @@ five stretches of the author's own Malayalam (`IMG_3337.MOV` 56.1–63.7 s, `IMG
 | | pitch | range (10–90 %) | movement | energy variation | syllable rate | voiced |
 |---|---|---|---|---|---|---|
 | narrations | 91 Hz | **3.0 st** (2.5–3.8) | 12.4 st/s | 4.7 dB | 4.4 /s | 0.60 |
-| his speech | 92 Hz | **4.0 st** (3.1–4.4) | 9.9 st/s | 4.1 dB | 4.4 /s | 0.66 |
+| the speaker's speech | 92 Hz | **4.0 st** (3.1–4.4) | 9.9 st/s | 4.1 dB | 4.4 /s | 0.66 |
 
-The narrations' intonation is about a quarter narrower than his speech — and than the very clip
+The narrations' intonation is about a quarter narrower than the speaker's speech — and than the very clip
 they continue (4.2 st) — at the same pace, while their pitch wobbles more from one 50 ms to the
 next (movement) and their syllables vary more in level: flat phrasing over a busier surface. Over
-all 29 of his candidates (run 2 below) the range centre is 4.05 st.
+all 29 of the speaker's candidates (run 2 below) the range centre is 4.05 st.
 
 **Reshaped** (`--range 1.3,1.6 --hear`, `target/agent-prosody/samples/`): `Narration 1.wav`
 3.0 → 3.5 (1.3) and 4.4 st (1.6), `Narration 3.wav` 3.8 → 4.7 and 5.9 st; the words heard again
@@ -627,19 +627,19 @@ by both Malayalam models differ from what they heard in the original by a charac
 of 0.02–0.07 (the same model hearing two readings of one line differs by about as much), so the
 words survive; the length is unchanged.
 
-**His clips, sorted by delivery** (`voice styles` over the Google Photos cache and the AutoCut
+**The speaker's clips, sorted by delivery** (`voice styles` over the Google Photos cache and the AutoCut
 projects' media: 1046 files, 1012 clips with sound, 744 minutes, 24 minutes on an M3 Max with the
-hearing). Against the voice's reference alone, his 3D-printing voice-overs and the current
+hearing). Against the voice's reference alone, the speaker's 3D-printing voice-overs and the current
 reference's own source clip scored only 0.72–0.84 (another room and microphone), so five
-stretches of them were given as `--speaker-ref` and the check kept at 0.80: his Malayalam clips
+stretches of them were given as `--speaker-ref` and the check kept at 0.80: the speaker's Malayalam clips
 then scored 0.84–0.94 at best; the other clips over 0.80 were English (English recordings of
-his, and `Every Robot I_ve Met - Pro.mp4`, a copy of an AutoCut render — the cloned voice — that
-the render check does not know), and English is not taken. His Malayalam turned up in eight clips — `IMG_3337.MOV` and `IMG_3338.MOV` (the clone's
+the speaker's, and `Every Robot I_ve Met - Pro.mp4`, a copy of an AutoCut render — the cloned voice — that
+the render check does not know), and English is not taken. The speaker's Malayalam turned up in eight clips — `IMG_3337.MOV` and `IMG_3338.MOV` (the clone's
 session), `20250729-124548.mov` (the current reference's), the voice-overs `IMG_4184.MOV`,
 `IMG_4185.MOV` and `IMG_4188.MOV`, a 3D-printing walk-through `copy_FAA0F66C-….mov` (273 s) and
 `IMG_5479.MOV` (15 s: its words do not say whose voice it is — listen); `IMG_4189.MOV` (0.78 at best) and `20250729-122424.mov` (no whole phrase ending at
 a sentence end) gave none. 34 candidates (whole phrases, 6–12 s, ending at a sentence end; 29
-more did not end at one) on his scale — range 3.9 ± 1.0 st, movement 9.4 ± 2.0 st/s, energy
+more did not end at one) on the speaker's scale — range 3.9 ± 1.0 st, movement 9.4 ± 2.0 st/s, energy
 variation 4.2 ± 1.2 dB, 4.8 ± 0.6 syllables/s — the best per style:
 
 | style | clip | seconds | confidence | the two models agree | why |
@@ -647,32 +647,32 @@ variation 4.2 ± 1.2 dB, 4.8 ± 0.6 syllables/s — the best per style:
 | excited | `IMG_3338.MOV` | 149.9–158.0 | 0.95 | 0.80 | range 4.6 st, energy variation 5.8 dB, 5.5 syllables/s |
 | amazed | `20250729-124548.mov` | 44.0–51.2 | 0.95 | 0.84 | range 5.1 st at 99 Hz, 3.4 syllables/s |
 | curious | `IMG_4184.MOV` | 34.9–42.4 | 0.97 | 0.63 | ends 8.9 st up (a continuation rise as much as a question: listen) |
-| conversational | `copy_FAA0F66C-….mov` | 165.1–174.0 | 0.86 | 0.63 | everything near his middle |
+| conversational | `copy_FAA0F66C-….mov` | 165.1–174.0 | 0.86 | 0.63 | everything near the speaker's middle |
 | plain | `IMG_4185.MOV` | 26.7–33.9 | 0.81 | 0.80 | range 2.2 st at an ordinary 5 syllables/s |
 | calm | `IMG_3338.MOV` | 41.9–50.2 | 0.64 | 0.72 | range 3.1 st, movement 7.1 st/s, 4.0 syllables/s |
-| warm | none good | — | 0.34 at best | — | his clips are tech talk and walk-throughs: nothing lower, slower and melodic |
+| warm | none good | — | 0.34 at best | — | the speaker's clips are tech talk and walk-throughs: nothing lower, slower and melodic |
 
-The two Malayalam models agree on 0.6–0.8 of the characters of most picks (both stumble on his
+The two Malayalam models agree on 0.6–0.8 of the characters of most picks (both stumble on the speaker's
 English loanwords); where they agree under 0.5 the pick says `check` — one calm pick's Malayalam
 Whisper heard a single word for 12 s, so its transcript is IndicWhisper's.
 
 ## Malayalam: steadiness, the word check and the lexicon (measured 2026-12-04)
 
 The owner heard the cloned voice as sometimes shaky, wrong on several words and bland. Measured
-on a fixed test set (`tests/data/steady-ml.txt`, 34 lines; `examples/steady_lab.rs`) against his
+on a fixed test set (`tests/data/steady-ml.txt`, 34 lines; `examples/steady_lab.rs`) against the speaker's
 own speech; the numbers, what was ruled out and the candidates for a better model are in
 [docs/malayalam-narration.md](../../docs/malayalam-narration.md), "Steadiness, pronunciation and
 naturalness". In short:
 
-- Cycle by cycle the readings are steadier than his phone recordings (jitter 0.67 % against
-  0.88, shimmer 2.8 % against 4.5–5.0); what differs is the pitch: half his range carrying more
-  wobble than his (30.3 against 26.9 cents). Vocos alone adds that wobble to his real speech
-  (26.9 → 33.5 cents). Each utterance is now steadied to his own wobble (`Reading::steady`).
+- Cycle by cycle the readings are steadier than the speaker's phone recordings (jitter 0.67 % against
+  0.88, shimmer 2.8 % against 4.5–5.0); what differs is the pitch: half the speaker's range carrying more
+  wobble than the speaker's (30.3 against 26.9 cents). Vocos alone adds that wobble to the speaker's real speech
+  (26.9 → 33.5 cents). Each utterance is now steadied to the speaker's own wobble (`Reading::steady`).
 - Words are lost where IndicF5 places the speech in the time it is given, and the noise seed
   decides: a sentence start fails in 1 of 41 on the seed first readings use and in 6 of 33 on
   another. The strict check now also reads a line again for a single word both recognisers hear
   wrongly (`heard::Judges::words`).
-- The speaker's own pace (`Reading::natural`) gives his pauses but, over two seeds, no better
+- The speaker's own pace (`Reading::natural`) gives their pauses but, over two seeds, no better
   words: offered, not the default.
 - Silences IndicF5 leaves (1–2 s between words now and then, up to 0.7 s before the first word)
   are shortened (`cap_pauses`).

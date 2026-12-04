@@ -137,7 +137,7 @@ pub const EXPRESSIVENESS: (f32, f32) = (0.5, 2.0);
 /// owner's voice (`docs/malayalam-narration.md`, "Voice styles"): livelier styles get a little
 /// more guidance and noise and speak a touch faster; calm ones less, slower. Expressiveness:
 /// IndicF5's readings of the owner span 3.0 semitones (10th–90th percentile of the pitch)
-/// against 4.0 in his own speech, so the livelier styles widen it.
+/// against 4.0 in the speaker's own speech, so the livelier styles widen it.
 pub fn preset(style: Option<&str>) -> Option<Sampler> {
     let (temperature, emphasis, speed, expressiveness) = match style? {
         "conversational" => (1.0, 2.0, 1.02, 1.1),

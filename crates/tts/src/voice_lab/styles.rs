@@ -3,7 +3,7 @@
 //! IndicF5 continues its reference clip, so the clip's delivery carries into every line read
 //! from it: a lively clip reads lively. The finder measures the prosody of each candidate (whole
 //! phrases, 6–12 s, ending at a sentence end) with [`filmcraft_audio_dsp::prosody`] and places
-//! it against **the speaker's own spread** over all his candidates, so the styles adapt to the
+//! it against **the speaker's own spread** over all their candidates, so the styles adapt to the
 //! speaker — a quiet speaker's excited is not a loud one's.
 //!
 //! **Features** ([`Features`]): pitch level (median F0), pitch range (10–90 %, semitones), pitch
@@ -80,7 +80,7 @@ impl Style {
         match self {
             Style::Calm => "narrow, slow, steady: low pitch range and movement, slow, even syllables",
             Style::Plain => "flat at an ordinary pace: low pitch range and movement",
-            Style::Conversational => "the speaker's ordinary: everything near his middle",
+            Style::Conversational => "the speaker's ordinary: everything near their middle",
             Style::Warm => "lower pitch, unhurried, still melodic, even syllables",
             Style::Excited => "wide, moving, punchy and fast: high range, movement, energy variation, rate and pitch",
             Style::Amazed => "wide and high but slower: high range and pitch, a slower rate",
@@ -145,7 +145,7 @@ pub struct Norms {
     pub syllable_rate: Norm,
 }
 
-/// The priors: the author's own conversational Malayalam, measured over his 19 IndicF5
+/// The priors: the author's own conversational Malayalam, measured over their 19 IndicF5
 /// candidates in `IMG_3337.MOV` / `IMG_3338.MOV` (crate README, "Delivery styles"): medians and
 /// robust spreads, rounded. Pitch has no prior centre (the speaker's own median is it).
 pub const PRIORS: Norms = Norms {
@@ -188,7 +188,7 @@ fn pitch_st(f: &Features) -> Option<f64> {
     f.f0_median_hz.filter(|h| h.is_finite() && *h > 0.0).map(|h| 12.0 * (h / 100.0).log2())
 }
 
-/// The speaker's scale from all his candidates' features (see the module docs).
+/// The speaker's scale from all their candidates' features (see the module docs).
 pub fn norms(all: &[Features]) -> Norms {
     let voiced: Vec<&Features> = all.iter().filter(|f| pitch_st(f).is_some()).collect();
     let col = |g: &dyn Fn(&Features) -> f64| voiced.iter().map(|f| g(f)).collect::<Vec<f64>>();

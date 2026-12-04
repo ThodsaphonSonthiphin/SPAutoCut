@@ -305,7 +305,7 @@ plan's `script.voice`):
 | `expressiveness` | 0.5–2 | 1.0 | after the voice reads a line, its pitch range: each utterance's deviations from its median pitch scaled by it (`filmcraft_audio_dsp::prosody::reshape`, TD-PSOLA, length unchanged), a question's end raised 2 semitones, stressed syllables lifted 3 dB per unit over 1; 1 leaves the reading exactly as synthesized |
 
 IndicF5's readings of the owner span about 3.0 semitones of pitch (10th–90th percentile) against
-4.0 in his own speech, so the livelier styles widen it:
+4.0 in the speaker's own speech, so the livelier styles widen it:
 
 | Style | temperature | emphasis | speed | expressiveness | pauses |
 |---|---|---|---|---|---|
@@ -353,15 +353,15 @@ of each utterance's first reading and of the one kept):
 | main, expressiveness 1.3 | 5.46 | 11.9 | 4.31 | 4.7 | 0.101 | 0.096 | 6 |
 | main, expressiveness 1.6 | 5.05 | 13.7 | 4.24 | 4.9 | 0.129 | 0.108 | 6 |
 
-His own speech in the references: main 4.22 st, 4.0 syllables/s; excited 4.56 st, 5.5
+The speaker's own speech in the references: main 4.22 st, 4.0 syllables/s; excited 4.56 st, 5.5
 syllables/s, 5.8 dB; calm 3.07 st, 4.0 syllables/s, 7.1 st/s of movement; amazed 5.11 st, 3.4
 syllables/s.
 
 - **The reference carries the delivery.** The excited reference read 28 % faster than the main one
-  (5.70 against 4.44 syllables/s; his clip 5.5) with more energy variation (5.5 against 4.5 dB;
-  his clip 5.8); the calm reference read with the narrowest pitch (2.79 st; his clip 3.07). Its
+  (5.70 against 4.44 syllables/s; the speaker's clip 5.5) with more energy variation (5.5 against 4.5 dB;
+  the speaker's clip 5.8); the calm reference read with the narrowest pitch (2.79 st; the speaker's clip 3.07). Its
   rate stays at 4.6–6 syllables/s (the natural-rate clamp lifts the calm clip's 4.0 to 4.6).
-- **IndicF5 compresses the pitch** of a lively reference (3.58 st against his 4.56): the excited
+- **IndicF5 compresses the pitch** of a lively reference (3.58 st against the speaker's 4.56): the excited
   preset (expressiveness 1.3 among it) brings it back to 4.16.
 - **Temperature and emphasis widen the pitch** monotonically (temperature 0.7 → 1.3: 2.66 → 5.47
   st; emphasis 1.6 → 2.6: 3.32 → 5.41 st), and both cost first readings above the model's own
@@ -445,10 +445,10 @@ in Latin letters (`steady-ml-latin.txt`).
   reading that wobbles is what sounds shaky), pauses of 180 ms or more per ten seconds and their
   share of the time, the phrase between them, and the syllables of the text a second.
 
-**His own speech** (the three Malayalam reference clips and the clone's recording, phone
+**The speaker's own speech** (the three Malayalam reference clips and the clone's recording, phone
 recordings): jitter 0.88 %, shimmer 4.5–5.0 %, wobble 26.9 cents, HNR 12.1 dB, shaky 0.85; pitch
 range 5.1 st (4.2–5.5 in Malayalam), 5.2 cents of wobble per semitone, 6.1 pauses per ten seconds
-taking 21 % of the time, phrases of 1.0 s, 3.5 syllables of his words a second.
+taking 21 % of the time, phrases of 1.0 s, 3.5 syllables of the speaker's words a second.
 
 **First readings** (the 34 lines, plain delivery, the strict check off; *seed 1* is the seed a
 narration's first utterance is read with, *another seed* take 1; the default now reads the
@@ -458,9 +458,9 @@ narration's first utterance is read with, *another seed* take 1; the default now
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | before, seed 1 | 0.67 | 2.79 | 30.3 | 15.8 | 0.67, 0.79 | 11.2 | 2.69 | 2.8 (8 %) | 0.098 | 0.098 | 0.068 | 0.082 | 14 of 263 |
 | before, another seed (29 lines) | 0.77 | 2.93 | 31.3 | 15.1 | 0.73, 1.00 | 10.4 | 3.05 | 3.0 (17 %) | 0.116 | 0.125 | 0.092 | 0.130 | 18 of 227 |
-| his pace, steadied, seed 1 | 0.81 | 2.95 | 25.3 | 15.2 | 0.66, 0.77 | 7.2 | 3.15 | 5.2 (22 %) | 0.086 | 0.083 | 0.054 | 0.064 | 12 of 263 |
-| his pace, steadied, another seed (17 lines) | 0.68 | 2.95 | 25.6 | 15.1 | 0.62, 0.80 | 9.3 | 2.87 | 5.8 (24 %) | 0.175 | 0.165 | 0.134 | 0.257 | 14 of 126 |
-| his own speech | 0.88 | 4.5–5.0 | 26.9 | 12.1 | 0.85 | 5.2 | 5.1 | 6.1 (21 %) | | | | | |
+| the speaker's pace, steadied, seed 1 | 0.81 | 2.95 | 25.3 | 15.2 | 0.66, 0.77 | 7.2 | 3.15 | 5.2 (22 %) | 0.086 | 0.083 | 0.054 | 0.064 | 12 of 263 |
+| the speaker's pace, steadied, another seed (17 lines) | 0.68 | 2.95 | 25.6 | 15.1 | 0.62, 0.80 | 9.3 | 2.87 | 5.8 (24 %) | 0.175 | 0.165 | 0.134 | 0.257 | 14 of 126 |
+| the speaker's own speech | 0.88 | 4.5–5.0 | 26.9 | 12.1 | 0.85 | 5.2 | 5.1 | 6.1 (21 %) | | | | | |
 
 **The app's path** (the strict check on, as every narration is read; eight of the 34 lines, warm delivery):
 
@@ -468,33 +468,33 @@ narration's first utterance is read with, *another seed* take 1; the default now
 |---|---|---|---|---|---|---|---|---|
 | before | 7 of 62 | 0.135 | 0.088 | 0.088 | 0.192 | 0.74, 0.86 | 32.4 | 8 |
 | **the default now** | **1 of 62** | 0.078 | 0.089 | 0.053 | 0.104 | 0.67, 0.69 | 27.6 | 14 |
-| the default at his pace (`natural`) | 0 of 62 | 0.099 | 0.077 | 0.066 | 0.108 | 0.67, 0.80 | 25.8 | 11 |
+| the default at the speaker's pace (`natural`) | 0 of 62 | 0.099 | 0.077 | 0.066 | 0.108 | 0.67, 0.80 | 25.8 | 11 |
 
 The old check passed all eight on their first reading, seven words wrong among them ("മോന്",
 "ഇത് തന്നെ", "കാര്യത്തിൽ ഇവർ", "കണ്ടതിന്", "ഹായ്"); the word check read five of the lines again
-and left one ("ഹായ്," before a comma at the very start, wrong in three readings; at his pace it
+and left one ("ഹായ്," before a comma at the very start, wrong in three readings; at the speaker's pace it
 is said). The steadying takes the pitch's wobble out of the measured range too: 3.37 → 3.15 st on
 the same 34 readings. These eight lines, before and after, are the samples the owner was given.
 
 **What was found.**
 
-1. **The readings are no shakier than his voice, cycle by cycle, but they wobble on a flat
-   tune.** Jitter, shimmer and harmonics to noise are steadier than his own phone recordings.
-   What differs is the pitch: half his range (2.7 against 5.1 st) carrying more wobble than his
-   (30.3 against 26.9 cents) — 11.2 cents of wobble per semitone of intonation against his 5.2.
-   One reading in ten is over 0.79 (his median: 0.85).
-2. **The vocoder adds the wobble.** His own recordings through IndicF5's mel and Vocos alone, no
+1. **The readings are no shakier than the speaker's voice, cycle by cycle, but they wobble on a flat
+   tune.** Jitter, shimmer and harmonics to noise are steadier than the speaker's own phone recordings.
+   What differs is the pitch: half the speaker's range (2.7 against 5.1 st) carrying more wobble than the speaker's
+   (30.3 against 26.9 cents) — 11.2 cents of wobble per semitone of intonation against the speaker's 5.2.
+   One reading in ten is over 0.79 (the speaker's median: 0.85).
+2. **The vocoder adds the wobble.** The speaker's own recordings through IndicF5's mel and Vocos alone, no
    generation (`steady_lab vocode`): wobble 26.9 → 33.5 cents (each of four clips: +4.5 to +6.9),
    pitch movement 10.3 → 12.7 st/s, jitter 0.88 → 1.04 %. **Fixed:** each utterance's pitch is
-   moved towards its own trend by as much as brings its wobble down to his clip's (25.5 cents),
-   in one overlap-add pass (`prosody::Shape::steady`); an utterance that wobbles no more than he
+   moved towards its own trend by as much as brings its wobble down to the speaker's clip's (25.5 cents),
+   in one overlap-add pass (`prosody::Shape::steady`); an utterance that wobbles no more than the speaker
    does is left bit for bit. Taking out half or all of the wobble of the 34 baseline readings
    offline: 30.3 → 21.3 → 16.1 cents with jitter 0.67 → 0.63, shimmer 2.79 → 2.76 → 2.69 and HNR
    15.8 → 15.9 → 16.1: nothing got rougher, and the words heard are the same (CER 0.087 / 0.077
    before and 0.086 / 0.083 after on the same readings). Not all of it is taken out: speech
    without any wobble sounds synthetic.
 3. **Words are lost where IndicF5 places the speech in its time, and the seed decides.** IndicF5
-   is asked for a duration and fills it as it likes: asked for his own time it speaks 5.0
+   is asked for a duration and fills it as it likes: asked for the speaker's own time it speaks 5.0
    syllables a second and leaves the rest silent (0.55 s before and 1.1 s after the words, 12
    lines); squeezed to the app's 4.6–6 it speaks 5.7. When it starts late it swallows the first
    word or runs out of time for the last ("ഹായ്," gone, a three-word question heard as its first
@@ -505,19 +505,19 @@ the same 34 readings. These eight lines, before and after, are the samples the o
    did not catch a single wrong word in a long line. **Fixed: the word check** (section 6): a
    word both recognisers hear wrongly is read again, up to three readings, and the reading with
    the fewest is kept.
-4. **His own pace is offered, not the default.** Held at 4.6–6 syllables a second the voice gets
-   about a third less time than he takes (he speaks 3.5 with his pauses). Given his time
-   (`FILMCRAFT_ML_READING=natural`) the pauses become his (22–24 % of the time against 8–17 %;
-   his 21 %) and on seed 1 the range widened (2.69 → 3.15 st) and fewer words failed (the first
+4. **The speaker's own pace is offered, not the default.** Held at 4.6–6 syllables a second the voice gets
+   about a third less time than the speaker takes (3.5 with their pauses). Given the speaker's time
+   (`FILMCRAFT_ML_READING=natural`) the pauses become the speaker's (22–24 % of the time against 8–17 %;
+   the speaker's 21 %) and on seed 1 the range widened (2.69 → 3.15 st) and fewer words failed (the first
    twelve lines: five → one, CER 0.119 / 0.131 → 0.063 / 0.076). On another seed it lost more
    sentence starts than the old pace (first start 0.257 against 0.151 on the same 17 lines, 14
    words against 9) and the range was no wider. Over both seeds the same lines score the same
    (CER 0.122 against 0.119, 16 words each). Not better on the test set, so the default pace
    stays; listen to the samples.
-5. **Silences.** IndicF5 now and then waits 1–2 s between words (3 of 12 lines at his pace, 1
+5. **Silences.** IndicF5 now and then waits 1–2 s between words (3 of 12 lines at the speaker's pace, 1
    of 34 at the default) and leaves up to 0.7 s of near-silence before the first word (4 of 29
-   readings on another seed; 1.9 s at his pace) and after the last (5 of 34) that the silence
-   trim does not see (the vocoder's floor). **Fixed:** a silence inside an utterance is at most 0.5 s (his own pauses
+   readings on another seed; 1.9 s at the speaker's pace) and after the last (5 of 34) that the silence
+   trim does not see (the vocoder's floor). **Fixed:** a silence inside an utterance is at most 0.5 s (the speaker's own pauses
    are 0.2–0.5 s) and the edges 60 ms.
 6. **A style's expressiveness costs a little steadiness.** The reshaping at 1.15 (warm) on the
    baseline readings: shaky 0.67 → 0.74, wobble 30.3 → 31.9 cents, jitter 0.67 → 0.72 %; at 1.3,
@@ -544,7 +544,7 @@ the same 34 readings. These eight lines, before and after, are the samples the o
 - *Resampling* to 48 kHz: 0.67 → 0.68, every measure within 0.01.
 - *The pitch shifter*: a narration's pitch is `default` (0 semitones), so it does not run.
 - *Reading to reading*: the 34 readings' median pitches are within 0.25 st of one another and
-  their levels within 1.3 dB (his own phrases: 0.7 st and 1.0 dB within one recording).
+  their levels within 1.3 dB (the speaker's own phrases: 0.7 st and 1.0 dB within one recording).
 - *The vocabulary*: IndicF5's has every Malayalam letter the front end writes, the atomic chillus
   and both joiners.
 - *A slower speed on the old pace* (`speed` 0.85, 12 lines, seed 1): CER 0.093 / 0.069, four
@@ -555,11 +555,11 @@ the same 34 readings. These eight lines, before and after, are the samples the o
 
 **English** (VoxCPM2, the 8 lines): first readings: jitter 0.91 %, shimmer 3.45 %,
 wobble 25.2 cents, HNR 16.0 dB, shaky 0.76 (worst 0.92), pitch range 4.9 st, 6.1 cents of wobble
-per semitone; CER 0.017, one word of 95 wrong ("Prusa"). His own English recordings: jitter 1.09 %,
+per semitone; CER 0.017, one word of 95 wrong ("Prusa"). The speaker's own English recordings: jitter 1.09 %,
 shimmer 4.45 %, wobble 27–33 cents, shaky 0.87, range 3.0–4.1 st. By these measures the English
-voice is as steady as he is, as lively, and says the words; nothing in it was changed. Two things
-differ from his speech: no pause inside a line (he pauses every 1.6–2.6 s), and the lines' pitch
-levels are 1.15 st apart (his phrases: 0.7 st; the Malayalam readings: 0.25 st). A name it reads
+voice is as steady as the speaker, as lively, and says the words; nothing in it was changed. Two things
+differ from the speaker's speech: no pause inside a line (the speaker pauses every 1.6–2.6 s), and the lines' pitch
+levels are 1.15 st apart (the speaker's phrases: 0.7 st; the Malayalam readings: 0.25 st). A name it reads
 wrongly goes into the lexicon ("GITEX" as written was not heard; "Jai-tex" was).
 
 **What changed.** For every Malayalam reading of a cloned voice
@@ -572,7 +572,7 @@ its cached readings again; `=natural` reads at the speaker's own pace.
 **What it does not fix.** IndicF5 still loses or blurs about one word in twenty on a first
 reading, mostly letter names said in a row ("എ ഐ", "പി ഇ ടി ജി": a vowel between vowels is
 swallowed) and English words; the word check reads those lines again but cannot make the model
-say what it never says. Its pitch range is about half of his. Both are the model's. Models that
+say what it never says. Its pitch range is about half of the speaker's. Both are the model's. Models that
 could do better, none downloaded or tried (found by a web search on 2026-12-04; check each
 licence on its model card before any download):
 
