@@ -3720,3 +3720,154 @@
 	Fast (bilinear)	Schnell (bilinear)
 	Output color space: scene-linear Rec. 709	Ausgabefarbraum: szenenlineares Rec. 709
 	Reset to As Shot	Auf „Wie aufgenommen“ zurücksetzen
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Take
+	Open a project clip in Source to insert or overwrite.	Öffne einen Projektclip im Quellmonitor, um einzufügen oder zu überschreiben.
+	Lined Script	Liniertes Drehbuch
+	Open in Lined Script	Im linierten Drehbuch öffnen
+	Find in Lined Script	Im linierten Drehbuch suchen
+	Play Lined Script Take	Take im linierten Drehbuch abspielen
+	Record Lined Script Marks	Drehbuchmarken im linierten Drehbuch aufnehmen
+	Add Script Mark	Drehbuchmarke hinzufügen
+	Toggle Lined Script Offscreen	Off im linierten Drehbuch ein/aus
+	Apply Candle Color	Farbe der Take-Linie anwenden
+	Lined Script Thumbnail Back	Miniatur im linierten Drehbuch zurück
+	Lined Script Thumbnail Forward	Miniatur im linierten Drehbuch vor
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Noch zu prüfen: {n} mit dem Drehbuch verknüpfte(r) Clip(s). Wähle jede verbleibende Quelle aus, um sie neu zu verknüpfen.
+	Review Script marks	Drehbuchmarken prüfen
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft kann nicht bestätigen, dass dies dasselbe Material ist, das die verknüpften Takes im linierten Drehbuch verwenden.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Wenn es dasselbe Material ist, bestätige das Neuverknüpfen, damit ihre Marken erhalten bleiben. Andernfalls brich ab und ersetze die Takes im linierten Drehbuch.
+	Cancel relink	Neuverknüpfen abbrechen
+	Confirm Same Footage and Relink	Gleiches Material bestätigen und neu verknüpfen
+	Relink canceled; Script marks were preserved.	Neuverknüpfen abgebrochen; die Drehbuchmarken wurden beibehalten.
+	Stop the running take before marking another candle.	Stoppe den laufenden Take, bevor du eine andere Take-Linie markierst.
+	Open a lined script first.	Öffne zuerst ein liniertes Drehbuch.
+	Select the candle rows to color.	Wähle die Zeilen der Take-Linie aus, die eingefärbt werden sollen.
+	Script section copied	Drehbuchabschnitt kopiert
+	Turn on Edit to paste script text.	Schalte „Bearbeiten“ ein, um Drehbuchtext einzufügen.
+	Pasted text exceeds the 4 MiB limit.	Der eingefügte Text überschreitet die Grenze von 4 MiB.
+	Untitled Script	Unbenanntes Drehbuch
+	Reconnected {count} Lined Script candle(s)	{count} Take-Linie(n) im linierten Drehbuch neu verknüpft
+	Plain-text script	Drehbuch als reiner Text
+	Cannot read script: {error}	Drehbuch kann nicht gelesen werden: {error}
+	Script text exceeds the 4 MiB import limit	Der Drehbuchtext überschreitet die Importgrenze von 4 MiB
+	Cannot read script as UTF-8 text: {error}	Drehbuch kann nicht als UTF-8-Text gelesen werden: {error}
+	Script text needs room for five leading setup lines	Der Drehbuchtext braucht Platz für fünf einleitende Einstellungszeilen
+	Step #1: Import a script	Schritt 1: Drehbuch importieren
+	How do I get my script in?	Wie bekomme ich mein Drehbuch hinein?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Wähle „Importieren“ und öffne eine UTF-8-Textdatei. Oder wähle „Leer“ und füge den Drehbuchtext dort ein.
+	Step #2: Add clips	Schritt 2: Clips hinzufügen
+	How do I add a take?	Wie füge ich einen Take hinzu?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Wähle die Zeilen aus, die der Take abdeckt. Zieh einen Clip oder eine Gruppe aus dem Projekt-Bedienfeld auf diese Auswahl.
+	Step #3: Follow candles	Schritt 3: Take-Linien folgen
+	What’s the vertical line?	Was ist die senkrechte Linie?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	Das ist die Take-Linie. Sie zeigt, welche Zeilen der Take abdeckt. Doppelklicke auf die Take-Linie oder ihre Miniatur, um den Take im Quellmonitor zu öffnen. Drück die Leertaste zum Abspielen.
+	Step #4: Add marks	Schritt 4: Marken hinzufügen
+	How do I get back to a line?	Wie komme ich zu einer Textzeile zurück?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Wähle die Zeile der Take-Linie aus, such den Frame im Quellmonitor und klick auf „Drehbuchmarke hinzufügen“. Ein Klick auf die Marke fährt die Stelle im Quellmonitor standardmäßig eine halbe Sekunde früher an.
+	Get started with Lined Script	Erste Schritte mit dem linierten Drehbuch
+	Read the Lined Script guide	Anleitung zum linierten Drehbuch lesen
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Um während der Wiedergabe zu markieren, wähle eine Take-Linie aus und wähle „Aufnehmen“. Klick auf ihre Zeilen, sobald du die jeweilige Textzeile hörst. Klick erneut auf „Aufnehmen“, um zu stoppen.
+	Replace take?	Take ersetzen?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Der Ersatz könnte anderes Material sein. Alte Drehbuchmarken würden dann auf die falschen Frames zeigen.
+	This updates matching candles in Help.	Dadurch werden passende Take-Linien in der Hilfe aktualisiert.
+	This updates every matching candle in all scripts.	Dadurch wird jede passende Take-Linie in allen Drehbüchern aktualisiert.
+	Replace matching candles and clear their marks?	Passende Take-Linien ersetzen und ihre Marken löschen?
+	Replace and Clear Marks	Ersetzen und Marken löschen
+	Help script unavailable	Hilfe-Drehbuch nicht verfügbar
+	Example clip unavailable	Beispielclip nicht verfügbar
+	INT. CUTTING ROOM - DAY	INNEN. SCHNITTRAUM - TAG
+	USER	NUTZER
+	What’s a lined script for?	Wozu dient ein liniertes Drehbuch?
+	HELP	HILFE
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	Bei Film und Fernsehen nach Drehbuch sehen Editoren daran, welche Takes jede Textzeile abdecken, und vergleichen verschiedene Interpretationen desselben Dialogs. Diese Clips sind Beispiele. Normalerweise würdest du hier Schauspieler sehen, die diese Zeilen sprechen.
+	Step #{number}: {answer}	Schritt {number}: {answer}
+	Open Help first	Öffne zuerst die Hilfe
+	Find in Project	Im Projekt suchen
+	Rebind to Selected Project Clip	Mit ausgewähltem Projektclip neu verbinden
+	Select one available media clip, subclip, or multicamera source in Project first.	Wähle zuerst im Projekt-Bedienfeld einen verfügbaren Medienclip, Subclip oder eine Mehrkamera-Quelle aus.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Passende Übungs-Take-Linien neu verknüpfen. Änderungen werden zurückgesetzt, wenn du die Hilfe verlässt.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Jede passende Take-Linie in allen Drehbüchern neu verknüpfen. Passendes Material behält seine Marken; andere Ersetzungen müssen geprüft werden.
+	Open scripts	Geöffnete Drehbücher
+	Close {name}	{name} schließen
+	Select a candle first.	Wähle zuerst eine Take-Linie aus.
+	Reconnect the candle’s source first.	Verknüpfe zuerst die Quelle der Take-Linie neu.
+	Drag to change the script's left margin	Ziehen, um den linken Rand des Drehbuchs zu ändern
+	Drag to change script wrapping	Ziehen, um den Zeilenumbruch des Drehbuchs zu ändern
+	Blank line {number}	Leerzeile {number}
+	Edit Line	Zeile bearbeiten
+	Insert Line Below	Zeile darunter einfügen
+	Delete Line	Zeile löschen
+	Record script mark on row {row}	Drehbuchmarke in Zeile {row} aufnehmen
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Klicken, um die Stelle im Quellmonitor anzufahren; mit Command/Strg ziehen, um diese Marke in eine andere Drehbuchzeile zu verschieben
+	Delete Mark	Marke löschen
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Mit Command (Mac) oder Strg (Windows) ziehen, um die Länge der Take-Linie anzupassen
+	Setup thumbnail: {name}	Einstellungsminiatur: {name}
+	Reattach this candle's source first.	Verbinde zuerst die Quelle dieser Take-Linie wieder.
+	Tree Outline Color	Farbe der Baumkontur
+	Theme Default	Standard des Designs
+	Add Another Candle	Weitere Take-Linie hinzufügen
+	{number} – Take	{number} – Take
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Links/Rechts ändert den Frame der Miniatur. Gedrückt halten für schnelleres Shuttle. Mit Command (Mac) oder Strg (Windows/Linux) ziehen, um die Reihenfolge zu ändern.
+	Move Left	Nach links verschieben
+	Move Right	Nach rechts verschieben
+	Candle Color	Farbe der Take-Linie
+	Clear Offscreen	Off aufheben
+	Mark Offscreen	Als Off markieren
+	Page	Seite
+	Double-click to edit Page	Doppelklicken, um die Seite zu bearbeiten
+	Double-click to edit Scene	Doppelklicken, um die Szene zu bearbeiten
+	Blank	Leer
+	Plain text .txt supported.	Reiner Text (.txt) wird unterstützt.
+	Sc:	Sz:
+	Pg:	S.:
+	Edit screenplay text and headings	Drehbuchtext und Überschriften bearbeiten
+	Choose linked take ({count})	Verknüpften Take wählen ({count})
+	Assign scene number to selected row	Der ausgewählten Zeile eine Szenennummer zuweisen
+	Edit scene number	Szenennummer bearbeiten
+	Assign page number to selected row	Der ausgewählten Zeile eine Seitenzahl zuweisen
+	Edit page number	Seitenzahl bearbeiten
+	Select a row to add a scene number in the left margin.	Wähle eine Zeile aus, um am linken Rand eine Szenennummer hinzuzufügen.
+	Select a row to add a page number in the right margin.	Wähle eine Zeile aus, um am rechten Rand eine Seitenzahl hinzuzufügen.
+	Sc: Jump to scene	Sz: Zu Szene springen
+	Pg: Jump to page	S.: Zu Seite springen
+	No matches	Keine Treffer
+	{current} of {count}	{current} von {count}
+	Search script	Drehbuch durchsuchen
+	Previous match (Shift+Enter)	Vorheriger Treffer (Umschalt+Eingabe)
+	Next match (Enter)	Nächster Treffer (Eingabe)
+	Lined Script Display Settings	Anzeigeeinstellungen des linierten Drehbuchs
+	Text size	Textgröße
+	Row spacing	Zeilenabstand
+	Thumbnail size	Miniaturgröße
+	Candle width	Breite der Take-Linien
+	Candle distance	Abstand der Take-Linien
+	Space between the outer edges of script marks on adjacent takes.	Abstand zwischen den Außenkanten der Drehbuchmarken benachbarter Takes.
+	Pre-Roll Playback	Wiedergabe mit Vorlauf
+	Cue Source this many seconds before a script mark or candle row.	Die Stelle im Quellmonitor so viele Sekunden vor einer Drehbuchmarke oder Zeile der Take-Linie anfahren.
+	Left margin	Linker Rand
+	Wrap margin	Umbruchrand
+	Keep setup thumbnails visible while scrolling	Einstellungsminiaturen beim Scrollen sichtbar halten
+	Show row colors	Zeilenfarben anzeigen
+	Show line numbers	Zeilennummern anzeigen
+	Show page controls	Seitensteuerung anzeigen
+	Hide page numbers in the right margin	Seitenzahlen am rechten Rand ausblenden
+	Lined Script help	Hilfe zum linierten Drehbuch
+	Show Help script	Hilfe-Drehbuch anzeigen
+	Play take	Take abspielen
+	Play the selected take in Source.	Den ausgewählten Take im Quellmonitor abspielen.
+	Record script marks	Drehbuchmarken aufnehmen
+	Play the take and click candle rows to time script marks.	Den Take abspielen und auf Zeilen der Take-Linie klicken, um Drehbuchmarken zeitlich zu setzen.
+	Stop take playback	Take-Wiedergabe stoppen
+	Add script mark	Drehbuchmarke hinzufügen
+	Drag the source clip from Project onto this candle to reconnect it.	Zieh den Quellclip aus dem Projekt-Bedienfeld auf diese Take-Linie, um sie neu zu verknüpfen.
+	Click a candle on the row where you want to add a script mark.	Klick auf eine Take-Linie in der Zeile, in der du eine Drehbuchmarke hinzufügen möchtest.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Marke an der Abspielposition des Quellmonitors hinzufügen; lädt bei Bedarf die Quelle der ausgewählten Take-Linie
+	Mark offscreen	Als Off markieren
+	Mark or clear the selected candle rows as off-screen	Ausgewählte Zeilen der Take-Linie als Off markieren oder die Markierung aufheben
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Klick auf eine Take-Linie in der Zeile, die als Off markiert werden soll. Umschalt+Klick auf dieselbe Take-Linie wählt einen Bereich aus.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Ausgewählte Zeilen der Take-Linie auf die aktuelle Farbe setzen; Rechtsklick oder Umschalt+F10 öffnet die Palette
+	Color candle: {color}	Take-Linie färben: {color}
+	Candle color	Farbe der Take-Linie
+	Lined Script Pre-Roll Playback	Wiedergabe mit Vorlauf im linierten Drehbuch
+	Script	Drehbuch

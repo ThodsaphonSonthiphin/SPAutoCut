@@ -4387,3 +4387,154 @@
 	Fast (bilinear)	高速 (バイリニア)
 	Output color space: scene-linear Rec. 709	出力カラースペース: シーンリニア Rec. 709
 	Reset to As Shot	撮影時の設定に戻す
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	テイク
+	Add Script Mark	脚本マークを追加
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	脚本にリンクされたクリップ {n} 件は確認が必要です。残りの各ソースを選択して再リンクしてください。
+	Review Script marks	脚本のマークを確認
+	Cancel relink	再リンクをキャンセル
+	Confirm Same Footage and Relink	同じ映像と確認して再リンク
+	Relink canceled; Script marks were preserved.	再リンクをキャンセルしました。脚本のマークは保持されました。
+	Script section copied	脚本の範囲をコピーしました
+	Untitled Script	名称未設定の脚本
+	Plain-text script	プレーンテキストの脚本
+	Cannot read script: {error}	脚本を読み取れません: {error}
+	Script text exceeds the 4 MiB import limit	脚本のテキストが4 MiBの読み込み上限を超えています
+	Cannot read script as UTF-8 text: {error}	脚本をUTF-8テキストとして読み取れません: {error}
+	Script text needs room for five leading setup lines	脚本の先頭に準備用の5行を追加する余地がありません
+	Replace take?	テイクを置き換えますか？
+	This replacement could be different footage. Old script marks would point to the wrong frames.	置き換える映像が異なる可能性があります。既存の脚本マークが誤ったフレームを指すおそれがあります。
+	Replace and Clear Marks	置き換えてマークを消去
+	Find in Project	プロジェクト内で表示
+	Drag to change the script's left margin	ドラッグして脚本の左余白を変更
+	Drag to change script wrapping	ドラッグして脚本の折り返し位置を変更
+	Edit Line	行を編集
+	Insert Line Below	下に行を挿入
+	Delete Line	行を削除
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	クリックしてソースを頭出し。Command/Ctrlキーを押しながらドラッグすると、このマークを別の脚本行へ移動できます
+	Delete Mark	マークを削除
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Commandキー（Mac）またはCtrlキー（Windows）を押しながらドラッグしてテイクの長さを調整
+	Add Another Candle	別のテイクを追加
+	Move Left	左へ移動
+	Move Right	右へ移動
+	Candle Color	テイクの色
+	Clear Offscreen	画面外指定を解除
+	Mark Offscreen	画面外に指定
+	Page	ページ
+	Double-click to edit Page	ダブルクリックしてページを編集
+	Double-click to edit Scene	ダブルクリックしてシーンを編集
+	Plain text .txt supported.	プレーンテキストの .txt ファイルに対応しています。
+	Choose linked take ({count})	リンク済みのテイクを選択（{count}）
+	No matches	一致なし
+	{current} of {count}	{count}件中{current}件目
+	Previous match (Shift+Enter)	前の一致（Shift+Enter）
+	Next match (Enter)	次の一致（Enter）
+	Text size	文字サイズ
+	Thumbnail size	サムネイルのサイズ
+	Left margin	左余白
+	Wrap margin	折り返し位置
+	Show row colors	行の色を表示
+	Show line numbers	行番号を表示
+	Add a mark at the Source playhead; cues the selected candle's source if needed	ソースの再生ヘッド位置にマークを追加します。必要に応じて選択中のテイクのソースを開きます
+	Mark or clear the selected candle rows as off-screen	選択したテイクの行を画面外に指定または解除
+	Candle color	テイクの色
+	Script	スクリプト
+	Open a project clip in Source to insert or overwrite.	挿入または上書きするには、プロジェクトのクリップをソースモニターで開いてください。
+	Lined Script	ラインドスクリプト
+	Open in Lined Script	ラインドスクリプトで開く
+	Find in Lined Script	ラインドスクリプト内で表示
+	Play Lined Script Take	ラインドスクリプトのテイクを再生
+	Record Lined Script Marks	ラインドスクリプトのマークを記録
+	Toggle Lined Script Offscreen	ラインドスクリプトの画面外指定を切り替え
+	Apply Candle Color	テイクの色を適用
+	Lined Script Thumbnail Back	ラインドスクリプトのサムネイルを戻す
+	Lined Script Thumbnail Forward	ラインドスクリプトのサムネイルを進める
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	これがラインドスクリプトのリンク済みテイクで使われている映像と同じかどうか、FilmCraft では確認できません。
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	同じ映像であれば、再リンクを確定するとマークが保持されます。そうでない場合はキャンセルし、ラインドスクリプトでテイクを置き換えてください。
+	Stop the running take before marking another candle.	別のテイクにマークを付ける前に、再生中のテイクを停止してください。
+	Open a lined script first.	先にラインドスクリプトを開いてください。
+	Select the candle rows to color.	色を付けるテイクの行を選択してください。
+	Turn on Edit to paste script text.	脚本のテキストを貼り付けるには、「編集」をオンにしてください。
+	Pasted text exceeds the 4 MiB limit.	貼り付けたテキストが 4 MiB の上限を超えています。
+	Reconnected {count} Lined Script candle(s)	ラインドスクリプトのテイク {count} 件を再接続しました
+	Step #1: Import a script	ステップ 1: 脚本を読み込む
+	How do I get my script in?	脚本はどうやって取り込むの？
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	「読み込み」を選んで、UTF-8 のプレーンテキストファイルを開きます。または「空白」を選んで、脚本のテキストを貼り付けます。
+	Step #2: Add clips	ステップ 2: クリップを追加
+	How do I add a take?	テイクはどうやって追加するの？
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	テイクがカバーする行を選択します。プロジェクトパネルからクリップまたはグループを、その選択範囲にドラッグします。
+	Step #3: Follow candles	ステップ 3: テイクの線をたどる
+	What’s the vertical line?	この縦線は何？
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	それがテイクの線です。テイクがカバーしている行を示します。線またはサムネイルをダブルクリックすると、テイクがソースモニターで開きます。Space キーで再生します。
+	Step #4: Add marks	ステップ 4: マークを追加
+	How do I get back to a line?	セリフに戻るにはどうするの？
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	テイクの行を選択し、ソースモニターでフレームを探して「脚本マークを追加」をクリックします。マークをクリックすると、既定ではマークの 0.5 秒前からソースを頭出しします。
+	Get started with Lined Script	ラインドスクリプトを使ってみる
+	Read the Lined Script guide	ラインドスクリプトのガイドを読む
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	再生中にマークを付けるには、テイクを選択して「記録」を選びます。各セリフが聞こえたら、その行をクリックします。停止するには、もう一度「記録」をクリックします。
+	This updates matching candles in Help.	ヘルプ内の一致するテイクが更新されます。
+	This updates every matching candle in all scripts.	すべての脚本で、一致するテイクがすべて更新されます。
+	Replace matching candles and clear their marks?	一致するテイクを置き換えて、そのマークを消去しますか？
+	Help script unavailable	ヘルプ用の脚本を利用できません
+	Example clip unavailable	サンプルクリップを利用できません
+	INT. CUTTING ROOM - DAY	○編集室・昼
+	USER	ユーザー
+	What’s a lined script for?	ラインドスクリプトって何に使うの？
+	HELP	ヘルプ
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	脚本のある映画やドラマでは、編集者はこれを使って、各セリフをどのテイクがカバーしているかを確かめたり、同じセリフの演技を見比べたりします。これらのクリップはサンプルです。通常は、俳優がこのセリフを演じている映像が表示されます。
+	Step #{number}: {answer}	ステップ {number}: {answer}
+	Open Help first	先にヘルプを開いてください
+	Rebind to Selected Project Clip	選択したプロジェクトクリップに再割り当て
+	Select one available media clip, subclip, or multicamera source in Project first.	先にプロジェクトパネルで、利用可能なメディアクリップ、サブクリップ、マルチカメラソースのいずれか 1 つを選択してください。
+	Reconnect matching practice candles. Changes reset when you leave Help.	一致する練習用テイクを再接続します。ヘルプを閉じると変更はリセットされます。
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	すべての脚本で一致するテイクをすべて再接続します。一致する映像のマークは保持され、それ以外の置き換えは確認が必要です。
+	Open scripts	開いている脚本
+	Close {name}	{name} を閉じる
+	Select a candle first.	先にテイクを選択してください。
+	Reconnect the candle’s source first.	先にテイクのソースを再接続してください。
+	Blank line {number}	空行 {number}
+	Record script mark on row {row}	行 {row} に脚本マークを記録
+	Setup thumbnail: {name}	セットアップのサムネイル: {name}
+	Reattach this candle's source first.	先にこのテイクのソースを付け直してください。
+	Tree Outline Color	ツリーの枠線の色
+	Theme Default	テーマの既定
+	{number} – Take	{number} – テイク
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	左右の矢印キーでサムネイルのフレームを変更します。押し続けると速くシャトルします。Command キー (Mac) または Ctrl キー (Windows/Linux) を押しながらドラッグすると並べ替えられます。
+	Blank	空白
+	Sc:	S:
+	Pg:	P:
+	Edit screenplay text and headings	脚本のテキストと見出しを編集
+	Assign scene number to selected row	選択した行にシーン番号を割り当て
+	Edit scene number	シーン番号を編集
+	Assign page number to selected row	選択した行にページ番号を割り当て
+	Edit page number	ページ番号を編集
+	Select a row to add a scene number in the left margin.	行を選択すると、左余白にシーン番号を追加できます。
+	Select a row to add a page number in the right margin.	行を選択すると、右余白にページ番号を追加できます。
+	Sc: Jump to scene	S: シーンへ移動
+	Pg: Jump to page	P: ページへ移動
+	Search script	脚本を検索
+	Lined Script Display Settings	ラインドスクリプトの表示設定
+	Row spacing	行間
+	Candle width	テイクの幅
+	Candle distance	テイクの間隔
+	Space between the outer edges of script marks on adjacent takes.	隣り合うテイクの脚本マークの、外側の端どうしの間隔です。
+	Pre-Roll Playback	プリロール再生
+	Cue Source this many seconds before a script mark or candle row.	脚本マークまたはテイクの行から、この秒数だけ手前でソースを頭出しします。
+	Keep setup thumbnails visible while scrolling	スクロール中もセットアップのサムネイルを常に表示
+	Show page controls	ページコントロールを表示
+	Hide page numbers in the right margin	右余白のページ番号を非表示
+	Lined Script help	ラインドスクリプトのヘルプ
+	Show Help script	ヘルプ用の脚本を表示
+	Play take	テイクを再生
+	Play the selected take in Source.	選択したテイクをソースモニターで再生します。
+	Record script marks	脚本マークを記録
+	Play the take and click candle rows to time script marks.	テイクを再生し、テイクの行をクリックして脚本マークのタイミングを記録します。
+	Stop take playback	テイクの再生を停止
+	Add script mark	脚本マークを追加
+	Drag the source clip from Project onto this candle to reconnect it.	プロジェクトパネルからソースクリップをこのテイクにドラッグすると、再接続できます。
+	Click a candle on the row where you want to add a script mark.	脚本マークを追加する行で、テイクをクリックしてください。
+	Mark offscreen	画面外に指定
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	画面外に指定する行で、テイクをクリックします。同じテイクを Shift+クリックすると範囲を選択できます。
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	選択したテイクの行を現在の色に設定します。右クリックまたは Shift+F10 でパレットを表示します
+	Color candle: {color}	テイクを色付け: {color}
+	Lined Script Pre-Roll Playback	ラインドスクリプトのプリロール再生

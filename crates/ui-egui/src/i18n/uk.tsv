@@ -396,3 +396,155 @@
 	Fast (bilinear)	Швидка (білінійна)
 	Output color space: scene-linear Rec. 709	Вихідний колірний простір: лінійний за сценою Rec. 709
 	Reset to As Shot	Скинути до «Як знято»
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Дубль
+	Open a project clip in Source to insert or overwrite.	Відкрийте кліп проєкту в моніторі джерела, щоб вставити або перезаписати.
+	Lined Script	Розмічений сценарій
+	Open in Lined Script	Відкрити в розміченому сценарії
+	Find in Lined Script	Знайти в розміченому сценарії
+	Play Lined Script Take	Відтворити дубль розміченого сценарію
+	Record Lined Script Marks	Записати мітки розміченого сценарію
+	Add Script Mark	Додати мітку сценарію
+	Toggle Lined Script Offscreen	Перемкнути «за кадром» у розміченому сценарії
+	Apply Candle Color	Застосувати колір смуги
+	Lined Script Thumbnail Back	Розмічений сценарій: мініатюра назад
+	Lined Script Thumbnail Forward	Розмічений сценарій: мініатюра вперед
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Кліпів, пов’язаних зі сценарієм, ще треба перевірити: {n}. Виберіть кожне з решти джерел, щоб повторно зв’язати його.
+	Review Script marks	Перевірити мітки сценарію
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft не може підтвердити, що це той самий матеріал, який використовують пов’язані дублі розміченого сценарію.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Якщо це той самий матеріал, підтвердьте повторне зв’язування, щоб зберегти мітки. Інакше скасуйте його та замініть дублі в розміченому сценарії.
+	Cancel relink	Скасувати повторне зв’язування
+	Confirm Same Footage and Relink	Підтвердити той самий матеріал і повторно зв’язати
+	Relink canceled; Script marks were preserved.	Повторне зв’язування скасовано; мітки сценарію збережено.
+	Stop the running take before marking another candle.	Зупиніть дубль, що відтворюється, перш ніж розмічати іншу смугу.
+	Open a lined script first.	Спершу відкрийте розмічений сценарій.
+	Select the candle rows to color.	Виберіть рядки смуги, які треба розфарбувати.
+	Script section copied	Фрагмент сценарію скопійовано
+	Turn on Edit to paste script text.	Увімкніть режим редагування, щоб вставити текст сценарію.
+	Pasted text exceeds the 4 MiB limit.	Вставлений текст перевищує обмеження 4 MiB.
+	Untitled Script	Сценарій без назви
+	Reconnected {count} Lined Script candle(s)	Повторно під’єднано смуг розміченого сценарію: {count}
+	Plain-text script	Сценарій (звичайний текст)
+	Cannot read script: {error}	Не вдається прочитати сценарій: {error}
+	Script text exceeds the 4 MiB import limit	Текст сценарію перевищує обмеження імпорту 4 MiB
+	Cannot read script as UTF-8 text: {error}	Не вдається прочитати сценарій як текст UTF-8: {error}
+	Script text needs room for five leading setup lines	Текстові сценарію потрібне місце для п’яти початкових рядків планів
+	Step #1: Import a script	Крок 1: Імпортуйте сценарій
+	How do I get my script in?	Як завантажити сюди мій сценарій?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Натисніть «Імпорт» і відкрийте файл звичайного тексту в UTF-8. Або натисніть «Порожній» і вставте в нього текст сценарію.
+	Step #2: Add clips	Крок 2: Додайте кліпи
+	How do I add a take?	Як додати дубль?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Виділіть рядки, які охоплює дубль. Перетягніть кліп або групу з панелі проєкту на це виділення.
+	Step #3: Follow candles	Крок 3: Стежте за смугами
+	What’s the vertical line?	Що це за вертикальна лінія?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	Це смуга. Вона показує, які рядки охоплює дубль. Двічі клацніть смугу або її мініатюру, щоб відкрити дубль у моніторі джерела. Натисніть пробіл, щоб відтворити.
+	Step #4: Add marks	Крок 4: Додайте мітки
+	How do I get back to a line?	Як повернутися до репліки?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Виділіть рядок смуги, знайдіть кадр у моніторі джерела й натисніть «Додати мітку сценарію». Типово клацання мітки ставить джерело на пів секунди раніше за неї.
+	Get started with Lined Script	Початок роботи з розміченим сценарієм
+	Read the Lined Script guide	Прочитати посібник із розміченого сценарію
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Щоб ставити мітки під час відтворення, виберіть смугу й натисніть «Записати». Клацайте її рядки, коли чуєте кожну репліку. Щоб зупинити, знову натисніть «Записати».
+	Replace take?	Замінити дубль?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Заміна може виявитися іншим матеріалом. Старі мітки сценарію вказуватимуть на неправильні кадри.
+	This updates matching candles in Help.	Це оновить відповідні смуги на вкладці «Довідка».
+	This updates every matching candle in all scripts.	Це оновить усі відповідні смуги в усіх сценаріях.
+	Replace matching candles and clear their marks?	Замінити відповідні смуги й видалити їхні мітки?
+	Replace and Clear Marks	Замінити й видалити мітки
+	Help script unavailable	Довідковий сценарій недоступний
+	Example clip unavailable	Кліп-приклад недоступний
+	INT. CUTTING ROOM - DAY	ІНТ. МОНТАЖНА — ДЕНЬ
+	USER	КОРИСТУВАЧ
+	What’s a lined script for?	Навіщо потрібен розмічений сценарій?
+	HELP	ДОВІДКА
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	В ігровому кіно й на телебаченні монтажери використовують його, щоб бачити, які дублі охоплюють кожну репліку, і порівнювати прочитання того самого діалогу. Ці кліпи — лише приклади. Зазвичай тут актори промовляють ці репліки.
+	Step #{number}: {answer}	Крок {number}: {answer}
+	Open Help first	Спершу відкрийте вкладку «Довідка»
+	Find in Project	Знайти в проєкті
+	Rebind to Selected Project Clip	Прив’язати до вибраного кліпу проєкту
+	Select one available media clip, subclip, or multicamera source in Project first.	Спершу виберіть у проєкті один доступний медіакліп, підкліп або мультикамерне джерело.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Повторно під’єднати відповідні навчальні смуги. Зміни скидаються, коли ви залишаєте вкладку «Довідка».
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Повторно під’єднати всі відповідні смуги в усіх сценаріях. Відповідний матеріал зберігає мітки; інші заміни потребують перевірки.
+	Open scripts	Відкриті сценарії
+	Close {name}	Закрити {name}
+	Select a candle first.	Спершу виберіть смугу.
+	Reconnect the candle’s source first.	Спершу повторно під’єднайте джерело смуги.
+	Drag to change the script's left margin	Перетягніть, щоб змінити ліве поле сценарію
+	Drag to change script wrapping	Перетягніть, щоб змінити перенесення рядків сценарію
+	Blank line {number}	Порожній рядок {number}
+	Edit Line	Редагувати рядок
+	Insert Line Below	Вставити рядок нижче
+	Delete Line	Видалити рядок
+	Record script mark on row {row}	Записати мітку сценарію в рядку {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Клацніть, щоб поставити джерело на мітку; перетягніть із Command/Ctrl, щоб перенести мітку на інший рядок сценарію
+	Delete Mark	Видалити мітку
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Перетягніть із Command (Mac) або Ctrl (Windows), щоб змінити довжину смуги
+	Setup thumbnail: {name}	Мініатюра плану: {name}
+	Reattach this candle's source first.	Спершу знову приєднайте джерело цієї смуги.
+	Tree Outline Color	Колір контуру дерева
+	Theme Default	Типовий для теми
+	Add Another Candle	Додати ще одну смугу
+	{number} – Take	Дубль {number}
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Стрілки вліво та вправо змінюють кадр мініатюри. Утримуйте клавішу для швидшого перемотування. Перетягніть із Command (Mac) або Ctrl (Windows/Linux), щоб змінити порядок.
+	Move Left	Перемістити вліво
+	Move Right	Перемістити вправо
+	Candle Color	Колір смуги
+	Clear Offscreen	Зняти «за кадром»
+	Mark Offscreen	Позначити «за кадром»
+	Page	Сторінка
+	Double-click to edit Page	Двічі клацніть, щоб змінити сторінку
+	Scene	Сцена
+	Double-click to edit Scene	Двічі клацніть, щоб змінити сцену
+	Blank	Порожній
+	Plain text .txt supported.	Підтримується звичайний текст .txt.
+	Sc:	Сц:
+	Pg:	Ст:
+	Edit screenplay text and headings	Редагувати текст і заголовки сценарію
+	Choose linked take ({count})	Вибрати пов’язаний дубль ({count})
+	Assign scene number to selected row	Призначити номер сцени вибраному рядку
+	Edit scene number	Змінити номер сцени
+	Assign page number to selected row	Призначити номер сторінки вибраному рядку
+	Edit page number	Змінити номер сторінки
+	Select a row to add a scene number in the left margin.	Виберіть рядок, щоб додати номер сцени на лівому полі.
+	Select a row to add a page number in the right margin.	Виберіть рядок, щоб додати номер сторінки на правому полі.
+	Sc: Jump to scene	Сц: Перейти до сцени
+	Pg: Jump to page	Ст: Перейти до сторінки
+	No matches	Немає збігів
+	{current} of {count}	{current} з {count}
+	Search script	Пошук у сценарії
+	Previous match (Shift+Enter)	Попередній збіг (Shift+Enter)
+	Next match (Enter)	Наступний збіг (Enter)
+	Lined Script Display Settings	Налаштування відображення розміченого сценарію
+	Text size	Розмір тексту
+	Row spacing	Міжрядковий інтервал
+	Thumbnail size	Розмір мініатюри
+	Candle width	Ширина смуги
+	Candle distance	Відстань між смугами
+	Space between the outer edges of script marks on adjacent takes.	Відстань між зовнішніми краями міток сценарію на сусідніх дублях.
+	Pre-Roll Playback	Прерол відтворення
+	Cue Source this many seconds before a script mark or candle row.	На скільки секунд раніше за мітку сценарію або рядок смуги ставити джерело.
+	Left margin	Ліве поле
+	Wrap margin	Поле перенесення
+	Keep setup thumbnails visible while scrolling	Не приховувати мініатюри планів під час прокручування
+	Show row colors	Показувати кольори рядків
+	Show line numbers	Показувати номери рядків
+	Show page controls	Показувати елементи керування сторінками
+	Hide page numbers in the right margin	Приховати номери сторінок на правому полі
+	Lined Script help	Довідка з розміченого сценарію
+	Show Help script	Показати довідковий сценарій
+	Play take	Відтворити дубль
+	Play the selected take in Source.	Відтворити вибраний дубль у моніторі джерела.
+	Record script marks	Записати мітки сценарію
+	Play the take and click candle rows to time script marks.	Відтворіть дубль і клацайте рядки смуги, щоб розставити мітки сценарію в часі.
+	Stop take playback	Зупинити відтворення дубля
+	Add script mark	Додати мітку сценарію
+	Drag the source clip from Project onto this candle to reconnect it.	Перетягніть вихідний кліп із проєкту на цю смугу, щоб повторно під’єднати його.
+	Click a candle on the row where you want to add a script mark.	Клацніть смугу в рядку, де треба додати мітку сценарію.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Додати мітку в позиції курсора відтворення джерела; за потреби завантажує джерело вибраної смуги
+	Mark offscreen	Позначити «за кадром»
+	Mark or clear the selected candle rows as off-screen	Позначити вибрані рядки смуги як «за кадром» або зняти позначку
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Клацніть смугу в рядку, який треба позначити «за кадром». Shift+клацання тієї самої смуги вибирає діапазон.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Розфарбувати вибрані рядки смуги поточним кольором; для палітри клацніть правою кнопкою або натисніть Shift+F10
+	Color candle: {color}	Розфарбувати смугу: {color}
+	Candle color	Колір смуги
+	Lined Script Pre-Roll Playback	Прерол відтворення розміченого сценарію
+	Script	Сценарій

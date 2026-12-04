@@ -3830,3 +3830,154 @@
 	Fast (bilinear)	빠름 (이중선형)
 	Output color space: scene-linear Rec. 709	출력 색 공간: 장면 선형 Rec. 709
 	Reset to As Shot	촬영 시 설정으로 재설정
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	테이크
+	Open a project clip in Source to insert or overwrite.	삽입하거나 덮어쓰려면 프로젝트 클립을 소스 모니터에서 여세요.
+	Lined Script	라인드 스크립트
+	Open in Lined Script	라인드 스크립트에서 열기
+	Find in Lined Script	라인드 스크립트에서 찾기
+	Play Lined Script Take	라인드 스크립트 테이크 재생
+	Record Lined Script Marks	라인드 스크립트 마크 기록
+	Add Script Mark	스크립트 마크 추가
+	Toggle Lined Script Offscreen	라인드 스크립트 화면 밖 표시 전환
+	Apply Candle Color	테이크 선 색상 적용
+	Lined Script Thumbnail Back	라인드 스크립트 썸네일 뒤로
+	Lined Script Thumbnail Forward	라인드 스크립트 썸네일 앞으로
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	스크립트에 연결된 클립 {n}개를 아직 검토해야 합니다. 남은 소스를 각각 선택해 재연결하세요.
+	Review Script marks	스크립트 마크 검토
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft에서 이 푸티지가 연결된 라인드 스크립트 테이크에 쓰인 것과 같은 푸티지인지 확인할 수 없습니다.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	같은 푸티지라면 재연결을 확인해 마크를 유지하세요. 그렇지 않으면 취소하고 라인드 스크립트에서 테이크를 교체하세요.
+	Cancel relink	재연결 취소
+	Confirm Same Footage and Relink	같은 푸티지로 확인하고 재연결
+	Relink canceled; Script marks were preserved.	재연결을 취소했습니다. 스크립트 마크는 유지됩니다.
+	Stop the running take before marking another candle.	다른 테이크 선에 마크를 달기 전에 재생 중인 테이크를 중지하세요.
+	Open a lined script first.	먼저 라인드 스크립트를 여세요.
+	Select the candle rows to color.	색상을 지정할 테이크 선 행을 선택하세요.
+	Script section copied	스크립트 구간 복사됨
+	Turn on Edit to paste script text.	스크립트 텍스트를 붙여넣으려면 “편집”을 켜세요.
+	Pasted text exceeds the 4 MiB limit.	붙여넣은 텍스트가 4 MiB 제한을 초과합니다.
+	Untitled Script	제목 없는 스크립트
+	Reconnected {count} Lined Script candle(s)	라인드 스크립트 테이크 선 {count}개 다시 연결됨
+	Plain-text script	일반 텍스트 스크립트
+	Cannot read script: {error}	스크립트를 읽을 수 없습니다: {error}
+	Script text exceeds the 4 MiB import limit	스크립트 텍스트가 4 MiB 가져오기 제한을 초과합니다
+	Cannot read script as UTF-8 text: {error}	스크립트를 UTF-8 텍스트로 읽을 수 없습니다: {error}
+	Script text needs room for five leading setup lines	스크립트 텍스트 앞에 셋업용 줄 5개를 넣을 공간이 필요합니다
+	Step #1: Import a script	1단계: 스크립트 가져오기
+	How do I get my script in?	스크립트는 어떻게 넣나요?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	“가져오기”를 선택해 UTF-8 일반 텍스트 파일을 여세요. 또는 “빈 스크립트”를 선택하고 그 안에 스크립트 텍스트를 붙여넣으세요.
+	Step #2: Add clips	2단계: 클립 추가
+	How do I add a take?	테이크는 어떻게 추가하나요?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	테이크가 다루는 행을 선택하세요. 프로젝트 패널에서 클립이나 그룹을 그 선택 영역으로 드래그하세요.
+	Step #3: Follow candles	3단계: 테이크 선 따라가기
+	What’s the vertical line?	세로선은 무엇인가요?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	그것이 테이크 선입니다. 테이크가 어느 행을 다루는지 보여 줍니다. 테이크 선이나 썸네일을 더블클릭하면 소스 모니터에서 테이크가 열립니다. 재생하려면 Space를 누르세요.
+	Step #4: Add marks	4단계: 마크 추가
+	How do I get back to a line?	특정 대사로 어떻게 돌아가나요?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	테이크 선 행을 선택하고 소스 모니터에서 프레임을 찾은 다음 “스크립트 마크 추가”를 클릭하세요. 마크를 클릭하면 기본적으로 소스 모니터가 0.5초 앞 위치로 이동합니다.
+	Get started with Lined Script	라인드 스크립트 시작하기
+	Read the Lined Script guide	라인드 스크립트 가이드 읽기
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	재생 중에 마크하려면 테이크 선을 선택하고 “기록”을 선택하세요. 각 대사가 들릴 때마다 해당 행을 클릭하세요. 멈추려면 “기록”을 다시 클릭하세요.
+	Replace take?	테이크를 교체할까요?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	교체 대상이 다른 푸티지일 수 있습니다. 기존 스크립트 마크가 잘못된 프레임을 가리키게 됩니다.
+	This updates matching candles in Help.	도움말에서 일치하는 테이크 선을 업데이트합니다.
+	This updates every matching candle in all scripts.	모든 스크립트에서 일치하는 테이크 선을 모두 업데이트합니다.
+	Replace matching candles and clear their marks?	일치하는 테이크 선을 교체하고 마크를 지울까요?
+	Replace and Clear Marks	교체하고 마크 지우기
+	Help script unavailable	도움말 스크립트를 사용할 수 없음
+	Example clip unavailable	예제 클립을 사용할 수 없음
+	INT. CUTTING ROOM - DAY	실내. 편집실 - 낮
+	USER	사용자
+	What’s a lined script for?	라인드 스크립트는 어디에 쓰나요?
+	HELP	도움말
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	극영화와 TV 드라마에서 편집자는 이것으로 각 대사를 어떤 테이크가 다루는지 확인하고 같은 대사의 연기를 비교합니다. 이 클립들은 예제입니다. 보통은 배우가 이 대사를 연기하는 모습을 보게 됩니다.
+	Step #{number}: {answer}	{number}단계: {answer}
+	Open Help first	먼저 도움말을 여세요
+	Find in Project	프로젝트에서 찾기
+	Rebind to Selected Project Clip	선택한 프로젝트 클립으로 다시 연결
+	Select one available media clip, subclip, or multicamera source in Project first.	먼저 프로젝트에서 사용 가능한 미디어 클립, 하위 클립 또는 멀티 카메라 소스를 하나 선택하세요.
+	Reconnect matching practice candles. Changes reset when you leave Help.	일치하는 연습용 테이크 선을 다시 연결합니다. 도움말을 나가면 변경 사항이 초기화됩니다.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	모든 스크립트에서 일치하는 테이크 선을 모두 다시 연결합니다. 일치하는 푸티지는 마크를 유지하며, 그 외 교체는 검토가 필요합니다.
+	Open scripts	열린 스크립트
+	Close {name}	{name} 닫기
+	Select a candle first.	먼저 테이크 선을 선택하세요.
+	Reconnect the candle’s source first.	먼저 테이크 선의 소스를 다시 연결하세요.
+	Drag to change the script's left margin	드래그하여 스크립트 왼쪽 여백 변경
+	Drag to change script wrapping	드래그하여 스크립트 줄 바꿈 위치 변경
+	Blank line {number}	빈 줄 {number}
+	Edit Line	줄 편집
+	Insert Line Below	아래에 줄 삽입
+	Delete Line	줄 삭제
+	Record script mark on row {row}	{row}행에 스크립트 마크 기록
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	클릭하면 소스 모니터가 이 위치로 이동합니다. Command/Ctrl-드래그하면 이 마크를 다른 스크립트 줄로 옮깁니다
+	Delete Mark	마크 삭제
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Command-드래그(Mac) 또는 Ctrl-드래그(Windows)로 테이크 선 길이 조정
+	Setup thumbnail: {name}	셋업 썸네일: {name}
+	Reattach this candle's source first.	먼저 이 테이크 선의 소스를 다시 연결하세요.
+	Tree Outline Color	트리 윤곽선 색상
+	Theme Default	테마 기본값
+	Add Another Candle	테이크 선 하나 더 추가
+	{number} – Take	{number} – 테이크
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	왼쪽/오른쪽 키로 썸네일 프레임을 바꿉니다. 누르고 있으면 더 빠르게 셔틀합니다. Command-드래그(Mac) 또는 Ctrl-드래그(Windows/Linux)로 순서를 바꿉니다.
+	Move Left	왼쪽으로 이동
+	Move Right	오른쪽으로 이동
+	Candle Color	테이크 선 색상
+	Clear Offscreen	화면 밖 표시 해제
+	Mark Offscreen	화면 밖으로 표시
+	Page	페이지
+	Double-click to edit Page	더블클릭하여 페이지 편집
+	Double-click to edit Scene	더블클릭하여 장면 편집
+	Blank	빈 스크립트
+	Plain text .txt supported.	일반 텍스트 .txt 파일을 지원합니다.
+	Sc:	씬:
+	Pg:	쪽:
+	Edit screenplay text and headings	스크립트 텍스트와 장면 제목 편집
+	Choose linked take ({count})	연결된 테이크 선택({count})
+	Assign scene number to selected row	선택한 행에 장면 번호 지정
+	Edit scene number	장면 번호 편집
+	Assign page number to selected row	선택한 행에 페이지 번호 지정
+	Edit page number	페이지 번호 편집
+	Select a row to add a scene number in the left margin.	행을 선택하면 왼쪽 여백에 장면 번호를 추가할 수 있습니다.
+	Select a row to add a page number in the right margin.	행을 선택하면 오른쪽 여백에 페이지 번호를 추가할 수 있습니다.
+	Sc: Jump to scene	씬: 장면으로 이동
+	Pg: Jump to page	쪽: 페이지로 이동
+	No matches	일치 항목 없음
+	{current} of {count}	{current}/{count}
+	Search script	스크립트 검색
+	Previous match (Shift+Enter)	이전 일치 항목(Shift+Enter)
+	Next match (Enter)	다음 일치 항목(Enter)
+	Lined Script Display Settings	라인드 스크립트 표시 설정
+	Text size	텍스트 크기
+	Row spacing	행 간격
+	Thumbnail size	썸네일 크기
+	Candle width	테이크 선 너비
+	Candle distance	테이크 선 간격
+	Space between the outer edges of script marks on adjacent takes.	인접한 테이크에 있는 스크립트 마크의 바깥쪽 가장자리 사이 간격입니다.
+	Pre-Roll Playback	프리롤 재생
+	Cue Source this many seconds before a script mark or candle row.	스크립트 마크나 테이크 선 행보다 지정한 초만큼 앞 위치로 소스 모니터를 이동합니다.
+	Left margin	왼쪽 여백
+	Wrap margin	줄 바꿈 여백
+	Keep setup thumbnails visible while scrolling	스크롤 중에도 셋업 썸네일 계속 표시
+	Show row colors	행 색상 표시
+	Show line numbers	줄 번호 표시
+	Show page controls	페이지 컨트롤 표시
+	Hide page numbers in the right margin	오른쪽 여백의 페이지 번호 숨기기
+	Lined Script help	라인드 스크립트 도움말
+	Show Help script	도움말 스크립트 표시
+	Play take	테이크 재생
+	Play the selected take in Source.	선택한 테이크를 소스 모니터에서 재생합니다.
+	Record script marks	스크립트 마크 기록
+	Play the take and click candle rows to time script marks.	테이크를 재생하며 테이크 선 행을 클릭해 스크립트 마크 타이밍을 맞춥니다.
+	Stop take playback	테이크 재생 중지
+	Add script mark	스크립트 마크 추가
+	Drag the source clip from Project onto this candle to reconnect it.	프로젝트에서 소스 클립을 이 테이크 선으로 드래그해 다시 연결하세요.
+	Click a candle on the row where you want to add a script mark.	스크립트 마크를 추가할 행에서 테이크 선을 클릭하세요.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	소스 재생 헤드 위치에 마크 추가. 필요하면 선택한 테이크 선의 소스를 소스 모니터에 불러옵니다
+	Mark offscreen	화면 밖으로 표시
+	Mark or clear the selected candle rows as off-screen	선택한 테이크 선 행을 화면 밖으로 표시하거나 해제
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	화면 밖으로 표시할 행에서 테이크 선을 클릭하세요. 같은 테이크 선을 Shift-클릭하면 범위가 선택됩니다.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	선택한 테이크 선 행을 현재 색상으로 지정. 오른쪽 클릭하거나 Shift+F10을 누르면 팔레트가 열립니다
+	Color candle: {color}	테이크 선 색상 지정: {color}
+	Candle color	테이크 선 색상
+	Lined Script Pre-Roll Playback	라인드 스크립트 프리롤 재생
+	Script	스크립트

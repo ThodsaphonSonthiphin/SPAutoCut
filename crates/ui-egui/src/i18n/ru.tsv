@@ -3777,3 +3777,154 @@
 	Fast (bilinear)	Быстрое (билинейное)
 	Output color space: scene-linear Rec. 709	Выходное цветовое пространство: линейное по сцене Rec. 709
 	Reset to As Shot	Сбросить к «Как снято»
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Дубль
+	Open a project clip in Source to insert or overwrite.	Откройте клип проекта в мониторе источника, чтобы вставить или перезаписать.
+	Lined Script	Размеченный сценарий
+	Open in Lined Script	Открыть в размеченном сценарии
+	Find in Lined Script	Найти в размеченном сценарии
+	Play Lined Script Take	Воспроизвести дубль размеченного сценария
+	Record Lined Script Marks	Записать метки размеченного сценария
+	Add Script Mark	Добавить метку сценария
+	Toggle Lined Script Offscreen	Переключить «за кадром» в размеченном сценарии
+	Apply Candle Color	Применить цвет полосы
+	Lined Script Thumbnail Back	Размеченный сценарий: миниатюра назад
+	Lined Script Thumbnail Forward	Размеченный сценарий: миниатюра вперёд
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Клипов, связанных со сценарием, ещё нужно проверить: {n}. Выберите каждый оставшийся источник, чтобы пересвязать его.
+	Review Script marks	Проверить метки сценария
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft не может подтвердить, что это тот же материал, который используют связанные дубли размеченного сценария.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Если это тот же материал, подтвердите пересвязывание, чтобы сохранить метки. Иначе отмените его и замените дубли в размеченном сценарии.
+	Cancel relink	Отменить пересвязывание
+	Confirm Same Footage and Relink	Подтвердить тот же материал и пересвязать
+	Relink canceled; Script marks were preserved.	Пересвязывание отменено; метки сценария сохранены.
+	Stop the running take before marking another candle.	Остановите воспроизводимый дубль, прежде чем размечать другую полосу.
+	Open a lined script first.	Сначала откройте размеченный сценарий.
+	Select the candle rows to color.	Выберите строки полосы, которые нужно окрасить.
+	Script section copied	Фрагмент сценария скопирован
+	Turn on Edit to paste script text.	Включите режим редактирования, чтобы вставить текст сценария.
+	Pasted text exceeds the 4 MiB limit.	Вставленный текст превышает ограничение в 4 MiB.
+	Untitled Script	Сценарий без названия
+	Reconnected {count} Lined Script candle(s)	Переподключено полос размеченного сценария: {count}
+	Plain-text script	Сценарий (обычный текст)
+	Cannot read script: {error}	Не удаётся прочитать сценарий: {error}
+	Script text exceeds the 4 MiB import limit	Текст сценария превышает ограничение импорта в 4 MiB
+	Cannot read script as UTF-8 text: {error}	Не удаётся прочитать сценарий как текст UTF-8: {error}
+	Script text needs room for five leading setup lines	Тексту сценария нужно место для пяти начальных строк планов
+	Step #1: Import a script	Шаг 1: Импортируйте сценарий
+	How do I get my script in?	Как загрузить сюда мой сценарий?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Нажмите «Импорт» и откройте файл обычного текста в UTF-8. Или нажмите «Пустой» и вставьте в него текст сценария.
+	Step #2: Add clips	Шаг 2: Добавьте клипы
+	How do I add a take?	Как добавить дубль?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Выделите строки, которые охватывает дубль. Перетащите клип или группу из панели проекта на это выделение.
+	Step #3: Follow candles	Шаг 3: Следите за полосами
+	What’s the vertical line?	Что это за вертикальная линия?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	Это полоса. Она показывает, какие строки охватывает дубль. Дважды щёлкните полосу или её миниатюру, чтобы открыть дубль в мониторе источника. Нажмите пробел для воспроизведения.
+	Step #4: Add marks	Шаг 4: Добавьте метки
+	How do I get back to a line?	Как вернуться к реплике?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Выделите строку полосы, найдите кадр в мониторе источника и нажмите «Добавить метку сценария». По умолчанию щелчок по метке ставит источник на полсекунды раньше неё.
+	Get started with Lined Script	Начало работы с размеченным сценарием
+	Read the Lined Script guide	Прочитать руководство по размеченному сценарию
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Чтобы ставить метки во время воспроизведения, выберите полосу и нажмите «Записать». Щёлкайте её строки, когда слышите каждую реплику. Чтобы остановить, снова нажмите «Записать».
+	Replace take?	Заменить дубль?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Замена может оказаться другим материалом. Старые метки сценария будут указывать на неверные кадры.
+	This updates matching candles in Help.	Это обновит совпадающие полосы на вкладке «Справка».
+	This updates every matching candle in all scripts.	Это обновит все совпадающие полосы во всех сценариях.
+	Replace matching candles and clear their marks?	Заменить совпадающие полосы и удалить их метки?
+	Replace and Clear Marks	Заменить и удалить метки
+	Help script unavailable	Справочный сценарий недоступен
+	Example clip unavailable	Клип-пример недоступен
+	INT. CUTTING ROOM - DAY	ИНТ. МОНТАЖНАЯ — ДЕНЬ
+	USER	ПОЛЬЗОВАТЕЛЬ
+	What’s a lined script for?	Зачем нужен размеченный сценарий?
+	HELP	СПРАВКА
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	В игровом кино и на телевидении монтажёры используют его, чтобы видеть, какие дубли охватывают каждую реплику, и сравнивать прочтения одного и того же диалога. Эти клипы — лишь примеры. Обычно здесь актёры произносят эти реплики.
+	Step #{number}: {answer}	Шаг {number}: {answer}
+	Open Help first	Сначала откройте вкладку «Справка»
+	Find in Project	Найти в проекте
+	Rebind to Selected Project Clip	Привязать к выбранному клипу проекта
+	Select one available media clip, subclip, or multicamera source in Project first.	Сначала выберите в проекте один доступный медиаклип, субклип или мультикамерный источник.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Переподключить совпадающие учебные полосы. Изменения сбрасываются, когда вы покидаете вкладку «Справка».
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Переподключить все совпадающие полосы во всех сценариях. Совпадающий материал сохраняет метки; другие замены требуют проверки.
+	Open scripts	Открытые сценарии
+	Close {name}	Закрыть {name}
+	Select a candle first.	Сначала выберите полосу.
+	Reconnect the candle’s source first.	Сначала переподключите источник полосы.
+	Drag to change the script's left margin	Перетащите, чтобы изменить левое поле сценария
+	Drag to change script wrapping	Перетащите, чтобы изменить перенос строк сценария
+	Blank line {number}	Пустая строка {number}
+	Edit Line	Редактировать строку
+	Insert Line Below	Вставить строку ниже
+	Delete Line	Удалить строку
+	Record script mark on row {row}	Записать метку сценария в строке {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Щёлкните, чтобы установить источник на метку; перетащите с Command/Ctrl, чтобы перенести метку на другую строку сценария
+	Delete Mark	Удалить метку
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Перетащите с Command (Mac) или Ctrl (Windows), чтобы изменить длину полосы
+	Setup thumbnail: {name}	Миниатюра плана: {name}
+	Reattach this candle's source first.	Сначала снова подключите источник этой полосы.
+	Tree Outline Color	Цвет контура дерева
+	Theme Default	По умолчанию для темы
+	Add Another Candle	Добавить ещё одну полосу
+	{number} – Take	Дубль {number}
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Стрелки влево и вправо меняют кадр миниатюры. Удерживайте клавишу для ускоренной перемотки. Перетащите с Command (Mac) или Ctrl (Windows/Linux), чтобы изменить порядок.
+	Move Left	Переместить влево
+	Move Right	Переместить вправо
+	Candle Color	Цвет полосы
+	Clear Offscreen	Снять «за кадром»
+	Mark Offscreen	Отметить «за кадром»
+	Page	Страница
+	Double-click to edit Page	Дважды щёлкните, чтобы изменить страницу
+	Double-click to edit Scene	Дважды щёлкните, чтобы изменить сцену
+	Blank	Пустой
+	Plain text .txt supported.	Поддерживается обычный текст .txt.
+	Sc:	Сц:
+	Pg:	Стр:
+	Edit screenplay text and headings	Редактировать текст и заголовки сценария
+	Choose linked take ({count})	Выбрать связанный дубль ({count})
+	Assign scene number to selected row	Назначить номер сцены выбранной строке
+	Edit scene number	Изменить номер сцены
+	Assign page number to selected row	Назначить номер страницы выбранной строке
+	Edit page number	Изменить номер страницы
+	Select a row to add a scene number in the left margin.	Выберите строку, чтобы добавить номер сцены на левом поле.
+	Select a row to add a page number in the right margin.	Выберите строку, чтобы добавить номер страницы на правом поле.
+	Sc: Jump to scene	Сц: Перейти к сцене
+	Pg: Jump to page	Стр: Перейти к странице
+	No matches	Нет совпадений
+	{current} of {count}	{current} из {count}
+	Search script	Поиск в сценарии
+	Previous match (Shift+Enter)	Предыдущее совпадение (Shift+Enter)
+	Next match (Enter)	Следующее совпадение (Enter)
+	Lined Script Display Settings	Настройки отображения размеченного сценария
+	Text size	Размер текста
+	Row spacing	Межстрочный интервал
+	Thumbnail size	Размер миниатюры
+	Candle width	Ширина полосы
+	Candle distance	Расстояние между полосами
+	Space between the outer edges of script marks on adjacent takes.	Расстояние между внешними краями меток сценария на соседних дублях.
+	Pre-Roll Playback	Преролл воспроизведения
+	Cue Source this many seconds before a script mark or candle row.	На сколько секунд раньше метки сценария или строки полосы устанавливать источник.
+	Left margin	Левое поле
+	Wrap margin	Поле переноса
+	Keep setup thumbnails visible while scrolling	Не скрывать миниатюры планов при прокрутке
+	Show row colors	Показывать цвета строк
+	Show line numbers	Показывать номера строк
+	Show page controls	Показывать элементы управления страницами
+	Hide page numbers in the right margin	Скрыть номера страниц на правом поле
+	Lined Script help	Справка по размеченному сценарию
+	Show Help script	Показать справочный сценарий
+	Play take	Воспроизвести дубль
+	Play the selected take in Source.	Воспроизвести выбранный дубль в мониторе источника.
+	Record script marks	Записать метки сценария
+	Play the take and click candle rows to time script marks.	Воспроизведите дубль и щёлкайте строки полосы, чтобы расставить метки сценария по времени.
+	Stop take playback	Остановить воспроизведение дубля
+	Add script mark	Добавить метку сценария
+	Drag the source clip from Project onto this candle to reconnect it.	Перетащите исходный клип из проекта на эту полосу, чтобы переподключить его.
+	Click a candle on the row where you want to add a script mark.	Щёлкните полосу в строке, где нужно добавить метку сценария.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Добавить метку в позиции курсора воспроизведения источника; при необходимости загружает источник выбранной полосы
+	Mark offscreen	Отметить «за кадром»
+	Mark or clear the selected candle rows as off-screen	Отметить выбранные строки полосы как «за кадром» или снять отметку
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Щёлкните полосу в строке, которую нужно отметить «за кадром». Shift+щелчок по той же полосе выбирает диапазон.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Окрасить выбранные строки полосы текущим цветом; для палитры щёлкните правой кнопкой или нажмите Shift+F10
+	Color candle: {color}	Окрасить полосу: {color}
+	Candle color	Цвет полосы
+	Lined Script Pre-Roll Playback	Преролл воспроизведения размеченного сценария
+	Script	Сценарий

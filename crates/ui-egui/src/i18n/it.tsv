@@ -3835,3 +3835,154 @@
 	Fast (bilinear)	Veloce (bilineare)
 	Output color space: scene-linear Rec. 709	Spazio colore di uscita: Rec. 709 lineare della scena
 	Reset to As Shot	Ripristina Come ripreso
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Ripresa
+	Open a project clip in Source to insert or overwrite.	Apri una clip del progetto nel monitor sorgente per un inserimento o una sovrascrittura.
+	Lined Script	Copione lineato
+	Open in Lined Script	Apri nel copione lineato
+	Find in Lined Script	Trova nel copione lineato
+	Play Lined Script Take	Riproduci ripresa del copione lineato
+	Record Lined Script Marks	Registra segni del copione lineato
+	Add Script Mark	Aggiungi segno del copione
+	Toggle Lined Script Offscreen	Attiva/disattiva fuori campo nel copione lineato
+	Apply Candle Color	Applica colore della linea
+	Lined Script Thumbnail Back	Miniatura del copione lineato indietro
+	Lined Script Thumbnail Forward	Miniatura del copione lineato avanti
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Clip collegate al copione ancora da verificare: {n}. Seleziona ogni sorgente rimanente per ricollegarla.
+	Review Script marks	Verifica segni del copione
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft non può confermare che si tratti dello stesso filmato usato dalle riprese collegate del copione lineato.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Se è lo stesso filmato, conferma il ricollegamento per conservarne i segni. Altrimenti annulla e sostituisci le riprese nel copione lineato.
+	Cancel relink	Annulla ricollegamento
+	Confirm Same Footage and Relink	Conferma stesso filmato e ricollega
+	Relink canceled; Script marks were preserved.	Ricollegamento annullato; i segni del copione sono stati conservati.
+	Stop the running take before marking another candle.	Ferma la ripresa in corso prima di segnare un'altra linea.
+	Open a lined script first.	Apri prima un copione lineato.
+	Select the candle rows to color.	Seleziona le righe della linea da colorare.
+	Script section copied	Sezione del copione copiata
+	Turn on Edit to paste script text.	Attiva “Modifica” per incollare il testo del copione.
+	Pasted text exceeds the 4 MiB limit.	Il testo incollato supera il limite di 4 MiB.
+	Untitled Script	Copione senza titolo
+	Reconnected {count} Lined Script candle(s)	Linee del copione lineato ricollegate: {count}
+	Plain-text script	Copione in testo semplice
+	Cannot read script: {error}	Impossibile leggere il copione: {error}
+	Script text exceeds the 4 MiB import limit	Il testo del copione supera il limite di importazione di 4 MiB
+	Cannot read script as UTF-8 text: {error}	Impossibile leggere il copione come testo UTF-8: {error}
+	Script text needs room for five leading setup lines	Il testo del copione deve lasciare spazio a cinque righe iniziali per le inquadrature
+	Step #1: Import a script	Passo 1: importa un copione
+	How do I get my script in?	Come inserisco il mio copione?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Scegli “Importa” e apri un file di testo semplice UTF-8. Oppure scegli “Vuoto” e incolla il testo del copione al suo interno.
+	Step #2: Add clips	Passo 2: aggiungi clip
+	How do I add a take?	Come aggiungo una ripresa?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Seleziona le righe coperte dalla ripresa. Trascina una clip o un gruppo dal pannello Progetto su quella selezione.
+	Step #3: Follow candles	Passo 3: segui le linee
+	What’s the vertical line?	Cos'è la linea verticale?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	È la linea della ripresa. Mostra quali righe copre la ripresa. Fai doppio clic sulla linea o sulla sua miniatura per aprire la ripresa nel monitor sorgente. Premi Spazio per riprodurre.
+	Step #4: Add marks	Passo 4: aggiungi segni
+	How do I get back to a line?	Come torno a una battuta?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Seleziona la riga della linea, trova il fotogramma nel monitor sorgente e fai clic su “Aggiungi segno del copione”. Per impostazione predefinita, un clic sul segno posiziona il monitor sorgente mezzo secondo prima.
+	Get started with Lined Script	Inizia con il copione lineato
+	Read the Lined Script guide	Leggi la guida al copione lineato
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Per segnare durante la riproduzione, seleziona una linea e scegli “Registra”. Fai clic sulle sue righe man mano che senti ogni battuta. Fai di nuovo clic su “Registra” per fermare.
+	Replace take?	Sostituire la ripresa?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Questa sostituzione potrebbe essere un filmato diverso. I vecchi segni del copione punterebbero ai fotogrammi sbagliati.
+	This updates matching candles in Help.	Aggiorna le linee corrispondenti nell'Aiuto.
+	This updates every matching candle in all scripts.	Aggiorna tutte le linee corrispondenti in tutti i copioni.
+	Replace matching candles and clear their marks?	Sostituire le linee corrispondenti e cancellarne i segni?
+	Replace and Clear Marks	Sostituisci e cancella segni
+	Help script unavailable	Copione di aiuto non disponibile
+	Example clip unavailable	Clip di esempio non disponibile
+	INT. CUTTING ROOM - DAY	INT. SALA DI MONTAGGIO - GIORNO
+	USER	UTENTE
+	What’s a lined script for?	A cosa serve un copione lineato?
+	HELP	AIUTO
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	Nel cinema e nella TV di finzione, i montatori lo usano per vedere quali riprese coprono ogni battuta e confrontare le interpretazioni dello stesso dialogo. Queste clip sono esempi. Di solito vedresti degli attori recitare queste battute.
+	Step #{number}: {answer}	Passo {number}: {answer}
+	Open Help first	Apri prima l'Aiuto
+	Find in Project	Trova nel progetto
+	Rebind to Selected Project Clip	Riassocia alla clip di progetto selezionata
+	Select one available media clip, subclip, or multicamera source in Project first.	Seleziona prima nel pannello Progetto una clip media, una sottoclip o una sorgente multicamera disponibile.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Ricollega le linee di esercitazione corrispondenti. Le modifiche si azzerano quando esci dall'Aiuto.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Ricollega tutte le linee corrispondenti in tutti i copioni. Il filmato corrispondente mantiene i suoi segni; le altre sostituzioni vanno verificate.
+	Open scripts	Copioni aperti
+	Close {name}	Chiudi {name}
+	Select a candle first.	Seleziona prima una linea.
+	Reconnect the candle’s source first.	Ricollega prima la sorgente della linea.
+	Drag to change the script's left margin	Trascina per cambiare il margine sinistro del copione
+	Drag to change script wrapping	Trascina per cambiare l'a capo del copione
+	Blank line {number}	Riga vuota {number}
+	Edit Line	Modifica riga
+	Insert Line Below	Inserisci riga sotto
+	Delete Line	Elimina riga
+	Record script mark on row {row}	Registra segno del copione alla riga {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Fai clic per posizionare il monitor sorgente; trascina con Command/Ctrl per spostare questo segno su un'altra riga del copione
+	Delete Mark	Elimina segno
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Trascina con Command (Mac) o Ctrl (Windows) per regolare la lunghezza della linea
+	Setup thumbnail: {name}	Miniatura dell'inquadratura: {name}
+	Reattach this candle's source first.	Riaggancia prima la sorgente di questa linea.
+	Tree Outline Color	Colore del contorno dell'albero
+	Theme Default	Predefinito del tema
+	Add Another Candle	Aggiungi un'altra linea
+	{number} – Take	{number} – Ripresa
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Sinistra/Destra cambia il fotogramma della miniatura. Tieni premuto per scorrere più velocemente. Trascina con Command (Mac) o Ctrl (Windows/Linux) per riordinare.
+	Move Left	Sposta a sinistra
+	Move Right	Sposta a destra
+	Candle Color	Colore della linea
+	Clear Offscreen	Rimuovi fuori campo
+	Mark Offscreen	Segna fuori campo
+	Page	Pagina
+	Double-click to edit Page	Fai doppio clic per modificare la pagina
+	Double-click to edit Scene	Fai doppio clic per modificare la scena
+	Blank	Vuoto
+	Plain text .txt supported.	Supporta il testo semplice .txt.
+	Sc:	Sc:
+	Pg:	Pag:
+	Edit screenplay text and headings	Modifica il testo e le intestazioni della sceneggiatura
+	Choose linked take ({count})	Scegli ripresa collegata ({count})
+	Assign scene number to selected row	Assegna numero di scena alla riga selezionata
+	Edit scene number	Modifica numero di scena
+	Assign page number to selected row	Assegna numero di pagina alla riga selezionata
+	Edit page number	Modifica numero di pagina
+	Select a row to add a scene number in the left margin.	Seleziona una riga per aggiungere un numero di scena nel margine sinistro.
+	Select a row to add a page number in the right margin.	Seleziona una riga per aggiungere un numero di pagina nel margine destro.
+	Sc: Jump to scene	Sc: vai alla scena
+	Pg: Jump to page	Pag: vai alla pagina
+	No matches	Nessuna corrispondenza
+	{current} of {count}	{current} di {count}
+	Search script	Cerca nel copione
+	Previous match (Shift+Enter)	Corrispondenza precedente (Shift+Invio)
+	Next match (Enter)	Corrispondenza successiva (Invio)
+	Lined Script Display Settings	Impostazioni di visualizzazione del copione lineato
+	Text size	Dimensione del testo
+	Row spacing	Spaziatura righe
+	Thumbnail size	Dimensione miniature
+	Candle width	Larghezza linee
+	Candle distance	Distanza tra le linee
+	Space between the outer edges of script marks on adjacent takes.	Spazio tra i bordi esterni dei segni del copione su riprese adiacenti.
+	Pre-Roll Playback	Riproduzione con pre-roll
+	Cue Source this many seconds before a script mark or candle row.	Posiziona il monitor sorgente questo numero di secondi prima di un segno del copione o di una riga della linea.
+	Left margin	Margine sinistro
+	Wrap margin	Margine di a capo
+	Keep setup thumbnails visible while scrolling	Mantieni visibili le miniature delle inquadrature durante lo scorrimento
+	Show row colors	Mostra i colori delle righe
+	Show line numbers	Mostra i numeri di riga
+	Show page controls	Mostra i controlli di pagina
+	Hide page numbers in the right margin	Nascondi i numeri di pagina nel margine destro
+	Lined Script help	Aiuto del copione lineato
+	Show Help script	Mostra il copione di aiuto
+	Play take	Riproduci ripresa
+	Play the selected take in Source.	Riproduci la ripresa selezionata nel monitor sorgente.
+	Record script marks	Registra segni del copione
+	Play the take and click candle rows to time script marks.	Riproduci la ripresa e fai clic sulle righe della linea per sincronizzare i segni del copione.
+	Stop take playback	Ferma la riproduzione della ripresa
+	Add script mark	Aggiungi segno del copione
+	Drag the source clip from Project onto this candle to reconnect it.	Trascina la clip sorgente dal pannello Progetto su questa linea per ricollegarla.
+	Click a candle on the row where you want to add a script mark.	Fai clic su una linea nella riga in cui vuoi aggiungere un segno del copione.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Aggiungi un segno all'indicatore di riproduzione del monitor sorgente; se serve, carica la sorgente della linea selezionata
+	Mark offscreen	Segna fuori campo
+	Mark or clear the selected candle rows as off-screen	Segna o rimuovi il fuori campo sulle righe selezionate della linea
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Fai clic su una linea nella riga da segnare fuori campo. Shift+clic sulla stessa linea per selezionare un intervallo.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Applica il colore corrente alle righe selezionate della linea; clic destro o Shift+F10 per la tavolozza
+	Color candle: {color}	Colora linea: {color}
+	Candle color	Colore della linea
+	Lined Script Pre-Roll Playback	Riproduzione con pre-roll del copione lineato
+	Script	Copione

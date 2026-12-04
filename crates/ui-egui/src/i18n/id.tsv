@@ -3809,3 +3809,154 @@
 	Fast (bilinear)	Cepat (bilinear)
 	Output color space: scene-linear Rec. 709	Ruang warna output: Rec. 709 linear adegan
 	Reset to As Shot	Atur Ulang ke Sesuai Pengambilan
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Take
+	Open a project clip in Source to insert or overwrite.	Buka klip proyek di monitor Sumber untuk menyisipkan atau menimpa.
+	Lined Script	Naskah Bergaris
+	Open in Lined Script	Buka di Naskah Bergaris
+	Find in Lined Script	Cari di Naskah Bergaris
+	Play Lined Script Take	Putar Take Naskah Bergaris
+	Record Lined Script Marks	Rekam Tanda Naskah Bergaris
+	Add Script Mark	Tambah Tanda Naskah
+	Toggle Lined Script Offscreen	Alihkan Luar Layar Naskah Bergaris
+	Apply Candle Color	Terapkan Warna Garis Take
+	Lined Script Thumbnail Back	Gambar Mini Naskah Bergaris Mundur
+	Lined Script Thumbnail Forward	Gambar Mini Naskah Bergaris Maju
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	{n} klip yang tertaut ke naskah masih perlu ditinjau. Pilih setiap sumber yang tersisa untuk menautkannya ulang.
+	Review Script marks	Tinjau tanda naskah
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft tidak dapat memastikan bahwa ini rekaman yang sama dengan yang dipakai take Naskah Bergaris yang tertaut.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Jika rekamannya sama, konfirmasi penautan ulang untuk mempertahankan tandanya. Jika tidak, batalkan lalu ganti take tersebut di Naskah Bergaris.
+	Cancel relink	Batalkan penautan ulang
+	Confirm Same Footage and Relink	Konfirmasi Rekaman Sama dan Tautkan Ulang
+	Relink canceled; Script marks were preserved.	Penautan ulang dibatalkan; tanda naskah tetap dipertahankan.
+	Stop the running take before marking another candle.	Hentikan take yang sedang diputar sebelum menandai garis take lain.
+	Open a lined script first.	Buka naskah bergaris terlebih dahulu.
+	Select the candle rows to color.	Pilih baris garis take yang akan diwarnai.
+	Script section copied	Bagian naskah disalin
+	Turn on Edit to paste script text.	Aktifkan Edit untuk menempelkan teks naskah.
+	Pasted text exceeds the 4 MiB limit.	Teks yang ditempel melebihi batas 4 MiB.
+	Untitled Script	Naskah Tanpa Judul
+	Reconnected {count} Lined Script candle(s)	{count} garis take Naskah Bergaris tersambung ulang
+	Plain-text script	Naskah teks biasa
+	Cannot read script: {error}	Tidak dapat membaca naskah: {error}
+	Script text exceeds the 4 MiB import limit	Teks naskah melebihi batas impor 4 MiB
+	Cannot read script as UTF-8 text: {error}	Tidak dapat membaca naskah sebagai teks UTF-8: {error}
+	Script text needs room for five leading setup lines	Teks naskah memerlukan ruang untuk lima baris setup di awal
+	Step #1: Import a script	Langkah #1: Impor naskah
+	How do I get my script in?	Bagaimana cara memasukkan naskah saya?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Pilih “Impor” lalu buka berkas teks biasa UTF-8. Atau pilih “Kosong” lalu tempelkan teks naskah di dalamnya.
+	Step #2: Add clips	Langkah #2: Tambahkan klip
+	How do I add a take?	Bagaimana cara menambahkan take?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Pilih baris yang dicakup take. Seret klip atau grup dari panel Proyek ke pilihan tersebut.
+	Step #3: Follow candles	Langkah #3: Ikuti garis take
+	What’s the vertical line?	Apa garis vertikal itu?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	Itulah garis take. Garis ini menunjukkan baris mana saja yang dicakup take. Klik ganda garis take atau gambar mininya untuk membuka take di monitor Sumber. Tekan Space untuk memutar.
+	Step #4: Add marks	Langkah #4: Tambahkan tanda
+	How do I get back to a line?	Bagaimana cara kembali ke suatu baris dialog?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Pilih baris garis take, cari bingkainya di monitor Sumber, lalu klik “Tambah tanda naskah”. Secara bawaan, mengeklik tanda akan memosisikan monitor Sumber setengah detik lebih awal.
+	Get started with Lined Script	Mulai dengan Naskah Bergaris
+	Read the Lined Script guide	Baca panduan Naskah Bergaris
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Untuk menandai selama pemutaran, pilih garis take lalu pilih Rekam. Klik baris-barisnya saat Anda mendengar setiap dialog. Klik Rekam lagi untuk berhenti.
+	Replace take?	Ganti take?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Pengganti ini bisa berupa rekaman yang berbeda. Tanda naskah lama akan menunjuk ke bingkai yang salah.
+	This updates matching candles in Help.	Ini memperbarui garis take yang cocok di Bantuan.
+	This updates every matching candle in all scripts.	Ini memperbarui setiap garis take yang cocok di semua naskah.
+	Replace matching candles and clear their marks?	Ganti garis take yang cocok dan hapus tandanya?
+	Replace and Clear Marks	Ganti dan Hapus Tanda
+	Help script unavailable	Naskah Bantuan tidak tersedia
+	Example clip unavailable	Klip contoh tidak tersedia
+	INT. CUTTING ROOM - DAY	INT. RUANG EDITING - SIANG
+	USER	PENGGUNA
+	What’s a lined script for?	Untuk apa naskah bergaris?
+	HELP	BANTUAN
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	Dalam film dan acara TV bernaskah, editor memakainya untuk melihat take mana yang mencakup setiap baris dialog dan membandingkan pembawaan dialog yang sama. Klip-klip ini hanya contoh. Biasanya Anda akan melihat para aktor membawakan dialog ini.
+	Step #{number}: {answer}	Langkah #{number}: {answer}
+	Open Help first	Buka Bantuan terlebih dahulu
+	Find in Project	Cari di Proyek
+	Rebind to Selected Project Clip	Tautkan Ulang ke Klip Proyek Terpilih
+	Select one available media clip, subclip, or multicamera source in Project first.	Pilih terlebih dahulu satu klip media, subklip, atau sumber multikamera yang tersedia di Proyek.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Sambungkan ulang garis take latihan yang cocok. Perubahan diatur ulang saat Anda keluar dari Bantuan.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Sambungkan ulang setiap garis take yang cocok di semua naskah. Rekaman yang cocok mempertahankan tandanya; pengganti lain perlu ditinjau.
+	Open scripts	Naskah yang terbuka
+	Close {name}	Tutup {name}
+	Select a candle first.	Pilih garis take terlebih dahulu.
+	Reconnect the candle’s source first.	Sambungkan ulang sumber garis take terlebih dahulu.
+	Drag to change the script's left margin	Seret untuk mengubah margin kiri naskah
+	Drag to change script wrapping	Seret untuk mengubah batas bungkus teks naskah
+	Blank line {number}	Baris kosong {number}
+	Edit Line	Edit Baris
+	Insert Line Below	Sisipkan Baris di Bawah
+	Delete Line	Hapus Baris
+	Record script mark on row {row}	Rekam tanda naskah di baris {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Klik untuk memosisikan monitor Sumber; seret dengan Command/Ctrl untuk memindahkan tanda ini ke baris naskah lain
+	Delete Mark	Hapus Tanda
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Seret dengan Command (Mac) atau Ctrl (Windows) untuk menyesuaikan panjang garis take
+	Setup thumbnail: {name}	Gambar mini setup: {name}
+	Reattach this candle's source first.	Sambungkan ulang sumber garis take ini terlebih dahulu.
+	Tree Outline Color	Warna Garis Tepi Pohon
+	Theme Default	Bawaan Tema
+	Add Another Candle	Tambah Garis Take Lain
+	{number} – Take	{number} – Take
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Kiri/Kanan mengubah bingkai gambar mini. Tahan untuk shuttle lebih cepat. Seret dengan Command (Mac) atau Ctrl (Windows/Linux) untuk mengubah urutan.
+	Move Left	Pindah ke Kiri
+	Move Right	Pindah ke Kanan
+	Candle Color	Warna Garis Take
+	Clear Offscreen	Hapus Luar Layar
+	Mark Offscreen	Tandai Luar Layar
+	Page	Halaman
+	Double-click to edit Page	Klik ganda untuk mengedit Halaman
+	Double-click to edit Scene	Klik ganda untuk mengedit Adegan
+	Blank	Kosong
+	Plain text .txt supported.	Mendukung teks biasa .txt.
+	Sc:	Adg:
+	Pg:	Hlm:
+	Edit screenplay text and headings	Edit teks naskah dan judul adegan
+	Choose linked take ({count})	Pilih take tertaut ({count})
+	Assign scene number to selected row	Tetapkan nomor adegan ke baris terpilih
+	Edit scene number	Edit nomor adegan
+	Assign page number to selected row	Tetapkan nomor halaman ke baris terpilih
+	Edit page number	Edit nomor halaman
+	Select a row to add a scene number in the left margin.	Pilih baris untuk menambahkan nomor adegan di margin kiri.
+	Select a row to add a page number in the right margin.	Pilih baris untuk menambahkan nomor halaman di margin kanan.
+	Sc: Jump to scene	Adg: Lompat ke adegan
+	Pg: Jump to page	Hlm: Lompat ke halaman
+	No matches	Tidak ada yang cocok
+	{current} of {count}	{current} dari {count}
+	Search script	Cari di naskah
+	Previous match (Shift+Enter)	Kecocokan sebelumnya (Shift+Enter)
+	Next match (Enter)	Kecocokan berikutnya (Enter)
+	Lined Script Display Settings	Pengaturan Tampilan Naskah Bergaris
+	Text size	Ukuran teks
+	Row spacing	Jarak baris
+	Thumbnail size	Ukuran gambar mini
+	Candle width	Lebar garis take
+	Candle distance	Jarak garis take
+	Space between the outer edges of script marks on adjacent takes.	Jarak antara tepi luar tanda naskah pada take yang bersebelahan.
+	Pre-Roll Playback	Pemutaran Pre-Roll
+	Cue Source this many seconds before a script mark or candle row.	Posisikan monitor Sumber sekian detik sebelum tanda naskah atau baris garis take.
+	Left margin	Margin kiri
+	Wrap margin	Margin bungkus teks
+	Keep setup thumbnails visible while scrolling	Tetap tampilkan gambar mini setup saat menggulir
+	Show row colors	Tampilkan warna baris
+	Show line numbers	Tampilkan nomor baris
+	Show page controls	Tampilkan kontrol halaman
+	Hide page numbers in the right margin	Sembunyikan nomor halaman di margin kanan
+	Lined Script help	Bantuan Naskah Bergaris
+	Show Help script	Tampilkan naskah Bantuan
+	Play take	Putar take
+	Play the selected take in Source.	Putar take terpilih di monitor Sumber.
+	Record script marks	Rekam tanda naskah
+	Play the take and click candle rows to time script marks.	Putar take dan klik baris garis take untuk menentukan waktu tanda naskah.
+	Stop take playback	Hentikan pemutaran take
+	Add script mark	Tambah tanda naskah
+	Drag the source clip from Project onto this candle to reconnect it.	Seret klip sumber dari Proyek ke garis take ini untuk menyambungkannya ulang.
+	Click a candle on the row where you want to add a script mark.	Klik garis take pada baris tempat Anda ingin menambahkan tanda naskah.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Tambah tanda di kepala putar Sumber; memuat sumber garis take terpilih jika perlu
+	Mark offscreen	Tandai luar layar
+	Mark or clear the selected candle rows as off-screen	Tandai atau hapus tanda luar layar pada baris garis take terpilih
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Klik garis take pada baris yang akan ditandai luar layar. Shift-klik garis take yang sama untuk memilih rentang.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Beri warna saat ini pada baris garis take terpilih; klik kanan atau tekan Shift+F10 untuk palet
+	Color candle: {color}	Warnai garis take: {color}
+	Candle color	Warna garis take
+	Lined Script Pre-Roll Playback	Pemutaran Pre-Roll Naskah Bergaris
+	Script	Naskah

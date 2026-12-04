@@ -266,6 +266,34 @@ fn open_demo_project_clears_saved_path_so_save_does_not_overwrite() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Script items survive a save in the current schema and in a hand-stamped older one (upstream
+/// 3a8b45b93, its Script half): opened, saved and reopened, the script reads back the same.
+#[test]
+fn saving_current_and_older_projects_preserves_scripts() {
+    let d = temp_dir("script-saves");
+    let mut source = demo();
+    let script =
+        source.execute("script.importText", json!({"name": "Camera notes", "text": "Opening shot\nHold on the slate"})).unwrap()["item"].as_u64().unwrap();
+    let params = json!({"item": script});
+    let before = source.execute("script.inspect", params.clone()).unwrap();
+    for schema in [18, filmcraft_format::SCRIPT_SCHEMA] {
+        let path = d.join(format!("script-v{schema}.fcproj"));
+        source.execute("file.saveCopy", json!({"path": path})).unwrap();
+        if schema < filmcraft_format::SCRIPT_SCHEMA {
+            let mut document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            document["schema_version"] = json!(schema);
+            std::fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+        }
+        let mut session = Session::default();
+        assert_eq!(session.execute("file.open", json!({"path": path})).unwrap()["schemaVersion"], schema);
+        session.execute("file.save", json!({})).unwrap();
+        let mut reopened = Session::default();
+        assert_eq!(reopened.execute("file.open", json!({"path": path})).unwrap()["schemaVersion"], filmcraft_format::SCRIPT_SCHEMA);
+        assert_eq!(reopened.execute("script.inspect", params.clone()).unwrap(), before);
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// A project without Script items is still written as schema 18, so builds from before Lined
 /// Script (AutoCut 0.15.0) keep opening it, and opening it again is no upgrade. Adding a script
 /// writes the Script schema, and the first such save keeps the schema 18 file as a backup.

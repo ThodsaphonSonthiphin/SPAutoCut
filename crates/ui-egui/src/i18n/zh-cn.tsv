@@ -4028,3 +4028,154 @@
 	Fast (bilinear)	快速（双线性）
 	Output color space: scene-linear Rec. 709	输出色彩空间：场景线性 Rec. 709
 	Reset to As Shot	重置为原照设置
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	拍摄条次
+	Add Script Mark	添加脚本标记
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	仍有 {n} 个脚本关联片段需要检查。请逐一选择其余素材并重新链接。
+	Review Script marks	检查脚本标记
+	Cancel relink	取消重新链接
+	Confirm Same Footage and Relink	确认是相同素材并重新链接
+	Relink canceled; Script marks were preserved.	已取消重新链接；脚本标记已保留。
+	Script section copied	已复制脚本片段
+	Untitled Script	未命名脚本
+	Plain-text script	纯文本脚本
+	Cannot read script: {error}	无法读取脚本：{error}
+	Script text exceeds the 4 MiB import limit	脚本文本超过 4 MiB 导入上限
+	Cannot read script as UTF-8 text: {error}	无法将脚本作为 UTF-8 文本读取：{error}
+	Script text needs room for five leading setup lines	脚本文本需要留出五行开头预留行
+	Replace take?	替换拍摄条？
+	This replacement could be different footage. Old script marks would point to the wrong frames.	替换素材可能包含不同画面。原有脚本标记将指向错误的帧。
+	Replace and Clear Marks	替换并清除标记
+	Find in Project	在项目中查找
+	Drag to change the script's left margin	拖动以更改脚本左边距
+	Drag to change script wrapping	拖动以更改脚本换行位置
+	Edit Line	编辑行
+	Insert Line Below	在下方插入行
+	Delete Line	删除行
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	点击以定位源素材；按住 Command/Ctrl 拖动可将此标记移到另一脚本行
+	Delete Mark	删除标记
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	按住 Command（Mac）或 Ctrl（Windows）拖动以调整拍摄条长度
+	Add Another Candle	添加另一条拍摄条
+	Move Left	左移
+	Move Right	右移
+	Candle Color	拍摄条颜色
+	Clear Offscreen	清除画外标记
+	Mark Offscreen	标记为画外
+	Page	页码
+	Double-click to edit Page	双击编辑页码
+	Double-click to edit Scene	双击编辑场景号
+	Plain text .txt supported.	支持纯文本 .txt 文件。
+	Choose linked take ({count})	选择已关联的拍摄条（{count}）
+	No matches	无匹配项
+	{current} of {count}	第 {current} 项，共 {count} 项
+	Previous match (Shift+Enter)	上一个匹配项（Shift+Enter）
+	Next match (Enter)	下一个匹配项（Enter）
+	Text size	文字大小
+	Thumbnail size	缩略图大小
+	Left margin	左边距
+	Wrap margin	换行边距
+	Show row colors	显示行颜色
+	Show line numbers	显示行号
+	Add a mark at the Source playhead; cues the selected candle's source if needed	在源播放头处添加标记；必要时定位到所选拍摄条的源素材
+	Mark or clear the selected candle rows as off-screen	将所选拍摄条行标记为画外或清除画外标记
+	Candle color	拍摄条颜色
+	Script	脚本
+	Open a project clip in Source to insert or overwrite.	请在源监视器中打开项目剪辑，以进行插入或覆盖。
+	Lined Script	划线脚本
+	Open in Lined Script	在划线脚本中打开
+	Find in Lined Script	在划线脚本中查找
+	Play Lined Script Take	播放划线脚本拍摄条
+	Record Lined Script Marks	录制划线脚本标记
+	Toggle Lined Script Offscreen	切换划线脚本画外标记
+	Apply Candle Color	应用拍摄条颜色
+	Lined Script Thumbnail Back	划线脚本缩略图后退
+	Lined Script Thumbnail Forward	划线脚本缩略图前进
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft 无法确认这是否与划线脚本中已关联拍摄条所用的素材相同。
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	如果是相同素材，请确认重新链接以保留其标记。否则请取消，并在划线脚本中替换这些拍摄条。
+	Stop the running take before marking another candle.	请先停止正在播放的拍摄条，再标记其他拍摄条。
+	Open a lined script first.	请先打开划线脚本。
+	Select the candle rows to color.	请选择要着色的拍摄条行。
+	Turn on Edit to paste script text.	请先开启“编辑”，再粘贴脚本文本。
+	Pasted text exceeds the 4 MiB limit.	粘贴的文本超过 4 MiB 上限。
+	Reconnected {count} Lined Script candle(s)	已重新连接 {count} 个划线脚本拍摄条
+	Step #1: Import a script	第 1 步：导入脚本
+	How do I get my script in?	我的脚本怎么导进来？
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	选择“导入”并打开 UTF-8 纯文本文件。或者选择“空白”，然后在其中粘贴脚本文本。
+	Step #2: Add clips	第 2 步：添加剪辑
+	How do I add a take?	怎么添加拍摄条？
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	选择该拍摄条覆盖的行。从项目面板将剪辑或组拖到所选行上。
+	Step #3: Follow candles	第 3 步：跟随拍摄条
+	What’s the vertical line?	那条竖线是什么？
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	那就是拍摄条，它标出这一条覆盖了哪些行。双击拍摄条或其缩略图，即可在源监视器中打开。按空格键播放。
+	Step #4: Add marks	第 4 步：添加标记
+	How do I get back to a line?	怎么回到某句台词？
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	选择拍摄条所在行，在源监视器中找到该帧，然后点击“添加脚本标记”。点击标记时，源监视器默认会提前半秒定位。
+	Get started with Lined Script	划线脚本入门
+	Read the Lined Script guide	阅读划线脚本指南
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	要在播放时打标记，请选择拍摄条并选择“录制”。听到每句台词时点击对应的行。再次点击“录制”即可停止。
+	This updates matching candles in Help.	这将更新帮助中匹配的拍摄条。
+	This updates every matching candle in all scripts.	这将更新所有脚本中每个匹配的拍摄条。
+	Replace matching candles and clear their marks?	替换匹配的拍摄条并清除其标记？
+	Help script unavailable	帮助脚本不可用
+	Example clip unavailable	示例剪辑不可用
+	INT. CUTTING ROOM - DAY	内景 剪辑室 - 日
+	USER	用户
+	What’s a lined script for?	划线脚本是做什么用的？
+	HELP	帮助
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	在有剧本的电影和电视剧中，剪辑师用它查看每句台词由哪些拍摄条覆盖，并比较同一段对白的不同演绎。这些剪辑只是示例。通常你会看到演员在说这些台词。
+	Step #{number}: {answer}	第 {number} 步：{answer}
+	Open Help first	请先打开帮助
+	Rebind to Selected Project Clip	重新绑定到所选项目剪辑
+	Select one available media clip, subclip, or multicamera source in Project first.	请先在项目面板中选择一个可用的媒体剪辑、子剪辑或多机位源。
+	Reconnect matching practice candles. Changes reset when you leave Help.	重新连接匹配的练习拍摄条。离开帮助后，更改将重置。
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	重新连接所有脚本中每个匹配的拍摄条。匹配的素材会保留其标记；其他替换需要检查。
+	Open scripts	已打开的脚本
+	Close {name}	关闭 {name}
+	Select a candle first.	请先选择拍摄条。
+	Reconnect the candle’s source first.	请先重新连接拍摄条的源素材。
+	Blank line {number}	空行 {number}
+	Record script mark on row {row}	在第 {row} 行录制脚本标记
+	Setup thumbnail: {name}	机位缩略图：{name}
+	Reattach this candle's source first.	请先为此拍摄条重新关联源素材。
+	Tree Outline Color	树形轮廓颜色
+	Theme Default	主题默认
+	{number} – Take	{number} – 拍摄条
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	左/右方向键可更改缩略图帧，按住可更快穿梭。按住 Command（Mac）或 Ctrl（Windows/Linux）拖动可重新排序。
+	Blank	空白
+	Sc:	场：
+	Pg:	页：
+	Edit screenplay text and headings	编辑脚本文本和标题
+	Assign scene number to selected row	为所选行指定场景号
+	Edit scene number	编辑场景号
+	Assign page number to selected row	为所选行指定页码
+	Edit page number	编辑页码
+	Select a row to add a scene number in the left margin.	选择一行以在左边距中添加场景号。
+	Select a row to add a page number in the right margin.	选择一行以在右边距中添加页码。
+	Sc: Jump to scene	场：跳转到场景
+	Pg: Jump to page	页：跳转到页面
+	Search script	搜索脚本
+	Lined Script Display Settings	划线脚本显示设置
+	Row spacing	行间距
+	Candle width	拍摄条宽度
+	Candle distance	拍摄条间距
+	Space between the outer edges of script marks on adjacent takes.	相邻拍摄条上脚本标记外缘之间的距离。
+	Pre-Roll Playback	前滚播放
+	Cue Source this many seconds before a script mark or candle row.	在脚本标记或拍摄条行之前提前此秒数定位源监视器。
+	Keep setup thumbnails visible while scrolling	滚动时保持机位缩略图可见
+	Show page controls	显示页面控件
+	Hide page numbers in the right margin	隐藏右边距中的页码
+	Lined Script help	划线脚本帮助
+	Show Help script	显示帮助脚本
+	Play take	播放拍摄条
+	Play the selected take in Source.	在源监视器中播放所选拍摄条。
+	Record script marks	录制脚本标记
+	Play the take and click candle rows to time script marks.	播放拍摄条，并点击拍摄条行以确定脚本标记的时间点。
+	Stop take playback	停止播放拍摄条
+	Add script mark	添加脚本标记
+	Drag the source clip from Project onto this candle to reconnect it.	将源剪辑从项目面板拖到此拍摄条上以重新连接。
+	Click a candle on the row where you want to add a script mark.	在要添加脚本标记的行上点击拍摄条。
+	Mark offscreen	标记为画外
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	在要标记为画外的行上点击拍摄条。按住 Shift 点击同一拍摄条可选择范围。
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	将所选拍摄条行设为当前颜色；右键单击或按 Shift+F10 打开调色板
+	Color candle: {color}	为拍摄条着色：{color}
+	Lined Script Pre-Roll Playback	划线脚本前滚播放

@@ -3833,3 +3833,154 @@
 	Fast (bilinear)	Rapide (bilinéaire)
 	Output color space: scene-linear Rec. 709	Espace colorimétrique de sortie : Rec. 709 linéaire scène
 	Reset to As Shot	Rétablir Telle que prise
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Prise
+	Open a project clip in Source to insert or overwrite.	Ouvrez un clip du projet dans le moniteur source pour effectuer une insertion ou un écrasement.
+	Lined Script	Scénario ligné
+	Open in Lined Script	Ouvrir dans le scénario ligné
+	Find in Lined Script	Rechercher dans le scénario ligné
+	Play Lined Script Take	Lire la prise du scénario ligné
+	Record Lined Script Marks	Enregistrer les marques du scénario ligné
+	Add Script Mark	Ajouter une marque de scénario
+	Toggle Lined Script Offscreen	Activer/désactiver le marquage hors champ du scénario ligné
+	Apply Candle Color	Appliquer la couleur du trait
+	Lined Script Thumbnail Back	Reculer la vignette du scénario ligné
+	Lined Script Thumbnail Forward	Avancer la vignette du scénario ligné
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Clips liés au scénario encore à vérifier : {n}. Sélectionnez chaque source restante pour la relier.
+	Review Script marks	Vérifier les marques de scénario
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft ne peut pas confirmer qu'il s'agit des mêmes rushes que ceux utilisés par les prises liées du scénario ligné.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	S'il s'agit des mêmes rushes, confirmez la liaison pour conserver leurs marques. Sinon, annulez et remplacez les prises dans le scénario ligné.
+	Cancel relink	Annuler la liaison
+	Confirm Same Footage and Relink	Confirmer les mêmes rushes et relier
+	Relink canceled; Script marks were preserved.	Liaison annulée ; les marques de scénario ont été conservées.
+	Stop the running take before marking another candle.	Arrêtez la prise en cours avant de marquer un autre trait.
+	Open a lined script first.	Ouvrez d'abord un scénario ligné.
+	Select the candle rows to color.	Sélectionnez les lignes du trait à colorer.
+	Script section copied	Section du scénario copiée
+	Turn on Edit to paste script text.	Activez « Édition » pour coller le texte du scénario.
+	Pasted text exceeds the 4 MiB limit.	Le texte collé dépasse la limite de 4 MiB.
+	Untitled Script	Scénario sans titre
+	Reconnected {count} Lined Script candle(s)	{count} trait(s) du scénario ligné reconnecté(s)
+	Plain-text script	Scénario en texte brut
+	Cannot read script: {error}	Impossible de lire le scénario : {error}
+	Script text exceeds the 4 MiB import limit	Le texte du scénario dépasse la limite d'importation de 4 MiB
+	Cannot read script as UTF-8 text: {error}	Impossible de lire le scénario comme texte UTF-8 : {error}
+	Script text needs room for five leading setup lines	Le texte du scénario doit laisser la place à cinq lignes de plan en tête
+	Step #1: Import a script	Étape 1 : importer un scénario
+	How do I get my script in?	Comment importer mon scénario ?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Choisissez « Importer » et ouvrez un fichier texte brut UTF-8. Ou choisissez « Vide » et collez-y le texte du scénario.
+	Step #2: Add clips	Étape 2 : ajouter des clips
+	How do I add a take?	Comment ajouter une prise ?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Sélectionnez les lignes couvertes par la prise. Faites glisser un clip ou un groupe du panneau Projet sur cette sélection.
+	Step #3: Follow candles	Étape 3 : suivre les traits
+	What’s the vertical line?	Qu'est-ce que la ligne verticale ?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	C'est le trait de prise. Il indique les lignes couvertes par la prise. Double-cliquez sur le trait ou sur sa vignette pour ouvrir la prise dans le moniteur source. Appuyez sur Espace pour lire.
+	Step #4: Add marks	Étape 4 : ajouter des marques
+	How do I get back to a line?	Comment revenir à une réplique ?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Sélectionnez la ligne du trait, trouvez l'image dans le moniteur source et cliquez sur « Ajouter une marque de scénario ». Par défaut, un clic sur la marque positionne le moniteur source une demi-seconde plus tôt.
+	Get started with Lined Script	Premiers pas avec le scénario ligné
+	Read the Lined Script guide	Lire le guide du scénario ligné
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Pour marquer pendant la lecture, sélectionnez un trait et choisissez « Enregistrer ». Cliquez sur ses lignes à mesure que vous entendez chaque réplique. Cliquez à nouveau sur « Enregistrer » pour arrêter.
+	Replace take?	Remplacer la prise ?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Le remplacement pourrait provenir d'autres rushes. Les anciennes marques de scénario pointeraient vers les mauvaises images.
+	This updates matching candles in Help.	Cette action met à jour les traits correspondants dans l'Aide.
+	This updates every matching candle in all scripts.	Cette action met à jour tous les traits correspondants dans tous les scénarios.
+	Replace matching candles and clear their marks?	Remplacer les traits correspondants et effacer leurs marques ?
+	Replace and Clear Marks	Remplacer et effacer les marques
+	Help script unavailable	Scénario d'aide indisponible
+	Example clip unavailable	Clip d'exemple indisponible
+	INT. CUTTING ROOM - DAY	INT. SALLE DE MONTAGE - JOUR
+	USER	UTILISATEUR
+	What’s a lined script for?	À quoi sert un scénario ligné ?
+	HELP	AIDE
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	Au cinéma et à la télévision de fiction, les monteurs s'en servent pour voir quelles prises couvrent chaque réplique et comparer les interprétations d'un même dialogue. Ces clips sont des exemples. D'habitude, on y verrait des acteurs dire ces répliques.
+	Step #{number}: {answer}	Étape {number} : {answer}
+	Open Help first	Ouvrez d'abord l'Aide
+	Find in Project	Rechercher dans le projet
+	Rebind to Selected Project Clip	Réassocier au clip sélectionné du projet
+	Select one available media clip, subclip, or multicamera source in Project first.	Sélectionnez d'abord dans le panneau Projet un clip de média, un sous-clip ou une source multicaméra disponible.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Reconnecter les traits d'exercice correspondants. Les modifications sont réinitialisées lorsque vous quittez l'Aide.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Reconnecter tous les traits correspondants dans tous les scénarios. Les rushes identiques conservent leurs marques ; les autres remplacements doivent être vérifiés.
+	Open scripts	Scénarios ouverts
+	Close {name}	Fermer {name}
+	Select a candle first.	Sélectionnez d'abord un trait.
+	Reconnect the candle’s source first.	Reconnectez d'abord la source du trait.
+	Drag to change the script's left margin	Faites glisser pour modifier la marge gauche du scénario
+	Drag to change script wrapping	Faites glisser pour modifier le retour à la ligne du scénario
+	Blank line {number}	Ligne vide {number}
+	Edit Line	Modifier la ligne
+	Insert Line Below	Insérer une ligne en dessous
+	Delete Line	Supprimer la ligne
+	Record script mark on row {row}	Enregistrer une marque de scénario sur la ligne {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Cliquez pour positionner le moniteur source ; faites glisser avec Command/Ctrl pour déplacer cette marque vers une autre ligne du scénario
+	Delete Mark	Supprimer la marque
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Faites glisser avec Command (Mac) ou Ctrl (Windows) pour ajuster la longueur du trait
+	Setup thumbnail: {name}	Vignette du plan : {name}
+	Reattach this candle's source first.	Rattachez d'abord la source de ce trait.
+	Tree Outline Color	Couleur du contour de l'arborescence
+	Theme Default	Par défaut du thème
+	Add Another Candle	Ajouter un autre trait
+	{number} – Take	{number} – Prise
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Gauche/Droite change l'image de la vignette. Maintenez la touche enfoncée pour défiler plus vite. Faites glisser avec Command (Mac) ou Ctrl (Windows/Linux) pour réorganiser.
+	Move Left	Déplacer vers la gauche
+	Move Right	Déplacer vers la droite
+	Candle Color	Couleur du trait
+	Clear Offscreen	Retirer le marquage hors champ
+	Mark Offscreen	Marquer hors champ
+	Page	Page
+	Double-click to edit Page	Double-cliquez pour modifier la page
+	Double-click to edit Scene	Double-cliquez pour modifier la scène
+	Blank	Vide
+	Plain text .txt supported.	Texte brut .txt pris en charge.
+	Sc:	Sc :
+	Pg:	P :
+	Edit screenplay text and headings	Modifier le texte et les en-têtes du scénario
+	Choose linked take ({count})	Choisir la prise liée ({count})
+	Assign scene number to selected row	Attribuer un numéro de scène à la ligne sélectionnée
+	Edit scene number	Modifier le numéro de scène
+	Assign page number to selected row	Attribuer un numéro de page à la ligne sélectionnée
+	Edit page number	Modifier le numéro de page
+	Select a row to add a scene number in the left margin.	Sélectionnez une ligne pour ajouter un numéro de scène dans la marge gauche.
+	Select a row to add a page number in the right margin.	Sélectionnez une ligne pour ajouter un numéro de page dans la marge droite.
+	Sc: Jump to scene	Sc : aller à la scène
+	Pg: Jump to page	P : aller à la page
+	No matches	Aucun résultat
+	{current} of {count}	{current} sur {count}
+	Search script	Rechercher dans le scénario
+	Previous match (Shift+Enter)	Résultat précédent (Maj+Entrée)
+	Next match (Enter)	Résultat suivant (Entrée)
+	Lined Script Display Settings	Paramètres d'affichage du scénario ligné
+	Text size	Taille du texte
+	Row spacing	Espacement des lignes
+	Thumbnail size	Taille des vignettes
+	Candle width	Largeur des traits
+	Candle distance	Écart entre les traits
+	Space between the outer edges of script marks on adjacent takes.	Espace entre les bords extérieurs des marques de scénario des prises adjacentes.
+	Pre-Roll Playback	Lecture avec pré-roll
+	Cue Source this many seconds before a script mark or candle row.	Positionner le moniteur source ce nombre de secondes avant une marque de scénario ou une ligne de trait.
+	Left margin	Marge gauche
+	Wrap margin	Marge de retour à la ligne
+	Keep setup thumbnails visible while scrolling	Garder les vignettes des plans visibles pendant le défilement
+	Show row colors	Afficher les couleurs des lignes
+	Show line numbers	Afficher les numéros de ligne
+	Show page controls	Afficher les commandes de page
+	Hide page numbers in the right margin	Masquer les numéros de page dans la marge droite
+	Lined Script help	Aide du scénario ligné
+	Show Help script	Afficher le scénario d'aide
+	Play take	Lire la prise
+	Play the selected take in Source.	Lire la prise sélectionnée dans le moniteur source.
+	Record script marks	Enregistrer des marques de scénario
+	Play the take and click candle rows to time script marks.	Lire la prise et cliquer sur les lignes du trait pour placer les marques de scénario au bon moment.
+	Stop take playback	Arrêter la lecture de la prise
+	Add script mark	Ajouter une marque de scénario
+	Drag the source clip from Project onto this candle to reconnect it.	Faites glisser le clip source du panneau Projet sur ce trait pour le reconnecter.
+	Click a candle on the row where you want to add a script mark.	Cliquez sur un trait à la ligne où vous voulez ajouter une marque de scénario.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Ajouter une marque à la tête de lecture du moniteur source ; charge la source du trait sélectionné si nécessaire
+	Mark offscreen	Marquer hors champ
+	Mark or clear the selected candle rows as off-screen	Marquer les lignes sélectionnées du trait comme hors champ, ou retirer ce marquage
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Cliquez sur un trait à la ligne à marquer hors champ. Maj+clic sur le même trait pour sélectionner une plage.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Appliquer la couleur actuelle aux lignes sélectionnées du trait ; clic droit ou Maj+F10 pour la palette
+	Color candle: {color}	Colorer le trait : {color}
+	Candle color	Couleur du trait
+	Lined Script Pre-Roll Playback	Lecture avec pré-roll du scénario ligné
+	Script	Scénario

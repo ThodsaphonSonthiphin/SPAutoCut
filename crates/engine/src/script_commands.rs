@@ -1897,6 +1897,44 @@ mod tests {
         );
     }
 
+    /// Every script command meets wrong types, missing fields, unknown ids and extreme numbers
+    /// with an error (never a panic), and an error leaves the project as it was.
+    #[test]
+    fn hostile_parameters_are_refused_by_every_script_command() {
+        let mut s = Session::default();
+        let media = source(&mut s, "clip", 7);
+        let script = s.execute("script.importText", json!({"name":"Hostile","text":"A\nB\nC"})).unwrap()["item"].as_u64().unwrap();
+        let lines: Vec<u64> = s.project.item(ItemId(script)).unwrap().as_script().unwrap().lines.iter().map(|line| line.id.0).collect();
+        let take =
+            s.execute("script.addTake", json!({"item":script,"source":media.0,"startLine":lines[0],"endLine":lines[2]})).unwrap()["take"].as_u64().unwrap();
+        let mark = s.execute("script.addMark", json!({"item":script,"take":take,"line":lines[1],"sourceTime":100})).unwrap()["mark"].as_u64().unwrap();
+        let hostile = [
+            json!(null),
+            json!([]),
+            json!("script"),
+            json!({}),
+            json!({"item": -1, "line": -1, "take": -1, "mark": -1, "slate": -1}),
+            json!({"item": u64::MAX, "line": u64::MAX, "take": u64::MAX, "mark": u64::MAX, "slate": u64::MAX, "source": u64::MAX}),
+            json!({"item": script, "line": "x", "take": [], "mark": {}, "slate": true, "text": 5, "name": null}),
+            json!({"item": script, "take": take, "mark": mark, "line": lines[1], "sourceTime": i64::MIN, "direction": 7, "toTake": take}),
+            json!({"item": script, "take": take, "startLine": lines[2], "endLine": lines[0], "color": "not a color", "offscreenLines": [u64::MAX]}),
+            json!({"item": script, "line": lines[0], "text": "x", "start": u64::MAX, "end": 0, "at": u64::MAX}),
+            json!({"item": script, "section": {"lines": "x", "slates": [null]}, "afterLine": u64::MAX}),
+            json!({"item": media.0, "line": lines[0], "take": take, "name": "not a script", "text": "x"}),
+        ];
+        for spec in super::commands() {
+            for params in &hostile {
+                let before = s.project.clone();
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.execute(spec.id, params.clone())));
+                let Ok(result) = result else { panic!("{} panicked on {params}", spec.id) };
+                if result.is_err() {
+                    assert_eq!(s.project.as_ref(), before.as_ref(), "{} changed the project on {params}", spec.id);
+                }
+            }
+        }
+        s.project.item(ItemId(script)).unwrap().as_script().unwrap().validate().unwrap();
+    }
+
     #[test]
     fn invalid_inputs_leave_project_unchanged() {
         let mut s = Session::default();

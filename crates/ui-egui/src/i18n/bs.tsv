@@ -3780,3 +3780,154 @@
 	Fast (bilinear)	Brz (bilinearni)
 	Output color space: scene-linear Rec. 709	Izlazni prostor boja: scenski linearni Rec. 709
 	Reset to As Shot	Vrati na „Kao snimljeno“
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Snimak
+	Open a project clip in Source to insert or overwrite.	Otvorite klip projekta u izvornom monitoru da biste ga umetnuli ili prepisali.
+	Lined Script	Linirani scenarij
+	Open in Lined Script	Otvori u liniranom scenariju
+	Find in Lined Script	Pronađi u liniranom scenariju
+	Play Lined Script Take	Reprodukuj snimak liniranog scenarija
+	Record Lined Script Marks	Bilježi oznake liniranog scenarija
+	Add Script Mark	Dodaj oznaku scenarija
+	Toggle Lined Script Offscreen	Uključi/isključi izvan kadra u liniranom scenariju
+	Apply Candle Color	Primijeni boju linije snimka
+	Lined Script Thumbnail Back	Sličica liniranog scenarija unazad
+	Lined Script Thumbnail Forward	Sličica liniranog scenarija unaprijed
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Klipovi povezani sa scenarijem koje još treba pregledati: {n}. Odaberite svaki preostali izvor da ga ponovo povežete.
+	Review Script marks	Pregledaj oznake scenarija
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft ne može potvrditi da je ovo isti materijal koji koriste povezani snimci liniranog scenarija.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Ako je materijal isti, potvrdite ponovno povezivanje da sačuvate njihove oznake. U suprotnom otkažite i zamijenite snimke u liniranom scenariju.
+	Cancel relink	Otkaži ponovno povezivanje
+	Confirm Same Footage and Relink	Potvrdi isti materijal i ponovo poveži
+	Relink canceled; Script marks were preserved.	Ponovno povezivanje otkazano; oznake scenarija su sačuvane.
+	Stop the running take before marking another candle.	Zaustavite snimak koji se reprodukuje prije označavanja druge linije snimka.
+	Open a lined script first.	Prvo otvorite linirani scenarij.
+	Select the candle rows to color.	Odaberite redove linije snimka koje želite obojiti.
+	Script section copied	Dio scenarija kopiran
+	Turn on Edit to paste script text.	Uključite „Uredi“ da zalijepite tekst scenarija.
+	Pasted text exceeds the 4 MiB limit.	Zalijepljeni tekst premašuje ograničenje od 4 MiB.
+	Untitled Script	Scenarij bez naslova
+	Reconnected {count} Lined Script candle(s)	Ponovo povezane linije snimaka u liniranom scenariju: {count}
+	Plain-text script	Scenarij u običnom tekstu
+	Cannot read script: {error}	Nije moguće pročitati scenarij: {error}
+	Script text exceeds the 4 MiB import limit	Tekst scenarija premašuje ograničenje uvoza od 4 MiB
+	Cannot read script as UTF-8 text: {error}	Nije moguće pročitati scenarij kao UTF-8 tekst: {error}
+	Script text needs room for five leading setup lines	Tekst scenarija treba prostor za pet početnih redova za postavke kamere
+	Step #1: Import a script	Korak 1: Uvoz scenarija
+	How do I get my script in?	Kako da unesem svoj scenarij?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Odaberite „Uvezi“ i otvorite datoteku s običnim tekstom u UTF-8 kodiranju. Ili odaberite „Prazno“ i zalijepite tekst scenarija unutra.
+	Step #2: Add clips	Korak 2: Dodavanje klipova
+	How do I add a take?	Kako da dodam snimak?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Odaberite redove koje snimak pokriva. Prevucite klip ili grupu iz panela Projekat na taj odabir.
+	Step #3: Follow candles	Korak 3: Praćenje linija snimaka
+	What’s the vertical line?	Šta je okomita linija?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	To je linija snimka. Pokazuje koje redove snimak pokriva. Dvaput kliknite liniju snimka ili njenu sličicu da otvorite snimak u izvornom monitoru. Pritisnite Razmak za reprodukciju.
+	Step #4: Add marks	Korak 4: Dodavanje oznaka
+	How do I get back to a line?	Kako da se vratim na repliku?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Odaberite red linije snimka, pronađite sličicu u izvornom monitoru i kliknite „Dodaj oznaku scenarija“. Klik na oznaku zadano postavlja izvorni monitor pola sekunde ranije.
+	Get started with Lined Script	Prvi koraci s liniranim scenarijem
+	Read the Lined Script guide	Pročitajte vodič za linirani scenarij
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Za označavanje tokom reprodukcije odaberite liniju snimka i izaberite „Bilježi“. Kliknite njene redove dok čujete svaku repliku. Ponovo kliknite „Bilježi“ da zaustavite.
+	Replace take?	Zamijeniti snimak?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Zamjena bi mogla biti drugi materijal. Stare oznake scenarija pokazivale bi na pogrešne sličice.
+	This updates matching candles in Help.	Ovo ažurira odgovarajuće linije snimaka u Pomoći.
+	This updates every matching candle in all scripts.	Ovo ažurira svaku odgovarajuću liniju snimka u svim scenarijima.
+	Replace matching candles and clear their marks?	Zamijeniti odgovarajuće linije snimaka i očistiti njihove oznake?
+	Replace and Clear Marks	Zamijeni i očisti oznake
+	Help script unavailable	Scenarij pomoći nije dostupan
+	Example clip unavailable	Klip primjera nije dostupan
+	INT. CUTTING ROOM - DAY	INT. MONTAŽNA SOBA - DAN
+	USER	KORISNIK
+	What’s a lined script for?	Čemu služi linirani scenarij?
+	HELP	POMOĆ
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	U igranim filmovima i TV serijama montažeri ga koriste da vide koji snimci pokrivaju svaku repliku i da uporede izvedbe istog dijaloga. Ovi klipovi su primjeri. Obično biste ovdje vidjeli glumce kako izgovaraju ove replike.
+	Step #{number}: {answer}	Korak {number}: {answer}
+	Open Help first	Prvo otvorite Pomoć
+	Find in Project	Pronađi u projektu
+	Rebind to Selected Project Clip	Ponovo poveži s odabranim klipom projekta
+	Select one available media clip, subclip, or multicamera source in Project first.	Prvo u projektu odaberite jedan dostupan medijski klip, podklip ili izvor s više kamera.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Ponovo poveži odgovarajuće linije snimaka za vježbu. Promjene se poništavaju kada napustite Pomoć.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Ponovo poveži svaku odgovarajuću liniju snimka u svim scenarijima. Odgovarajući materijal zadržava svoje oznake; ostale zamjene zahtijevaju pregled.
+	Open scripts	Otvoreni scenariji
+	Close {name}	Zatvori {name}
+	Select a candle first.	Prvo odaberite liniju snimka.
+	Reconnect the candle’s source first.	Prvo ponovo povežite izvor linije snimka.
+	Drag to change the script's left margin	Prevucite da promijenite lijevu marginu scenarija
+	Drag to change script wrapping	Prevucite da promijenite prelamanje teksta scenarija
+	Blank line {number}	Prazan red {number}
+	Edit Line	Uredi red
+	Insert Line Below	Umetni red ispod
+	Delete Line	Izbriši red
+	Record script mark on row {row}	Zabilježi oznaku scenarija u redu {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Kliknite da postavite izvorni monitor; prevucite uz Command/Ctrl da premjestite ovu oznaku u drugi red scenarija
+	Delete Mark	Izbriši oznaku
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Prevucite uz Command (Mac) ili Ctrl (Windows) da podesite dužinu linije snimka
+	Setup thumbnail: {name}	Sličica postavke kamere: {name}
+	Reattach this candle's source first.	Prvo ponovo povežite izvor ove linije snimka.
+	Tree Outline Color	Boja obrisa stabla
+	Theme Default	Zadano prema temi
+	Add Another Candle	Dodaj još jednu liniju snimka
+	{number} – Take	{number} – snimak
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Lijevo/desno mijenja prikazanu sličicu. Držite za brže premotavanje. Prevucite uz Command (Mac) ili Ctrl (Windows/Linux) da promijenite redoslijed.
+	Move Left	Pomakni ulijevo
+	Move Right	Pomakni udesno
+	Candle Color	Boja linije snimka
+	Clear Offscreen	Ukloni oznaku izvan kadra
+	Mark Offscreen	Označi izvan kadra
+	Page	Stranica
+	Double-click to edit Page	Dvostruki klik za uređivanje stranice
+	Double-click to edit Scene	Dvostruki klik za uređivanje scene
+	Blank	Prazno
+	Plain text .txt supported.	Podržan je običan tekst (.txt).
+	Sc:	Sc:
+	Pg:	Str:
+	Edit screenplay text and headings	Uredi tekst scenarija i naslove scena
+	Choose linked take ({count})	Odaberi povezani snimak ({count})
+	Assign scene number to selected row	Dodijeli broj scene odabranom redu
+	Edit scene number	Uredi broj scene
+	Assign page number to selected row	Dodijeli broj stranice odabranom redu
+	Edit page number	Uredi broj stranice
+	Select a row to add a scene number in the left margin.	Odaberite red da dodate broj scene na lijevoj margini.
+	Select a row to add a page number in the right margin.	Odaberite red da dodate broj stranice na desnoj margini.
+	Sc: Jump to scene	Sc: Idi na scenu
+	Pg: Jump to page	Str: Idi na stranicu
+	No matches	Nema podudaranja
+	{current} of {count}	{current} od {count}
+	Search script	Pretraži scenarij
+	Previous match (Shift+Enter)	Prethodno podudaranje (Shift+Enter)
+	Next match (Enter)	Sljedeće podudaranje (Enter)
+	Lined Script Display Settings	Postavke prikaza liniranog scenarija
+	Text size	Veličina teksta
+	Row spacing	Razmak između redova
+	Thumbnail size	Veličina sličica
+	Candle width	Širina linije snimka
+	Candle distance	Razmak linija snimaka
+	Space between the outer edges of script marks on adjacent takes.	Razmak između vanjskih rubova oznaka scenarija na susjednim snimcima.
+	Pre-Roll Playback	Reprodukcija s predrolom
+	Cue Source this many seconds before a script mark or candle row.	Postavi izvorni monitor ovoliko sekundi prije oznake scenarija ili reda linije snimka.
+	Left margin	Lijeva margina
+	Wrap margin	Margina prelamanja
+	Keep setup thumbnails visible while scrolling	Zadrži sličice postavki kamere vidljivima pri pomjeranju
+	Show row colors	Prikaži boje redova
+	Show line numbers	Prikaži brojeve redova
+	Show page controls	Prikaži kontrole stranica
+	Hide page numbers in the right margin	Sakrij brojeve stranica na desnoj margini
+	Lined Script help	Pomoć za linirani scenarij
+	Show Help script	Prikaži scenarij pomoći
+	Play take	Reprodukuj snimak
+	Play the selected take in Source.	Reprodukuj odabrani snimak u izvornom monitoru.
+	Record script marks	Bilježi oznake scenarija
+	Play the take and click candle rows to time script marks.	Reprodukujte snimak i kliknite redove linije snimka da odredite vrijeme oznaka scenarija.
+	Stop take playback	Zaustavi reprodukciju snimka
+	Add script mark	Dodaj oznaku scenarija
+	Drag the source clip from Project onto this candle to reconnect it.	Prevucite izvorni klip iz projekta na ovu liniju snimka da je ponovo povežete.
+	Click a candle on the row where you want to add a script mark.	Kliknite liniju snimka u redu gdje želite dodati oznaku scenarija.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Dodaj oznaku na glavu za reprodukciju izvornog monitora; po potrebi učitava izvor odabrane linije snimka
+	Mark offscreen	Označi izvan kadra
+	Mark or clear the selected candle rows as off-screen	Označi odabrane redove linije snimka kao izvan kadra ili ukloni tu oznaku
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Kliknite liniju snimka u redu koji želite označiti kao izvan kadra. Shift-klik na istu liniju snimka bira raspon.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Oboji odabrane redove linije snimka trenutnom bojom; desni klik ili Shift+F10 otvara paletu
+	Color candle: {color}	Oboji liniju snimka: {color}
+	Candle color	Boja linije snimka
+	Lined Script Pre-Roll Playback	Reprodukcija s predrolom u liniranom scenariju
+	Script	Scenarij

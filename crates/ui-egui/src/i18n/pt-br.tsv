@@ -3838,3 +3838,154 @@
 	Fast (bilinear)	Rápida (bilinear)
 	Output color space: scene-linear Rec. 709	Espaço de cor de saída: Rec. 709 linear da cena
 	Reset to As Shot	Redefinir para Como capturado
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Tomada
+	Script	Roteiro
+	Open a project clip in Source to insert or overwrite.	Abra um clipe do projeto no monitor de origem para inserir ou sobrescrever.
+	Lined Script	Roteiro de cobertura
+	Open in Lined Script	Abrir no Roteiro de cobertura
+	Find in Lined Script	Localizar no Roteiro de cobertura
+	Play Lined Script Take	Reproduzir tomada do Roteiro de cobertura
+	Record Lined Script Marks	Gravar marcas do Roteiro de cobertura
+	Add Script Mark	Adicionar marca de roteiro
+	Toggle Lined Script Offscreen	Alternar fora de quadro no Roteiro de cobertura
+	Apply Candle Color	Aplicar cor da barra
+	Lined Script Thumbnail Back	Recuar miniatura do Roteiro de cobertura
+	Lined Script Thumbnail Forward	Avançar miniatura do Roteiro de cobertura
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Clipes vinculados ao roteiro que ainda precisam de revisão: {n}. Selecione cada origem restante para revinculá-la.
+	Review Script marks	Revisar marcas do roteiro
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	O FilmCraft não consegue confirmar que este é o mesmo material usado pelas tomadas vinculadas do Roteiro de cobertura.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Se for o mesmo material, confirme a revinculação para preservar as marcas. Caso contrário, cancele e substitua as tomadas no Roteiro de cobertura.
+	Cancel relink	Cancelar revinculação
+	Confirm Same Footage and Relink	Confirmar mesmo material e revincular
+	Relink canceled; Script marks were preserved.	Revinculação cancelada; as marcas do roteiro foram preservadas.
+	Stop the running take before marking another candle.	Pare a tomada em reprodução antes de marcar outra barra.
+	Open a lined script first.	Abra um roteiro de cobertura primeiro.
+	Select the candle rows to color.	Selecione as linhas da barra a colorir.
+	Script section copied	Trecho do roteiro copiado
+	Turn on Edit to paste script text.	Ative a edição para colar o texto do roteiro.
+	Pasted text exceeds the 4 MiB limit.	O texto colado excede o limite de 4 MiB.
+	Untitled Script	Roteiro sem título
+	Reconnected {count} Lined Script candle(s)	Barras do Roteiro de cobertura reconectadas: {count}
+	Plain-text script	Roteiro em texto simples
+	Cannot read script: {error}	Não é possível ler o roteiro: {error}
+	Script text exceeds the 4 MiB import limit	O texto do roteiro excede o limite de importação de 4 MiB
+	Cannot read script as UTF-8 text: {error}	Não é possível ler o roteiro como texto UTF-8: {error}
+	Script text needs room for five leading setup lines	O texto do roteiro precisa de espaço para cinco linhas iniciais de planos
+	Step #1: Import a script	Passo 1: Importe um roteiro
+	How do I get my script in?	Como coloco meu roteiro aqui?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Escolha “Importar” e abra um arquivo de texto simples em UTF-8. Ou escolha “Em branco” e cole o texto do roteiro dentro.
+	Step #2: Add clips	Passo 2: Adicione clipes
+	How do I add a take?	Como adiciono uma tomada?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Selecione as linhas que a tomada cobre. Arraste um clipe ou grupo do painel Projeto para essa seleção.
+	Step #3: Follow candles	Passo 3: Siga as barras
+	What’s the vertical line?	O que é a linha vertical?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	Essa é a barra. Ela mostra quais linhas a tomada cobre. Clique duas vezes na barra ou na miniatura dela para abrir a tomada no monitor de origem. Pressione Espaço para reproduzir.
+	Step #4: Add marks	Passo 4: Adicione marcas
+	How do I get back to a line?	Como volto a uma fala?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Selecione a linha da barra, encontre o quadro no monitor de origem e clique em “Adicionar marca de roteiro”. Por padrão, clicar na marca posiciona a origem meio segundo antes.
+	Get started with Lined Script	Primeiros passos com o Roteiro de cobertura
+	Read the Lined Script guide	Leia o guia do Roteiro de cobertura
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Para marcar durante a reprodução, selecione uma barra e escolha Gravar. Clique nas linhas dela à medida que ouvir cada fala. Clique em Gravar de novo para parar.
+	Replace take?	Substituir a tomada?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	Esta substituição pode ser de outro material. As marcas antigas do roteiro apontariam para quadros errados.
+	This updates matching candles in Help.	Isso atualiza as barras correspondentes na Ajuda.
+	This updates every matching candle in all scripts.	Isso atualiza todas as barras correspondentes em todos os roteiros.
+	Replace matching candles and clear their marks?	Substituir as barras correspondentes e limpar as marcas delas?
+	Replace and Clear Marks	Substituir e limpar marcas
+	Help script unavailable	Roteiro da Ajuda indisponível
+	Example clip unavailable	Clipe de exemplo indisponível
+	INT. CUTTING ROOM - DAY	INT. SALA DE EDIÇÃO - DIA
+	USER	USUÁRIO
+	What’s a lined script for?	Para que serve um roteiro de cobertura?
+	HELP	AJUDA
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	Em filmes e séries de ficção, os editores o usam para ver quais tomadas cobrem cada fala e comparar interpretações do mesmo diálogo. Estes clipes são exemplos. Normalmente, você veria atores dizendo essas falas.
+	Step #{number}: {answer}	Passo {number}: {answer}
+	Open Help first	Abra a Ajuda primeiro
+	Find in Project	Localizar no Projeto
+	Rebind to Selected Project Clip	Vincular ao clipe selecionado no Projeto
+	Select one available media clip, subclip, or multicamera source in Project first.	Selecione primeiro um clipe de mídia, subclipe ou origem multicâmera disponível no Projeto.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Reconectar as barras correspondentes do roteiro de prática. As alterações são descartadas quando você sai da Ajuda.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Reconectar todas as barras correspondentes em todos os roteiros. O material correspondente mantém as marcas; as demais substituições exigem revisão.
+	Open scripts	Roteiros abertos
+	Close {name}	Fechar {name}
+	Select a candle first.	Selecione uma barra primeiro.
+	Reconnect the candle’s source first.	Reconecte primeiro o clipe de origem da barra.
+	Drag to change the script's left margin	Arraste para alterar a margem esquerda do roteiro
+	Drag to change script wrapping	Arraste para alterar a quebra de linha do roteiro
+	Blank line {number}	Linha em branco {number}
+	Edit Line	Editar linha
+	Insert Line Below	Inserir linha abaixo
+	Delete Line	Excluir linha
+	Record script mark on row {row}	Gravar marca de roteiro na linha {row}
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Clique para posicionar a origem; arraste com Command/Ctrl para mover esta marca para outra linha do roteiro
+	Delete Mark	Excluir marca
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Arraste com Command (Mac) ou Ctrl (Windows) para ajustar o comprimento da barra
+	Setup thumbnail: {name}	Miniatura do plano: {name}
+	Reattach this candle's source first.	Reanexe primeiro o clipe de origem desta barra.
+	Tree Outline Color	Cor do contorno da árvore
+	Theme Default	Padrão do tema
+	Add Another Candle	Adicionar outra barra
+	{number} – Take	Tomada {number}
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	As setas Esquerda/Direita mudam o quadro da miniatura. Mantenha a tecla pressionada para percorrer mais rápido. Arraste com Command (Mac) ou Ctrl (Windows/Linux) para reordenar.
+	Move Left	Mover para a esquerda
+	Move Right	Mover para a direita
+	Candle Color	Cor da barra
+	Clear Offscreen	Remover fora de quadro
+	Mark Offscreen	Marcar fora de quadro
+	Page	Página
+	Double-click to edit Page	Clique duas vezes para editar a página
+	Double-click to edit Scene	Clique duas vezes para editar a cena
+	Blank	Em branco
+	Plain text .txt supported.	Compatível com texto simples .txt.
+	Sc:	Cn:
+	Pg:	Pg:
+	Edit screenplay text and headings	Editar o texto e os cabeçalhos do roteiro
+	Choose linked take ({count})	Escolher tomada vinculada ({count})
+	Assign scene number to selected row	Atribuir número de cena à linha selecionada
+	Edit scene number	Editar número da cena
+	Assign page number to selected row	Atribuir número de página à linha selecionada
+	Edit page number	Editar número da página
+	Select a row to add a scene number in the left margin.	Selecione uma linha para adicionar um número de cena na margem esquerda.
+	Select a row to add a page number in the right margin.	Selecione uma linha para adicionar um número de página na margem direita.
+	Sc: Jump to scene	Cn: Ir para a cena
+	Pg: Jump to page	Pg: Ir para a página
+	No matches	Nenhuma correspondência
+	{current} of {count}	{current} de {count}
+	Search script	Pesquisar no roteiro
+	Previous match (Shift+Enter)	Correspondência anterior (Shift+Enter)
+	Next match (Enter)	Próxima correspondência (Enter)
+	Lined Script Display Settings	Configurações de exibição do Roteiro de cobertura
+	Text size	Tamanho do texto
+	Row spacing	Espaçamento entre linhas
+	Thumbnail size	Tamanho da miniatura
+	Candle width	Largura da barra
+	Candle distance	Distância entre barras
+	Space between the outer edges of script marks on adjacent takes.	Espaço entre as bordas externas das marcas de roteiro em tomadas adjacentes.
+	Pre-Roll Playback	Pré-roll de reprodução
+	Cue Source this many seconds before a script mark or candle row.	Posiciona a origem este número de segundos antes de uma marca de roteiro ou de uma linha da barra.
+	Left margin	Margem esquerda
+	Wrap margin	Margem de quebra de linha
+	Keep setup thumbnails visible while scrolling	Manter as miniaturas dos planos visíveis ao rolar
+	Show row colors	Mostrar cores das linhas
+	Show line numbers	Mostrar números das linhas
+	Show page controls	Mostrar controles de página
+	Hide page numbers in the right margin	Ocultar números de página na margem direita
+	Lined Script help	Ajuda do Roteiro de cobertura
+	Show Help script	Mostrar roteiro da Ajuda
+	Play take	Reproduzir tomada
+	Play the selected take in Source.	Reproduzir a tomada selecionada no monitor de origem.
+	Record script marks	Gravar marcas de roteiro
+	Play the take and click candle rows to time script marks.	Reproduza a tomada e clique nas linhas da barra para cronometrar as marcas de roteiro.
+	Stop take playback	Parar a reprodução da tomada
+	Add script mark	Adicionar marca de roteiro
+	Drag the source clip from Project onto this candle to reconnect it.	Arraste o clipe de origem do Projeto para esta barra para reconectá-lo.
+	Click a candle on the row where you want to add a script mark.	Clique em uma barra na linha onde deseja adicionar uma marca de roteiro.
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Adicionar uma marca no cursor de reprodução da origem; se necessário, carrega o clipe de origem da barra selecionada
+	Mark offscreen	Marcar fora de quadro
+	Mark or clear the selected candle rows as off-screen	Marcar ou desmarcar as linhas selecionadas da barra como fora de quadro
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Clique em uma barra na linha a marcar como fora de quadro. Shift+clique na mesma barra para selecionar um intervalo.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Aplicar a cor atual às linhas selecionadas da barra; clique com o botão direito ou pressione Shift+F10 para abrir a paleta
+	Color candle: {color}	Colorir barra: {color}
+	Candle color	Cor da barra
+	Lined Script Pre-Roll Playback	Pré-roll de reprodução do Roteiro de cobertura

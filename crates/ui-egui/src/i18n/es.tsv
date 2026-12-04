@@ -4388,3 +4388,154 @@
 	Fast (bilinear)	Rápida (bilineal)
 	Output color space: scene-linear Rec. 709	Espacio de color de salida: Rec. 709 lineal de escena
 	Reset to As Shot	Restablecer a Como se tomó
+# Lined Script (scripted-drama editing: lined scripts, takes, candles and script marks)
+	Take	Toma
+	Add Script Mark	Añadir marca de guion
+	{n} Script-linked clip(s) still need review. Select each remaining source to relink.	Quedan {n} clips vinculados al guion por revisar. Selecciona cada fuente restante para volver a vincularla.
+	Review Script marks	Revisar marcas del guion
+	Cancel relink	Volver sin vincular
+	Confirm Same Footage and Relink	Confirmar el mismo material y volver a vincular
+	Relink canceled; Script marks were preserved.	Revinculación cancelada; se conservaron las marcas del guion.
+	Script section copied	Se copió la sección del guion
+	Untitled Script	Guion sin título
+	Plain-text script	Guion de texto sin formato
+	Cannot read script: {error}	No se puede leer el guion: {error}
+	Script text exceeds the 4 MiB import limit	El texto del guion supera el límite de importación de 4 MiB
+	Cannot read script as UTF-8 text: {error}	No se puede leer el guion como texto UTF-8: {error}
+	Script text needs room for five leading setup lines	El texto del guion necesita espacio para cinco líneas iniciales de preparación
+	Replace take?	¿Reemplazar la toma?
+	This replacement could be different footage. Old script marks would point to the wrong frames.	El reemplazo podría contener otras imágenes. Las marcas del guion apuntarían a fotogramas incorrectos.
+	Replace and Clear Marks	Reemplazar y borrar marcas
+	Find in Project	Buscar en el proyecto
+	Drag to change the script's left margin	Arrastra para cambiar el margen izquierdo del guion
+	Drag to change script wrapping	Arrastra para cambiar el ajuste de línea del guion
+	Edit Line	Editar línea
+	Insert Line Below	Insertar línea debajo
+	Delete Line	Eliminar línea
+	Click to cue Source; Command/Ctrl-drag to move this mark to another script line	Haz clic para localizar el Origen; arrastra con Comando/Ctrl para mover la marca a otra línea del guion
+	Delete Mark	Eliminar marca
+	Command-drag (Mac) or Ctrl-drag (Windows) to adjust candle length	Arrastra con Comando (Mac) o Ctrl (Windows) para ajustar la longitud de la toma
+	Add Another Candle	Añadir otra toma
+	Move Left	Mover a la izquierda
+	Move Right	Mover a la derecha
+	Candle Color	Color de la toma
+	Clear Offscreen	Quitar fuera de campo
+	Mark Offscreen	Marcar fuera de campo
+	Page	Página
+	Double-click to edit Page	Haz doble clic para editar la página
+	Double-click to edit Scene	Haz doble clic para editar la escena
+	Plain text .txt supported.	Se admiten archivos .txt de texto sin formato.
+	Choose linked take ({count})	Elegir toma vinculada ({count})
+	No matches	Sin coincidencias
+	{current} of {count}	{current} de {count}
+	Previous match (Shift+Enter)	Coincidencia anterior (Mayús+Intro)
+	Next match (Enter)	Siguiente coincidencia (Intro)
+	Text size	Tamaño del texto
+	Thumbnail size	Tamaño de miniatura
+	Left margin	Margen izquierdo
+	Wrap margin	Margen de ajuste de línea
+	Show row colors	Mostrar colores de fila
+	Show line numbers	Mostrar números de línea
+	Add a mark at the Source playhead; cues the selected candle's source if needed	Añadir una marca en el cabezal de Origen; si hace falta, carga el origen de la toma seleccionada
+	Mark or clear the selected candle rows as off-screen	Marcar o quitar fuera de campo en las filas seleccionadas de la toma
+	Candle color	Color de la toma
+	Script	Guion
+	Open a project clip in Source to insert or overwrite.	Abre un clip del proyecto en el monitor de origen para insertar o sobrescribir.
+	Lined Script	Guion lineado
+	Open in Lined Script	Abrir en el guion lineado
+	Find in Lined Script	Buscar en el guion lineado
+	Play Lined Script Take	Reproducir toma del guion lineado
+	Record Lined Script Marks	Grabar marcas del guion lineado
+	Toggle Lined Script Offscreen	Alternar fuera de campo en el guion lineado
+	Apply Candle Color	Aplicar color de la toma
+	Lined Script Thumbnail Back	Retroceder miniatura del guion lineado
+	Lined Script Thumbnail Forward	Avanzar miniatura del guion lineado
+	FilmCraft cannot confirm this is the same footage used by linked Lined Script takes.	FilmCraft no puede confirmar que sea el mismo material que usan las tomas vinculadas del guion lineado.
+	If it is the same footage, confirm the relink to preserve their marks. Otherwise cancel and replace the takes in Lined Script.	Si es el mismo material, confirma la revinculación para conservar sus marcas. Si no, cancela y reemplaza las tomas en el guion lineado.
+	Stop the running take before marking another candle.	Detén la toma que se está reproduciendo antes de marcar otra.
+	Open a lined script first.	Abre primero un guion lineado.
+	Select the candle rows to color.	Selecciona las filas de la toma que quieres colorear.
+	Turn on Edit to paste script text.	Activa el modo Edición para pegar texto en el guion.
+	Pasted text exceeds the 4 MiB limit.	El texto pegado supera el límite de 4 MiB.
+	Reconnected {count} Lined Script candle(s)	Se reconectaron {count} toma(s) del guion lineado
+	Step #1: Import a script	Paso 1: Importar un guion
+	How do I get my script in?	¿Cómo cargo mi guion?
+	Choose “Import” and open a UTF-8 plain-text file. Or choose “Blank” and paste script text inside.	Elige “Importar” y abre un archivo de texto sin formato UTF-8. O elige “En blanco” y pega dentro el texto del guion.
+	Step #2: Add clips	Paso 2: Añadir clips
+	How do I add a take?	¿Cómo añado una toma?
+	Select the rows the take covers. Drag a clip or group from the Project panel onto that selection.	Selecciona las filas que cubre la toma. Arrastra un clip o un grupo desde el panel Proyecto hasta esa selección.
+	Step #3: Follow candles	Paso 3: Seguir las tomas
+	What’s the vertical line?	¿Qué es la línea vertical?
+	That’s the candle. It shows which rows the take covers. Double-click the candle or its thumbnail to open the take in Source. Press Space to play.	Es la línea de la toma: muestra qué filas cubre. Haz doble clic en ella o en su miniatura para abrir la toma en el monitor de origen. Pulsa Espacio para reproducirla.
+	Step #4: Add marks	Paso 4: Añadir marcas
+	How do I get back to a line?	¿Cómo vuelvo a una línea?
+	Select the candle row, find the frame in Source, and click “Add script mark”. Click the mark to cue Source half a second early by default.	Selecciona la fila de la toma, busca el fotograma en el monitor de origen y haz clic en “Añadir marca de guion”. Al hacer clic en la marca, el monitor de origen se sitúa medio segundo antes de forma predeterminada.
+	Get started with Lined Script	Primeros pasos con el guion lineado
+	Read the Lined Script guide	Leer la guía del guion lineado
+	To mark during playback, select a candle and choose Record. Click its rows as you hear each line. Click Record again to stop.	Para marcar durante la reproducción, selecciona una toma y elige Grabar. Haz clic en sus filas a medida que oigas cada línea. Vuelve a hacer clic en Grabar para detener.
+	This updates matching candles in Help.	Esto actualiza las tomas coincidentes de la Ayuda.
+	This updates every matching candle in all scripts.	Esto actualiza todas las tomas coincidentes de todos los guiones.
+	Replace matching candles and clear their marks?	¿Reemplazar las tomas coincidentes y borrar sus marcas?
+	Help script unavailable	El guion de ayuda no está disponible
+	Example clip unavailable	El clip de ejemplo no está disponible
+	INT. CUTTING ROOM - DAY	INT. SALA DE MONTAJE - DÍA
+	USER	USUARIO
+	What’s a lined script for?	¿Para qué sirve un guion lineado?
+	HELP	AYUDA
+	In scripted film and TV, editors use it to see which takes cover each line and compare readings of the same dialogue. These clips are examples. Usually you’d see actors delivering these lines.	En el cine y la televisión de ficción, los montadores lo usan para ver qué tomas cubren cada línea y comparar las distintas interpretaciones de un mismo diálogo. Estos clips son ejemplos. Normalmente verías a los actores diciendo estas líneas.
+	Step #{number}: {answer}	Paso {number}: {answer}
+	Open Help first	Abre primero la Ayuda
+	Rebind to Selected Project Clip	Volver a vincular con el clip seleccionado del proyecto
+	Select one available media clip, subclip, or multicamera source in Project first.	Selecciona primero en el panel Proyecto un clip de medios, un subclip o un origen multicámara disponible.
+	Reconnect matching practice candles. Changes reset when you leave Help.	Reconectar las tomas de práctica coincidentes. Los cambios se restablecen al salir de la Ayuda.
+	Reconnect every matching candle in all scripts. Matching footage keeps its marks; other replacements require review.	Reconectar todas las tomas coincidentes de todos los guiones. El material coincidente conserva sus marcas; los demás reemplazos requieren revisión.
+	Open scripts	Guiones abiertos
+	Close {name}	Cerrar {name}
+	Select a candle first.	Selecciona primero una toma.
+	Reconnect the candle’s source first.	Reconecta primero el origen de la toma.
+	Blank line {number}	Línea en blanco {number}
+	Record script mark on row {row}	Grabar marca de guion en la fila {row}
+	Setup thumbnail: {name}	Miniatura del plano: {name}
+	Reattach this candle's source first.	Vuelve a asignar primero el origen de esta toma.
+	Tree Outline Color	Color del contorno del árbol
+	Theme Default	Predeterminado del tema
+	{number} – Take	{number} – Toma
+	Left/Right changes the thumbnail frame. Hold to shuttle faster. Command-drag (Mac) or Ctrl-drag (Windows/Linux) to reorder.	Las flechas izquierda/derecha cambian el fotograma de la miniatura; mantenlas pulsadas para avanzar más rápido. Arrastra con Comando (Mac) o Ctrl (Windows/Linux) para reordenar.
+	Blank	En blanco
+	Sc:	Esc:
+	Pg:	Pág:
+	Edit screenplay text and headings	Editar el texto y los encabezados del guion
+	Assign scene number to selected row	Asignar número de escena a la fila seleccionada
+	Edit scene number	Editar número de escena
+	Assign page number to selected row	Asignar número de página a la fila seleccionada
+	Edit page number	Editar número de página
+	Select a row to add a scene number in the left margin.	Selecciona una fila para añadir un número de escena en el margen izquierdo.
+	Select a row to add a page number in the right margin.	Selecciona una fila para añadir un número de página en el margen derecho.
+	Sc: Jump to scene	Esc: Ir a la escena
+	Pg: Jump to page	Pág: Ir a la página
+	Search script	Buscar en el guion
+	Lined Script Display Settings	Ajustes de visualización del guion lineado
+	Row spacing	Espaciado entre filas
+	Candle width	Ancho de las tomas
+	Candle distance	Distancia entre tomas
+	Space between the outer edges of script marks on adjacent takes.	Espacio entre los bordes exteriores de las marcas de guion de tomas contiguas.
+	Pre-Roll Playback	Margen previo de reproducción
+	Cue Source this many seconds before a script mark or candle row.	Sitúa el monitor de origen estos segundos antes de una marca de guion o de una fila de toma.
+	Keep setup thumbnails visible while scrolling	Mantener visibles las miniaturas de plano al desplazarse
+	Show page controls	Mostrar controles de página
+	Hide page numbers in the right margin	Ocultar los números de página del margen derecho
+	Lined Script help	Ayuda del guion lineado
+	Show Help script	Mostrar el guion de ayuda
+	Play take	Reproducir toma
+	Play the selected take in Source.	Reproduce la toma seleccionada en el monitor de origen.
+	Record script marks	Grabar marcas del guion
+	Play the take and click candle rows to time script marks.	Reproduce la toma y haz clic en sus filas para fijar el momento de las marcas del guion.
+	Stop take playback	Detener la reproducción de la toma
+	Add script mark	Añadir marca de guion
+	Drag the source clip from Project onto this candle to reconnect it.	Arrastra el clip de origen desde el panel Proyecto hasta esta toma para reconectarla.
+	Click a candle on the row where you want to add a script mark.	Haz clic en una toma, en la fila donde quieres añadir una marca de guion.
+	Mark offscreen	Marcar fuera de campo
+	Click a candle on the row to mark offscreen. Shift-click the same candle to select a range.	Haz clic en una toma, en la fila que quieres marcar fuera de campo. Mayús+clic en la misma toma para seleccionar un rango.
+	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Aplicar el color actual a las filas seleccionadas de la toma; clic derecho o Mayús+F10 para abrir la paleta
+	Color candle: {color}	Colorear toma: {color}
+	Lined Script Pre-Roll Playback	Margen previo de reproducción del guion lineado
