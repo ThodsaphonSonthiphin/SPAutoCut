@@ -66,7 +66,8 @@ pub use multicam::{Camera, MergedClip, MulticamAudio, MulticamSel, MulticamSourc
 pub use narration::{Delivery, Narration, NumberStyle, VocalPitch};
 pub use scenes::{SceneIndex, Shot};
 pub use script::{
-    ScriptColor, ScriptDocument, ScriptLine, ScriptLineColor, ScriptLineId, ScriptMark, ScriptMarkId, ScriptSlate, ScriptSlateId, ScriptTake, ScriptTakeId,
+    ScriptColor, ScriptDocument, ScriptElement, ScriptLine, ScriptLineColor, ScriptLineId, ScriptMark, ScriptMarkId, ScriptSlate, ScriptSlateId, ScriptTake,
+    ScriptTakeId,
 };
 pub use speech::SpeechAnalysis;
 pub use transcript::{Speaker, Transcript, Word};
@@ -1490,11 +1491,40 @@ impl SequenceView {
     }
 }
 
-/// What was open when a project was saved: the Timeline's sequence tabs in order, the active one,
-/// how each sequence was shown and where its playhead was. Stored beside the project in its file,
+/// Open Lined Script tabs in order and the selected tab. A null ID denotes the internal Help
+/// script. Only tab identities belong here, never a copy of the practice document.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScriptTabsView {
+    pub open: Vec<Option<ItemId>>,
+    pub active: Option<ItemId>,
+}
+
+impl ScriptTabsView {
+    /// Drop tabs that are not Script items of `project`, and repeats; an active tab that is not
+    /// open becomes the first one.
+    pub fn checked(mut self, project: &Project) -> Self {
+        let mut seen = std::collections::HashSet::new();
+        self.open.retain(|tab| tab.is_none_or(|id| project.item(id).is_some_and(|item| item.as_script().is_some())) && seen.insert(*tab));
+        if !self.open.contains(&self.active) {
+            self.active = self.open.first().copied().flatten();
+        }
+        self
+    }
+
+    fn is_empty(&self) -> bool {
+        self.open.is_empty() && self.active.is_none()
+    }
+}
+
+/// What was open when a project was saved: the Lined Script tabs, the Timeline's sequence tabs in
+/// order, the active one, how each sequence was shown and where its playhead was. Stored beside the project in its file,
 /// not in it: it is not part of the edit and never an undo step.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProjectView {
+    /// Written only when a tab is open, so a project without scripts saves as before.
+    #[serde(default, skip_serializing_if = "ScriptTabsView::is_empty")]
+    pub script_tabs: ScriptTabsView,
     #[serde(default)]
     pub open_sequences: Vec<ItemId>,
     #[serde(default)]

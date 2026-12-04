@@ -289,6 +289,7 @@ pub(crate) const EXPORT_SAVE_DIALOGS: [(&str, &str, &str); 7] = [
 
 pub struct FilmcraftApp {
     pub session: Session,
+    pub(crate) script_practice: Option<panels::script::Practice>,
     pub ui: UiState,
     pub tokens: Tokens,
     pub frames: Arc<FrameServer>,
@@ -568,15 +569,21 @@ impl FilmcraftApp {
 }
 
 impl FilmcraftApp {
-    pub fn new(mut session: Session) -> Self {
+    pub fn new(session: Session) -> Self {
+        let frames = Arc::new(FrameServer::new(session.media.clone(), session.services.clone(), session.previews.clone(), FrameServer::default_workers()));
+        Self::with_frames(session, frames)
+    }
+
+    /// An app on an existing frame server (the Lined Script Help preview shares the main one).
+    pub(crate) fn with_frames(mut session: Session, frames: Arc<FrameServer>) -> Self {
         session.shortcuts.register_external(menus::external_commands());
         let recovery = !session.recovery_candidates().is_empty();
-        let frames = Arc::new(FrameServer::new(session.media.clone(), session.services.clone(), session.previews.clone(), FrameServer::default_workers()));
         let workspaces =
             session.prefs_path.as_ref().and_then(|p| p.parent()).map(|d| dock::WorkspacePrefs::load(&d.join(dock::WORKSPACES_FILE))).unwrap_or_default();
         let language = i18n::Language::parse(&session.prefs.general.interface_language).unwrap_or_default();
         Self {
             session,
+            script_practice: None,
             ui: UiState { language, ..UiState::default() },
             tokens: Tokens::for_kind(ThemeKind::Dark),
             frames,
@@ -979,6 +986,9 @@ impl FilmcraftApp {
     }
 
     pub fn set_workspace(&mut self, name: &str) {
+        if self.ui.workspace != name {
+            self.ui.script.leave_practice();
+        }
         self.ui.workspace = name.to_string();
         let layout = dock::saved_docking(&self.workspaces, name);
         self.ui.dock = layout.root;
@@ -1561,7 +1571,20 @@ impl FilmcraftApp {
     }
 
     pub fn thumbnail(&mut self, ctx: &egui::Context, item: filmcraft_project::ItemId, t: Tick, width: u32) -> Option<(egui::TextureId, egui::Vec2)> {
-        let pi = self.session.project.item(item)?;
+        self.thumbnail_in(ctx, self.session.project.clone(), item, t, width, self.item_revision(item))
+    }
+
+    /// [`Self::thumbnail`] of an item of `project` at revision `rev`.
+    pub(crate) fn thumbnail_in(
+        &mut self,
+        ctx: &egui::Context,
+        project: Arc<filmcraft_project::Project>,
+        item: filmcraft_project::ItemId,
+        t: Tick,
+        width: u32,
+        rev: u64,
+    ) -> Option<(egui::TextureId, egui::Vec2)> {
+        let pi = project.item(item)?;
         let src_w = match &pi.kind {
             filmcraft_project::ItemKind::Media(m) => m.info.video.as_ref()?.width,
             filmcraft_project::ItemKind::Sequence(s) => s.settings.width,
@@ -1569,7 +1592,6 @@ impl FilmcraftApp {
         };
         let rate = pi.frame_rate();
         let frame = rate.frame_at(t);
-        let rev = self.item_revision(item);
         let key = FrameKey { target: Target::Item(item), frame, size: width, revision: rev, draft: false };
         let name = format!("thumb-{}-{}-{}", item.0, frame, width);
         if let Some(img) = self.frames.get(&key) {
@@ -1578,7 +1600,6 @@ impl FilmcraftApp {
             return Some((id, egui::vec2(img.w as f32, img.h as f32)));
         }
         let scale = width as f32 / src_w.max(1) as f32;
-        let project = self.session.project.clone();
         self.frames.request(key, rate.tick_of(frame), scale, &project, 50);
         let shown = self.texture_existing(&name);
         if shown.is_some() {
@@ -1812,7 +1833,9 @@ impl FilmcraftApp {
             }
             return;
         }
+        let mut take_focused = false;
         if self.ui.focused == PanelKind::Script && !ctx.text_edit_focused() && self.dialog.is_none() {
+            take_focused = panels::script::preview_arrow_keys(self, ctx);
             let pasted = ctx.input_mut(|input| {
                 let mut pasted = Vec::new();
                 input.events.retain(|event| {
@@ -1837,7 +1860,7 @@ impl FilmcraftApp {
         // A pane divider or floating-panel grip keeps focus after a pointer drag so arrows can
         // nudge it, but it takes no other key: Space and the other shortcuts keep working (#1482).
         let divider_focused = self.divider_focused(ctx);
-        if (ctx.egui_wants_keyboard_input() && !divider_focused) || self.dialog == Some(Dialog::Shortcuts) {
+        if (!take_focused && ctx.egui_wants_keyboard_input() && !divider_focused) || self.dialog == Some(Dialog::Shortcuts) {
             return;
         }
         // A focused text field takes every unmodified key, including the ones our shortest
@@ -1855,7 +1878,7 @@ impl FilmcraftApp {
         // egui ignores extra Shift and Alt when matching, so the most specific chords go first
         // across both scopes (the sort is stable, so the panel still wins a tie): otherwise the
         // Timeline's `Delete` (Clear) swallows the app-wide `Shift+Delete` (Ripple Delete) (#680).
-        let focused = self.ui.focused.title();
+        let focused = self.ui.focused.context_name();
         let mut fire = Vec::new();
         ctx.input_mut(|i| {
             let modifiers = i.modifiers;
@@ -2118,10 +2141,12 @@ impl FilmcraftApp {
                     let _ = self.apply_dock(craft_ui::docking::Action::Activate { panel: PanelKind::Timeline });
                 }
                 filmcraft_engine::Event::OpenSource(_) => {
+                    panels::script::close_example(self);
                     let _ = self.apply_dock(craft_ui::docking::Action::Activate { panel: PanelKind::Source });
                 }
                 // shown without taking focus: the panel that cued it (Script) keeps the keyboard
                 filmcraft_engine::Event::CueSource(_) => {
+                    panels::script::close_example(self);
                     let focused = self.ui.focused;
                     let _ = self.apply_dock(craft_ui::docking::Action::Activate { panel: PanelKind::Source });
                     if focused != PanelKind::Source {
@@ -2150,13 +2175,15 @@ impl FilmcraftApp {
             self.command_inbox = Some(rx);
         }
         // a different project (new, open, recover) drops the Script panel's per-document state
-        self.ui.script.sync_project(&self.session.project_instance);
+        self.ui.script.sync_project(&self.session.project_instance, &self.session.state.script_tabs);
         panels::script::finish_edit_on_click_away(self, &ctx);
         self.begin_press(&ctx);
         self.handle_shortcuts(&ctx);
         self.sync_native_menu(&ctx);
         self.advance_playback(&ctx);
-        self.advance_source_playback(&ctx);
+        if panels::script::with_example_monitor(self, |preview| preview.advance_source_playback(&ctx)).is_none() {
+            self.advance_source_playback(&ctx);
+        }
         self.scrub_audio(&ctx);
         // Text to Speech: a selected narration clip loads into the panel
         panels::tts::follow_selection(self);
@@ -2510,6 +2537,15 @@ impl eframe::App for FilmcraftApp {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.frame(ui))).is_err() {
             self.ui_error = Some(crash::take_last().unwrap_or_else(|| "unknown error".into()));
             self.playback.playing = false;
+        }
+        if !ui.ctx().will_discard() {
+            // Help practice lasts while its tab is on screen
+            if self.auto.find_current("script.tabs").is_none() {
+                self.ui.script.leave_practice();
+            }
+            if !self.ui.script.is_practicing() && panels::script::example_monitor(self).is_none() {
+                self.script_practice = None;
+            }
         }
         self.error_window(ui.ctx());
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| graphics_notice::show(self, ui.ctx()))).is_err() {

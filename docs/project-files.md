@@ -26,10 +26,14 @@ writing them is `crates/format` (`filmcraft-format`); the engine's `file.*` comm
   order, the active one, each sequence's zoom, scroll and track heights, and each sequence's
   playhead (`filmcraft_project::ProjectView`). It is beside the project, not in it: it is not part of the
   edit, never an undo step, and changing it does not mark the project as changed. Opening a
-  project restores it when the Timeline preference "Restore open sequences when opening projects"
-  is on. It is outside the schema version: older builds ignore it, ids that are not sequences and
-  numbers out of range are dropped or clamped (a playhead also snaps to a frame of its sequence), and a `view` that cannot be read is ignored (the
-  project opens on its first sequence, as it does without one or with no open sequence in it).
+  project restores its sequence view when the Timeline preference "Restore open sequences when opening projects"
+  is on. Lined Script independently restores its open tabs in order and its active tab
+  (`script_tabs`, written only when a script tab is open; a null tab ID is the built-in Help
+  script, whose edits live only in memory). It is outside the schema version: older builds ignore
+  it, ids that are not sequences (or, for tabs, Script items) and numbers out of range are dropped
+  or clamped (a playhead also snaps to a frame of its sequence), and a `view` that cannot be read
+  is ignored (the project opens on its first sequence and the Help script, as it does without one
+  or with no open sequence in it).
 - A coordinate of an effect's point parameter may be `null`. Point parameters use NaN for "auto"
   (the frame centre, or the source centre for `anchor`), and JSON writes NaN as `null`; it reads back
   as "auto". Placing a clip resolves these points at once. An interchange import resolves them

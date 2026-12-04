@@ -568,9 +568,12 @@ mod tests {
         let mut out = Vec::new();
         let mut rest = text;
         loop {
-            let next = ["tl!(\"", "tlf!(\""].into_iter().filter_map(|p| Some((rest.find(p)?, p.len()))).min();
+            let next = ["tl!(", "tlf!("].into_iter().filter_map(|p| Some((rest.find(p)?, p.len()))).min();
             let Some((at, len)) = next else { break };
             rest = &rest[at + len..];
+            // a literal may start on the next line (`tlf!(\n    "…", …)`)
+            let Some(after_quote) = rest.trim_start().strip_prefix('"') else { continue };
+            rest = after_quote;
             let mut lit = String::new();
             let mut chars = rest.char_indices();
             let mut end = rest.len();
@@ -788,7 +791,7 @@ mod tests {
 
     #[test]
     fn tl_literals_are_found_and_unescaped() {
-        let src = "a(tl!(\"Save\")); b(tl!(\"Say \\\"hi\\\"\\n\")); tl!(x); tlf!(\"{n} file(s)\", n);";
+        let src = "a(tl!(\"Save\")); b(tl!(\"Say \\\"hi\\\"\\n\")); tl!(x); tlf!(\n    \"{n} file(s)\", n);";
         assert_eq!(tl_literals(src), ["Save", "Say \"hi\"\n", "{n} file(s)"]);
     }
 

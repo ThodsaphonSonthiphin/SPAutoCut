@@ -87,7 +87,12 @@ impl PanelKind {
         PanelKind::Templates,
         PanelKind::Recipes,
     ];
+    /// The name shown on tabs and in menus (Script reads Lined Script).
     pub fn title(self) -> &'static str {
+        display_name(self.context_name())
+    }
+    /// Panel name used in saved shortcut contexts and control responses.
+    pub fn context_name(self) -> &'static str {
         match self {
             PanelKind::Project => "Project",
             PanelKind::MediaBrowser => "Media Browser",
@@ -195,6 +200,106 @@ fn hsplit(size: SplitSize, a: DockNode, b: DockNode) -> DockNode {
 }
 fn vsplit(size: SplitSize, a: DockNode, b: DockNode) -> DockNode {
     DockNode::Split { vertical: true, size, a: Box::new(a), b: Box::new(b) }
+}
+
+/// Display label for a panel or shortcut context.
+pub fn display_name(name: &str) -> &str {
+    match name {
+        "Script" => "Lined Script",
+        other => other,
+    }
+}
+
+/// The shared appearance of document tabs (Lined Script's script tabs).
+pub(crate) struct DocumentTab {
+    label: std::sync::Arc<egui::Galley>,
+    selected: bool,
+    show_close: bool,
+}
+
+impl DocumentTab {
+    pub(crate) const STRIP_INSET: f32 = 12.0;
+    pub(crate) const GAP: f32 = 8.0;
+
+    pub(crate) fn new(painter: &egui::Painter, name: &str, selected: bool, closable: bool) -> Self {
+        let label = painter.layout_no_wrap(name.to_owned(), Tokens::ui(12.0), egui::Color32::WHITE);
+        Self { label, selected, show_close: selected && closable }
+    }
+
+    fn label_offset(&self) -> f32 {
+        8.0 + if self.show_close { 16.0 } else { 0.0 }
+    }
+
+    pub(crate) fn width(&self) -> f32 {
+        self.label_offset() + self.label.size().x + 8.0
+    }
+
+    /// Draw inside the caller's tab hit target. The caller handles document-specific actions.
+    pub(crate) fn show(self, ui: &mut egui::Ui, painter: &egui::Painter, tab: &egui::Response, close_id: egui::Id, t: &Tokens) -> Option<egui::Response> {
+        tab.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, tab.enabled(), self.selected, self.label.text()));
+        ui.ctx().accesskit_node_builder(tab.id, |node| {
+            node.set_role(egui::accesskit::Role::Tab);
+            node.set_selected(self.selected);
+        });
+        paint_widget_focus(painter, tab, t);
+        let rect = tab.rect;
+        let label_x = rect.left() + self.label_offset();
+        let label_right = (label_x + self.label.size().x).min(rect.right() - 8.0);
+        let col = if self.selected || tab.hovered() { t.tab_text_active } else { t.tab_text };
+        let text = painter.with_clip_rect(Rect::from_min_max(rect.min, pos2(rect.right() - 8.0, rect.bottom())));
+        text.galley_with_override_text_color(pos2(label_x, rect.center().y - self.label.size().y / 2.0), self.label, col);
+        if self.selected && label_right > label_x {
+            let y = rect.bottom() - 2.0;
+            painter.line_segment([pos2(label_x, y), pos2(label_right, y)], Stroke::new(1.0, t.tab_text_active));
+        }
+        if !self.show_close {
+            return None;
+        }
+        let cross = Rect::from_center_size(pos2(rect.left() + 10.0, rect.center().y), vec2(8.0, 8.0));
+        let close = ui.interact(cross.expand(4.0), close_id, Sense::click());
+        let stroke = Stroke::new(1.2, if close.hovered() { t.tab_text_active } else { t.tab_text });
+        painter.line_segment([cross.left_top(), cross.right_bottom()], stroke);
+        painter.line_segment([cross.right_top(), cross.left_bottom()], stroke);
+        paint_widget_focus(painter, &close, t);
+        Some(close)
+    }
+}
+
+/// A tab dragged sideways changes places with a neighbour once the pointer passes its middle;
+/// Escape puts it back. Returns (from, to) in the full document order (`first` is the index of
+/// `tabs[0]`).
+pub(crate) fn document_tab_drag(tabs: &[egui::Response], first: usize) -> Option<(usize, usize)> {
+    for (i, tab) in tabs.iter().enumerate() {
+        let index = first + i;
+        let home = tab.id.with("drag-origin");
+        let dragging = tab.dragged_by(egui::PointerButton::Primary);
+        if !dragging && !tab.drag_stopped() {
+            continue;
+        }
+        if tab.drag_started_by(egui::PointerButton::Primary) {
+            tab.ctx.data_mut(|d| d.insert_temp(home, index));
+        }
+        let cancelled = tab.ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        if cancelled || tab.drag_stopped() {
+            let origin = tab.ctx.data_mut(|d| d.remove_temp::<usize>(home));
+            if cancelled && let Some(origin) = origin {
+                if dragging {
+                    tab.ctx.stop_dragging();
+                }
+                return Some((index, origin));
+            }
+            continue;
+        }
+        if let Some(pointer) = tab.interact_pointer_pos() {
+            if i.checked_sub(1).and_then(|prev| tabs.get(prev)).is_some_and(|prev| pointer.x < prev.rect.center().x) {
+                return Some((index, index.saturating_sub(1)));
+            }
+            if tabs.get(i + 1).is_some_and(|next| pointer.x > next.rect.center().x) {
+                return Some((index, index + 1));
+            }
+        }
+    }
+    None
 }
 
 pub const WORKSPACES: [&str; 10] = ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Script", "Learning", "Review", "All Panels"];

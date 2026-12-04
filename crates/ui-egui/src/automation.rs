@@ -56,6 +56,10 @@ impl Registry {
     pub fn find(&self, id: &str) -> Option<&Element> {
         self.previous.iter().chain(self.elements.iter()).find(|e| e.id == id)
     }
+    /// A widget registered in this pass only.
+    pub fn find_current(&self, id: &str) -> Option<&Element> {
+        self.elements.iter().find(|e| e.id == id)
+    }
     /// Elements whose id starts with a prefix.
     pub fn query(&self, prefix: &str) -> Vec<&Element> {
         self.previous.iter().filter(|e| e.id.starts_with(prefix)).collect()

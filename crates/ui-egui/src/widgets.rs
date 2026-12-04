@@ -343,10 +343,14 @@ pub fn icon_toggle(ui: &mut Ui, rect: Rect, icon: Icon, on: bool, t: &Tokens, id
 
 /// Search field with a magnifier icon.
 pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, t: &Tokens) -> Response {
-    let h = 22.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
-    ui.painter().rect_filled(rect, h / 2.0, t.field_bg);
-    ui.painter().rect_stroke(rect, h / 2.0, Stroke::new(1.0, t.field_border), StrokeKind::Inside);
+    search_field_sized(ui, text, hint, vec2(width, 22.0), egui::CornerRadius::same(11), t)
+}
+
+/// Draw a search field with the dimensions and corners of the toolbar group that holds it.
+pub(crate) fn search_field_sized(ui: &mut Ui, text: &mut String, hint: &str, size: egui::Vec2, corners: egui::CornerRadius, t: &Tokens) -> Response {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(rect, corners, t.field_bg);
+    ui.painter().rect_stroke(rect, corners, Stroke::new(1.0, t.field_border), StrokeKind::Inside);
     icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.min.x + 12.0, rect.center().y), vec2(12.0, 12.0)), Icon::Search, t.text_dim);
     let inner = Rect::from_min_max(pos2(rect.min.x + 22.0, rect.min.y + 2.0), pos2(rect.max.x - 8.0, rect.max.y - 2.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
@@ -354,6 +358,27 @@ pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, t: &
     // Select Find Box (Shift+F) / Open Search (Cmd+Shift+F)
     crate::panels::keyboard::take_search_focus(ui, rect, &resp);
     resp
+}
+
+/// Select a text field's whole text when a click (not a drag) or the keyboard focuses it.
+pub fn select_all_on_focus(ui: &Ui, r: &Response, text: &str) {
+    let pending_id = r.id.with("select-all-on-click");
+    if r.gained_focus() && r.is_pointer_button_down_on() {
+        // wait for the release: only a click (not a drag) selects everything
+        ui.data_mut(|d| d.insert_temp(pending_id, true));
+        return;
+    }
+    let pending = ui.data(|d| d.get_temp::<bool>(pending_id)).is_some();
+    if pending && (r.clicked() || r.dragged() || !r.is_pointer_button_down_on()) {
+        ui.data_mut(|d| d.remove_temp::<bool>(pending_id));
+    }
+    let select = if pending { r.clicked() } else { r.gained_focus() };
+    if select {
+        let mut st = egui::text_edit::TextEditState::load(ui.ctx(), r.id).unwrap_or_default();
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()))));
+        st.store(ui.ctx(), r.id);
+        ui.ctx().request_repaint();
+    }
 }
 
 /// Premiere-style dropdown text ("Fit ▾").
