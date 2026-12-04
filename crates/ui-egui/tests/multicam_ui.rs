@@ -230,10 +230,32 @@ fn create_multicam_dialog_view_and_live_switching() {
     d.click("program.multicam.angle.2");
     assert_eq!(d.angles(false), [1]);
     assert_eq!(d.angles(true), [1], "audio followed");
-    // Ctrl-click: video only
+    // An ordinary right-click leaves both tracks alone.
+    d.ok("ui.click", json!({"id": "program.multicam.angle.4", "button": "right"}));
+    d.frames(3);
+    assert_eq!((d.angles(false), d.angles(true)), (vec![1], vec![1]));
+    // The platform command modifier (Command on macOS, Ctrl elsewhere) switches video only.
+    d.ok("ui.click", json!({"id": "program.multicam.angle.4", "modifiers": {"command": true}}));
+    d.frames(3);
+    assert_eq!((d.angles(false), d.angles(true)), (vec![3], vec![1]));
+    // Ctrl-click switches video only too; on macOS physical Control arrives as a secondary click.
     d.ok("ui.click", json!({"id": "program.multicam.angle.3", "modifiers": {"ctrl": true}}));
     d.frames(3);
     assert_eq!((d.angles(false), d.angles(true)), (vec![2], vec![1]));
+    if cfg!(target_os = "macos") {
+        // the harness reports Linux to egui; the app on a Mac sees macOS
+        d.harness.ctx.set_os(egui::os::OperatingSystem::Mac);
+        d.ok("ui.click", json!({"id": "program.multicam.angle.4", "button": "right", "modifiers": {"ctrl": true}}));
+        d.frames(3);
+        assert_eq!((d.angles(false), d.angles(true)), (vec![3], vec![1]), "Control-click (a secondary click on macOS) switches video only");
+        d.ok("ui.click", json!({"id": "program.multicam.angle.3", "button": "right"}));
+        d.frames(3);
+        assert_eq!((d.angles(false), d.angles(true)), (vec![3], vec![1]), "a plain right-click still switches nothing");
+        d.harness.ctx.set_os(egui::os::OperatingSystem::Nix);
+        d.ok("ui.click", json!({"id": "program.multicam.angle.3", "modifiers": {"ctrl": true}}));
+        d.frames(3);
+        assert_eq!((d.angles(false), d.angles(true)), (vec![2], vec![1]));
+    }
     d.until("program frame", |d| d.app().frames.queue_len() == 0);
     d.frames(6);
     d.snapshot("multicam-view-camera3");
