@@ -40,6 +40,9 @@ pub mod demo;
 pub mod denoise;
 pub mod depth;
 pub mod doc_path;
+pub mod dub;
+pub mod dub_audio;
+pub mod dub_lines;
 pub mod effectcraft;
 pub mod elements;
 pub mod embed;
@@ -743,6 +746,8 @@ pub struct Session {
     /// Generations by local tools whose files are imported and placed when their job finishes
     /// (`generate.*`).
     pub generation: generate::Generation,
+    /// Dub packs (`dub.*`): the host's translator, test hooks, finished jobs' outcomes.
+    pub dub: dub::Dubs,
     /// Motion graphics renders by RAEA whose results are imported and placed when their job
     /// finishes (`motion.render`), and what the finished ones made.
     pub motion_renders: motion_graphics::MotionRenders,
@@ -934,6 +939,7 @@ impl Session {
             scenes: Default::default(),
             neural_music: Default::default(),
             generation: Default::default(),
+            dub: Default::default(),
             motion_renders: Default::default(),
             motion_strips: Default::default(),
             review: Default::default(),
@@ -1748,6 +1754,8 @@ mod avi_import_tests;
 mod clip_ops_tests;
 #[cfg(test)]
 mod color_tests;
+#[cfg(test)]
+mod dub_tests;
 #[cfg(test)]
 mod essential_sound_tests;
 #[cfg(test)]

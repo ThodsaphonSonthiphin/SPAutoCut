@@ -23,6 +23,7 @@ pub mod creator_look;
 pub mod describe;
 pub mod digest;
 pub mod director;
+pub mod dub;
 pub mod highlight;
 pub mod host;
 pub mod identity;

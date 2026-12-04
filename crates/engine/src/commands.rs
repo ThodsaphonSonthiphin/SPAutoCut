@@ -4036,6 +4036,7 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::remix::commands());
     v.extend(crate::voiceover::commands());
     v.extend(crate::narration::commands());
+    v.extend(crate::dub::commands());
     v.extend(crate::audio_generate::commands());
     v.extend(crate::music::commands());
     v.extend(crate::transition_tools::commands());

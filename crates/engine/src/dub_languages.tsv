@@ -1,0 +1,49 @@
+# Dub pack languages (dub.languages): data, read by crates/engine/src/dub_lines.rs.
+# code: the pack's id (ISO 639-1; fil for Filipino). youtube: the language YouTube Studio and
+# captions.insert take. whisper: the recogniser's language for the back-check (- none).
+# rate: spoken characters a second (letters, digits and their marks; no spaces or punctuation)
+# a narrator reads at: length budgets start from it, then follow what the voice measures.
+# maxCer: the highest character error rate of the back-check that passes (- report only: the
+# recogniser is too weak in that language to retake on). The engines come from
+# filmcraft_tts::dub (VoxCPM2's and IndicF5's model cards). Default languages: dub_lines.rs.
+code	name	native	youtube	whisper	rate	maxCer
+en	English	English	en	en	13.0	0.2
+ml	Malayalam	മലയാളം	ml	ml	12.5	0.3
+hi	Hindi	हिन्दी	hi	hi	13.0	0.3
+ta	Tamil	தமிழ்	ta	ta	14.0	0.4
+te	Telugu	తెలుగు	te	te	13.0	-
+kn	Kannada	ಕನ್ನಡ	kn	kn	13.0	-
+bn	Bengali	বাংলা	bn	bn	12.5	0.45
+mr	Marathi	मराठी	mr	mr	13.0	0.45
+ar	Arabic	العربية	ar	ar	12.0	0.35
+es	Spanish	Español	es	es	15.0	0.25
+pt	Portuguese	Português	pt	pt	14.0	0.25
+fr	French	Français	fr	fr	14.5	0.25
+de	German	Deutsch	de	de	13.5	0.25
+it	Italian	Italiano	it	it	14.5	0.25
+ru	Russian	Русский	ru	ru	13.0	0.3
+ja	Japanese	日本語	ja	ja	6.5	0.35
+ko	Korean	한국어	ko	ko	6.5	0.35
+zh	Chinese (Simplified)	中文	zh-Hans	zh	4.8	0.4
+id	Indonesian	Bahasa Indonesia	id	id	14.0	0.25
+tr	Turkish	Türkçe	tr	tr	13.0	0.3
+vi	Vietnamese	Tiếng Việt	vi	vi	15.0	0.3
+th	Thai	ไทย	th	th	14.0	0.45
+pl	Polish	Polski	pl	pl	13.0	0.3
+nl	Dutch	Nederlands	nl	nl	14.0	0.25
+fil	Filipino	Filipino	fil	tl	14.5	0.4
+gu	Gujarati	ગુજરાતી	gu	gu	13.0	-
+pa	Punjabi	ਪੰਜਾਬੀ	pa	pa	13.0	-
+or	Odia	ଓଡ଼ିଆ	or	-	13.0	-
+as	Assamese	অসমীয়া	as	as	12.5	-
+da	Danish	Dansk	da	da	13.5	0.3
+fi	Finnish	Suomi	fi	fi	13.5	0.3
+el	Greek	Ελληνικά	el	el	13.0	0.3
+he	Hebrew	עברית	iw	he	12.0	0.35
+km	Khmer	ខ្មែរ	km	km	12.0	-
+lo	Lao	ລາວ	lo	lo	12.0	-
+ms	Malay	Bahasa Melayu	ms	ms	14.0	0.3
+my	Burmese	မြန်မာ	my	my	11.0	-
+no	Norwegian	Norsk	no	no	13.5	0.3
+sv	Swedish	Svenska	sv	sv	13.5	0.3
+sw	Swahili	Kiswahili	sw	sw	14.0	0.35

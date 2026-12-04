@@ -35,6 +35,7 @@ mod audio;
 mod catalog;
 mod creator_demo;
 mod direct;
+mod dub;
 mod eval;
 mod instagram;
 mod locations;
@@ -356,6 +357,24 @@ SUBCOMMANDS
                                 (DeepFilterNet 3, 8 MB, MIT/Apache-2.0, SHA-256 checked) comes with
                                 --download, else a DSP fallback runs. Prints loudness, noise floor
                                 and 1–4 kHz share before and after. `audio model` says which runs
+  dub languages | settings [--languages hi,ta,…] [--voice clone:<name>] [--engine hi=auto]…
+  dub plan [--languages hi,ta,…] [--from S] [--to S] [--source auto|narration|captions|transcript]
+         [--caption-track ID] [--source-language ml] [--glossary g.json] [--title T] [--out DIR]
+  dub make --out DIR [the plan options] [--plan plan.json] [--voice clone:<name>] [--format m4a|wav]
+         [--takes 3] [--no-check] [--dialogue auto|remove|mute|keep] [--max-stretch 1.15] [--original]
+  dub check DIR
+                                dub packs for YouTube's multi-language audio (docs/dubbing.md):
+                                the voice-over of the active sequence (its narration clips, else a
+                                caption track, else transcripts) translated by the local Ollama
+                                model into each language (default: 25, or `dub settings`), read
+                                by your cloned voice (VoxCPM2; IndicF5 for Indian languages),
+                                each reading heard back and compared with the voice, fitted to
+                                its slot (shorter first, then at most 1.15× faster, never over
+                                the next line), over the mix without the voice. `make` writes
+                                <code>.m4a (or .wav) and <code>.srt per language, manifest.json
+                                and README.txt (the YouTube Studio steps); `plan` is the dry run
+                                (plan.json, to review and give back with --plan); `check` checks
+                                a pack again. Nothing is uploaded and the project is not changed
   scenes analyze [media…] [--items 1,2] [--detail fast|full] [--fresh] [--download] [--sheet DIR]
                                 index clips (media.analyzeScenes, docs/scenes.md): the shots
                                 (TransNetV2, else the luma/histogram detector), each shot's
@@ -1000,6 +1019,8 @@ impl Backend {
         // showcase jobs with the Ollama models of the AUTOCUT_* environment, which can take
         // their clips from a Google Photos `album` (picked by the screen agent)
         s.autocut.host = Some(filmcraft_autocut::host::engine_host_with_albums(filmcraft_automation::photos::album_source()));
+        // `dub.plan` / `dub.make` (also over MCP): translations by the local Ollama models
+        s.dub.translator = Some(filmcraft_autocut::dub::translator());
         // `clip.autoRedact` (also over MCP): the local vision model tells people from robots
         s.redacts.judge = Some(filmcraft_autocut::privacy::engine_judge());
         // `template.install {url}` (also over MCP)
@@ -2916,6 +2937,8 @@ async fn cli() {
         "ml-lint" => ml_script::lint(&a),
         "voice" => voice::run(&a).await,
         "audio" => audio::run(&a).await,
+        // dub packs for YouTube's multi-language audio (dub.*)
+        "dub" => dub::run(&a).await,
         // the scene index: shots, descriptions, quality, search (media.analyzeScenes…)
         "scenes" => scenes::run(&a).await,
         "ml-script" => ml_script::translate(&a).await,

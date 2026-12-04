@@ -64,6 +64,8 @@ pub const LONG_COMMANDS: &[&str] = &[
     "recipe.run",
     "review.inbox",
     "review.packet",
+    "dub.plan",
+    "dub.make",
 ];
 
 /// Long commands whose `wait` is part of what they do (`review.inbox` waits for a new comment):
@@ -77,7 +79,8 @@ const WAITS_IN_A_JOB: &[&str] = &["review.inbox"];
 /// what an Auto Reframe made (the new sequence, the clips followed), what an Auto Redact hid
 /// (per clip, and why the rest was not), what a recipe ran, what speech understanding found, what a
 /// scene index found, what a motion graphics render made (its checks, files, item and clip), the
-/// motion filmstrips' sheets and findings, the review comments a wait returned.
+/// motion filmstrips' sheets and findings, the review comments a wait returned, a dub pack's plan
+/// or manifest.
 pub const JOB_EXTRAS: &[&str] = &[
     "offlineMedia",
     "upload",
@@ -94,6 +97,7 @@ pub const JOB_EXTRAS: &[&str] = &[
     "motion",
     "motionStrips",
     "review",
+    "dub",
 ];
 
 /// How often the job is polled (and at most how often progress is reported).

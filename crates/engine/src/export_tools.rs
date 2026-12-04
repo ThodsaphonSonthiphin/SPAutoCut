@@ -740,6 +740,9 @@ pub(crate) fn job_json(s: &Session, j: &crate::Job) -> Value {
     if crate::autocut::is_showcase(s, j.id) {
         v["showcase"] = crate::autocut::outcome_json(s, j.id);
     }
+    if let Some(d) = crate::dub::outcome_json(s, j.id) {
+        v["dub"] = d;
+    }
     if crate::youtube::is_job(s, j.id) {
         v["youtube"] = crate::youtube::outcome_json(s, j.id);
     }

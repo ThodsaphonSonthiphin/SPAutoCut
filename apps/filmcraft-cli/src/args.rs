@@ -174,6 +174,25 @@ const VALUED_IN: &[(&str, &[&str])] = &[
     ("ml-lint", &["--plan"]),
     ("voice", &["--segment", "--speaker-ref", "--shift", "--question", "--question-end", "--emphasis"]),
     ("audio", &["--amount", "--bitrate"]),
+    // youtube captions / localize: a dub pack's folder, one subtitle file and its language
+    ("youtube", &["--dir", "--file", "--name", "--default-language"]),
+    // dub packs: the range, the source, the plan to reuse, engines and checks
+    (
+        "dub",
+        &[
+            "--plan",
+            "--from",
+            "--to",
+            "--source",
+            "--caption-track",
+            "--source-language",
+            "--glossary",
+            "--engine",
+            "--vox-prompt",
+            "--dialogue",
+            "--max-stretch",
+        ],
+    ),
     ("trailer", &["--plan", "--robots", "--hook", "--hook-at", "--logo", "--end-text", "--link", "--include", "--seed"]),
     ("captions", &["--track", "--words", "--active-color", "--keyword-color", "--keywords", "--emoji", "--position", "--font", "--from"]),
     ("scenes", &["--detail", "--limit", "--purpose", "--count", "--sheet"]),

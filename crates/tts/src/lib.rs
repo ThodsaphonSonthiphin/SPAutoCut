@@ -8,6 +8,8 @@
 //!   (Kokoro-82M, downloaded on first use) are added behind a feature in a later milestone.
 //! - `voxcpm` (feature `voxcpm`): VoxCPM zero-shot voice cloning on candle — speech generated
 //!   directly in a speaker's voice from a few seconds of it.
+//! - [`dub`]: a cloned voice reading lines in other languages for dub packs (which engine speaks
+//!   a language, the text it takes, and `dub::Speaker` with features `voxcpm` / `indicf5`).
 //! - [`wav`]: WAV reading and writing for voice samples.
 //! - [`heard`]: the strict heard-back check of Malayalam narration (character error rates of
 //!   what a recogniser heard, sentence starts scored on their own) and its retake policy.
@@ -25,6 +27,7 @@ pub mod cache;
 pub mod catalog;
 #[cfg(feature = "kokoro")]
 pub mod clone;
+pub mod dub;
 #[cfg(feature = "indicf5")]
 pub mod f5;
 pub mod formant;

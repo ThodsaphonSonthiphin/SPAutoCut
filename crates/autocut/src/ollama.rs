@@ -54,6 +54,23 @@ impl Ollama {
         Ok(listed)
     }
 
+    /// The models the server has (`GET /api/tags`): full names (`gemma3:12b`).
+    pub fn models(&self) -> Result<Vec<String>, AutoCutError> {
+        let body = self.get_json("/api/tags", &self.fast)?;
+        Ok(body["models"].as_array().into_iter().flatten().filter_map(|m| m["name"].as_str().map(str::to_string)).take(1000).collect())
+    }
+
+    /// Ask the server to unload the model now (`keep_alive: 0`), freeing its memory for what
+    /// comes next (the voices of a dub pack). Nothing is downloaded or changed.
+    pub fn unload(&self) -> Result<(), AutoCutError> {
+        let url = format!("{}/api/generate", self.host);
+        self.fast
+            .post(&url)
+            .send_json(json!({"model": self.model, "keep_alive": 0}))
+            .map(|_| ())
+            .map_err(|e| AutoCutError::Llm(format!("Ollama ({}) did not unload: {e}", self.model)))
+    }
+
     fn get_json(&self, path: &str, agent: &ureq::Agent) -> Result<Value, AutoCutError> {
         let url = format!("{}{path}", self.host);
         let resp = agent.get(&url).call().map_err(|e| AutoCutError::Llm(format!("Ollama at {} is unreachable: {e}", self.host)))?;

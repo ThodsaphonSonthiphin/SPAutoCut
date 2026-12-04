@@ -243,6 +243,8 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
         // Ollama models of the AUTOCUT_* environment; a job may take its clips from a Google
         // Photos `album`, picked through the picker by the screen agent
         session.autocut.host = Some(filmcraft_autocut::host::engine_host_with_albums(filmcraft_automation::photos::album_source()));
+        // File ▸ Export ▸ Dub Pack…: translations by the local Ollama models
+        session.dub.translator = Some(filmcraft_autocut::dub::translator());
         // Clip ▸ Auto Redact Faces and Plates…: the local vision model tells people from robots
         session.redacts.judge = Some(filmcraft_autocut::privacy::engine_judge());
         // Templates ▸ Install from an https:// link

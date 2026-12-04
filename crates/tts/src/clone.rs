@@ -1339,6 +1339,14 @@ pub fn prepare_cross_lingual(
     Ok(r)
 }
 
+/// The VoxCPM release `model` (a `catalog::VOXCPM` id), loaded once and shared with narration:
+/// dubbing (`crate::dub`) reads other languages through the same copy (feature `voxcpm`).
+#[cfg(feature = "voxcpm")]
+pub fn natural_model(models_dir: &Path, model: &str) -> Result<Arc<crate::voxcpm::VoxCpm>, TtsError> {
+    let pkg = catalog::voxcpm(model).ok_or_else(|| TtsError::Invalid(format!("unknown cloning model `{model}`")))?;
+    natural::model(models_dir, pkg)
+}
+
 /// The cloned voice `id` speaking Malayalam (IndicF5, feature `indicf5`); its Malayalam
 /// reference must have been made ([`prepare_cross_lingual`]).
 pub fn load_malayalam(id: &str, models_dir: &Path) -> Result<Box<dyn Voice>, TtsError> {
@@ -2318,7 +2326,7 @@ mod natural {
     }
 
     /// The release in `models_dir`, loaded once and shared (one at a time: they are large).
-    fn model(models_dir: &Path, pkg: &catalog::VoxcpmPackage) -> Result<Arc<VoxCpm>, TtsError> {
+    pub(super) fn model(models_dir: &Path, pkg: &catalog::VoxcpmPackage) -> Result<Arc<VoxCpm>, TtsError> {
         static M: OnceLock<Mutex<Option<(PathBuf, Arc<VoxCpm>)>>> = OnceLock::new();
         if !catalog::voxcpm_installed(models_dir, pkg) {
             return Err(TtsError::NotInstalled);
