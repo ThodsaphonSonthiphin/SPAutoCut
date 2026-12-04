@@ -40,6 +40,18 @@ fn timeline_time_of(it: &TrackItem, m: Tick) -> Tick {
     it.start + Tick((offset.0 as f64 / it.speed.abs().max(1e-6)).round() as i64)
 }
 
+/// Where media time `m` sits across the clip's lane, 0 at its start and 1 at its end: the lane
+/// position of the keyframe's real timeline time, so a reversed clip draws it where a Shift
+/// scrub snaps to it. A forward clip keeps its direct media-to-lane mapping.
+fn lane_fraction(it: &TrackItem, m: Tick) -> f32 {
+    let dur = it.duration.0.max(1) as f64;
+    if it.reverse {
+        ((timeline_time_of(it, m) - it.start).0 as f64 / dur) as f32
+    } else {
+        ((m - it.source_in).0 as f64 / it.speed.abs().max(1e-6) / dur) as f32
+    }
+}
+
 // The press frame can include movement before the button went down. Start from the press
 // origin so that only gesture motion enters the preview, including same-frame movement.
 fn graph_drag_offset(ui: &egui::Ui, response: &egui::Response, previous: egui::Vec2) -> egui::Vec2 {
@@ -289,7 +301,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         && param.is_animated()
                         && graphable(&param.value)
                     {
-                        graph_rows(app, bui, body, clip, idx, None, pd, param, &lane, it, &mut actions);
+                        graph_rows(app, bui, body, clip, idx, None, pd, param, &lane, it, &mut actions, &mut keys);
                     }
                 }
                 if crate::panels::masks::maskable(e) {
@@ -311,8 +323,16 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if (sresp.dragged() || sresp.clicked())
         && let Some(pos) = sresp.interact_pointer_pos()
     {
-        let f = ((pos.x - lane.min.x) / lane.width()).clamp(0.0, 1.0) as f64;
-        let tk = rate.snap_nearest(it.start + Tick((f * it.duration.0 as f64) as i64));
+        let f = ((pos.x - lane.min.x) / lane.width()) as f64;
+        let mut tk = rate.snap_nearest(it.start + Tick((f.clamp(0.0, 1.0) * it.duration.0 as f64) as i64));
+        // Shift snaps the playhead to the clip's keyframes, as it does for a dragged keyframe (#2441). The reach is measured from
+        // the pointer itself (not clamped to the clip, as a drag past the lane's edge would be), and the playhead lands on the
+        // frame nearest the keyframe: `set_playhead` keeps the playhead on frames, rounding down.
+        if ui.input(|i| i.modifiers.shift) {
+            let pointer_tk = it.start + Tick((f * it.duration.0 as f64) as i64);
+            let pixels_per_tick = f64::from(lane.width().max(1.0)) / it.duration.0.max(1) as f64;
+            tk = rate.snap_nearest(selection::snap_scrub(pointer_tk, keys.key_times(), pixels_per_tick, tk));
+        }
         app.stop();
         app.session.set_playhead(tk);
     }
@@ -1144,7 +1164,8 @@ fn graph_components(v: &ParamValue) -> Vec<f64> {
 
 /// Value and velocity graphs of an animated scalar or point parameter, drawn across the keyframe
 /// lane. A point draws an X and a Y curve, and its velocity graph is the speed along its path.
-/// Keyframes drag vertically (value); Bezier influence handles drag horizontally.
+/// Keyframes drag vertically (value); Bezier influence handles drag horizontally. A double-click
+/// on the value graph adds a keyframe at the pointer. The velocity graph stays hover-only.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn graph_rows(
     app: &mut FilmcraftApp,
@@ -1158,6 +1179,7 @@ pub(crate) fn graph_rows(
     lane: &Rect,
     it: &TrackItem,
     actions: &mut Vec<(String, Value)>,
+    keys: &mut Interaction,
 ) {
     let with_mask = |mut v: Value| -> Value {
         if let Some(k) = mask {
@@ -1171,8 +1193,11 @@ pub(crate) fn graph_rows(
     row_line(ui, velr, lane, &t);
     let speed = it.speed.abs().max(1e-6);
     let dur = it.duration.0.max(1) as f64;
-    let to_media = |f: f64| it.source_in + Tick((f * dur * speed) as i64);
-    let to_f = |m: Tick| ((m - it.source_in).0 as f64 / speed / dur) as f32;
+    // The media time shown at lane fraction `f`; a reversed clip runs backwards from its out point.
+    let to_media = |f: f64| {
+        if it.reverse { it.moving_source_time_at(it.start + Tick((f * dur) as i64)) } else { it.source_in + Tick((f * dur * speed) as i64) }
+    };
+    let to_f = |m: Tick| lane_fraction(it, m);
     let x_of = |f: f32| lane.min.x + f * lane.width();
     // samples: one row of curve values per sample (a point's NaN "auto" coordinate is skipped)
     let n = (lane.width() / 2.0).max(8.0) as usize;
@@ -1206,6 +1231,64 @@ pub(crate) fn graph_rows(
     let area = Rect::from_min_max(pos2(lane.min.x, vr.min.y + 4.0), pos2(lane.max.x, vr.max.y - 4.0));
     let y_of = |v: f64| area.max.y - ((v - lo) / (hi - lo)) as f32 * area.height();
     let v_of = |y: f32| lo + ((area.max.y - y) / area.height()) as f64 * (hi - lo);
+    // The plot used to be hover-only, so a double-click never reached the lane (#1277).
+    let plot = ui.interact(area, egui::Id::new(("kfg-plot", clip.0, idx, mask, pd.id)), Sense::click());
+    let plot_auto = match mask {
+        Some(k) => format!("effectControls.mask.{k}.{}.graph.plot", pd.id),
+        None => format!("effectControls.{}.graph.plot", pd.id),
+    };
+    app.auto.add(&plot_auto, area, "value graph");
+    if plot.double_clicked()
+        && let Some(pos) = plot.interact_pointer_pos()
+    {
+        let f = ((pos.x - lane.min.x) / lane.width().max(1.0)).clamp(0.0, 1.0) as f64;
+        // On a frame, so the keyframe navigator (which moves the playhead, kept on frames) can
+        // reach the new keyframe; and inside the clip.
+        let rate = app.session.active_sequence().map(|q| q.settings.frame_rate).unwrap_or_default();
+        let mut timeline = rate.snap_nearest(Tick(it.start.0.saturating_add((f * dur) as i64)));
+        if timeline >= it.end() {
+            timeline = rate.snap((it.end() - Tick(1)).max(it.start));
+        }
+        // Sampled where the command stores the keyframe (with a frame hold, which `to_media`
+        // doesn't model, the effects can run on a different media time).
+        let sampled = graph_components(&param.value_at(it.effect_time_at(timeline)));
+        let value = if sampled.len() <= 1 {
+            Some(json!(v_of(pos.y)))
+        } else if sampled.iter().all(|v| v.is_finite()) {
+            // A point is one keyframe. The curve nearer the pointer takes the pointer's value;
+            // the other coordinate keeps the value sampled at that time.
+            let mut moved = sampled;
+            let nearest = moved
+                .iter()
+                .enumerate()
+                .min_by(|(_, a), (_, b)| (y_of(**a) - pos.y).abs().partial_cmp(&(y_of(**b) - pos.y).abs()).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(i, _)| i);
+            if let Some(ci) = nearest
+                && let Some(slot) = moved.get_mut(ci)
+            {
+                *slot = v_of(pos.y);
+            }
+            Some(json!(moved))
+        } else {
+            // An automatic (NaN) coordinate has no JSON form: the keyframe takes the sampled point.
+            None
+        };
+        let body = json!({"clip": clip.0, "effect": idx, "param": pd.id, "time": timeline.0});
+        match value {
+            // Insert or update: a double-click on the plot never removes a keyframe (the diamond's
+            // click does), and the value goes through `setParam`'s hard-range check.
+            Some(v) => {
+                let mut body = body;
+                body["value"] = v;
+                body["keyframe"] = json!(true);
+                actions.push(("effects.setParam".into(), with_mask(body)));
+            }
+            None if !param.keyframes.iter().any(|k| k.time == it.effect_time_at(timeline)) => {
+                actions.push(("effects.addKeyframe".into(), with_mask(body)));
+            }
+            None => {}
+        }
+    }
     let p = ui.painter();
     p.rect_filled(area, 0.0, t.keyframe_plot_bg);
     for g in 1..4 {
@@ -1281,6 +1364,8 @@ pub(crate) fn graph_rows(
                 _ => format!("effectControls.{}.graph.keyframe.{}.y", pd.id, k.time.0),
             };
             app.auto.add(&auto_id, r, "keyframe value");
+            // A Shift scrub snaps to a keyframe seen on its graph too, as when its row is scrolled out of view.
+            keys.drawn_key(ui, timeline_time_of(it, k.time), c);
             // influence handles: flat (ease) tangents with length ∝ influence × neighbouring segment;
             // a point's sit on its X curve only, as both coordinates share the influence
             let (eases_out, eases_in) = (ci == 0 && eases_out, ci == 0 && eases_in);
@@ -1606,7 +1691,8 @@ mod graph_drag_tests {
                 let body = Rect::from_min_size(pos2(8.0, 8.0), vec2(320.0, 200.0));
                 let lane = Rect::from_min_max(pos2(360.0, 8.0), pos2(760.0, 220.0));
                 let mut actions = Vec::new();
-                graph_rows(&mut self.app, ui, body, self.clip, index, None, pd, &effect.params[self.param], &lane, &it, &mut actions);
+                let mut keys = Interaction::begin(&mut self.app, ui, Rect::NOTHING, self.clip.0);
+                graph_rows(&mut self.app, ui, body, self.clip, index, None, pd, &effect.params[self.param], &lane, &it, &mut actions, &mut keys);
                 run(&mut self.app, ui.ctx(), actions);
             });
             out.textures_delta.clear();
@@ -1625,6 +1711,105 @@ mod graph_drag_tests {
 
     fn button(pos: Pos2, pressed: bool) -> egui::Event {
         egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }
+    }
+
+    #[test]
+    fn a_shift_scrub_snaps_to_keyframes_seen_only_on_their_graph() {
+        // The graph without its row, as when the row is scrolled out of view above it.
+        let mut d = Driver::new();
+        let it = d.app.session.active_sequence().unwrap().find_item(d.clip).unwrap().1.clone();
+        let index = it.effects.iter().position(|e| e.effect == "motion").unwrap();
+        let effect = it.effects[index].clone();
+        let pd = effect.def().unwrap().param(d.param).unwrap();
+        let mut times = Vec::new();
+        let mut out = d.ctx.run_ui(egui::RawInput { time: Some(0.1), ..Default::default() }, |ui| {
+            let body = Rect::from_min_size(pos2(8.0, 8.0), vec2(320.0, 200.0));
+            let lane = Rect::from_min_max(pos2(360.0, 8.0), pos2(760.0, 220.0));
+            let mut actions = Vec::new();
+            let mut keys = Interaction::begin(&mut d.app, ui, lane, d.clip.0);
+            graph_rows(&mut d.app, ui, body, d.clip, index, None, pd, &effect.params[d.param], &lane, &it, &mut actions, &mut keys);
+            times = keys.key_times().to_vec();
+        });
+        out.textures_delta.clear();
+        let expected: Vec<Tick> = effect.params[d.param].keyframes.iter().map(|k| timeline_time_of(&it, k.time)).collect();
+        assert_eq!(times, expected, "both graph keyframes are snap targets");
+    }
+
+    #[test]
+    fn a_reversed_clips_graph_keyframes_are_drawn_where_a_shift_scrub_snaps() {
+        let mut d = Driver::new();
+        let mut it = d.app.session.active_sequence().unwrap().find_item(d.clip).unwrap().1.clone();
+        it.reverse = true;
+        let index = it.effects.iter().position(|e| e.effect == "motion").unwrap();
+        let effect = it.effects[index].clone();
+        let pd = effect.def().unwrap().param(d.param).unwrap();
+        let lane = Rect::from_min_max(pos2(360.0, 8.0), pos2(760.0, 220.0));
+        let mut times = Vec::new();
+        let mut out = d.ctx.run_ui(egui::RawInput { time: Some(0.1), ..Default::default() }, |ui| {
+            let body = Rect::from_min_size(pos2(8.0, 8.0), vec2(320.0, 200.0));
+            let mut actions = Vec::new();
+            let mut keys = Interaction::begin(&mut d.app, ui, lane, d.clip.0);
+            graph_rows(&mut d.app, ui, body, d.clip, index, None, pd, &effect.params[d.param], &lane, &it, &mut actions, &mut keys);
+            times = keys.key_times().to_vec();
+        });
+        out.textures_delta.clear();
+        assert_eq!(times.len(), effect.params[d.param].keyframes.len(), "every graph keyframe is a snap target");
+        for (k, time) in effect.params[d.param].keyframes.iter().zip(&times) {
+            assert_eq!(*time, timeline_time_of(&it, k.time));
+            let id = format!("effectControls.scale.graph.keyframe.{}", k.time.0);
+            let [x, _, w, _] = d.app.auto.find(&id).expect("the keyframe is drawn").rect;
+            let snapped = lane.min.x + (*time - it.start).0 as f32 / it.duration.0 as f32 * lane.width();
+            assert!((x + w / 2.0 - snapped).abs() < 1.0, "drawn at {}, snaps at {snapped}", x + w / 2.0);
+        }
+    }
+
+    #[test]
+    fn a_forward_clips_graph_keyframes_keep_their_media_mapping() {
+        let d = Driver::new();
+        let it = d.app.session.active_sequence().unwrap().find_item(d.clip).unwrap().1.clone();
+        for k in &d.param().keyframes {
+            let direct = ((k.time - it.source_in).0 as f64 / it.speed.abs().max(1e-6) / it.duration.0.max(1) as f64) as f32;
+            assert_eq!(lane_fraction(&it, k.time), direct);
+        }
+    }
+
+    /// #1277: a double-click on the value graph inserts a keyframe on a frame at the pointer's
+    /// value, and a second one at that time updates it (the plot never removes a keyframe).
+    #[test]
+    fn a_double_click_on_the_value_graph_inserts_then_updates_a_keyframe() {
+        let mut d = Driver::new();
+        let original: Vec<Tick> = d.param().keyframes.iter().map(|k| k.time).collect();
+        d.frame(vec![]);
+        let [x, y, w, h] = d.app.auto.find("effectControls.scale.graph.plot").expect("the value graph has an automation id").rect;
+        let undo = d.undo_len();
+        let double_click = |d: &mut Driver, at: Pos2| {
+            // half a second apart, so two double-clicks are not read as a triple-click
+            for _ in 0..5 {
+                d.frame(vec![]);
+            }
+            d.frame(vec![egui::Event::PointerMoved(at), button(at, true), button(at, false)]);
+            d.frame(vec![button(at, true), button(at, false)]);
+            d.frame(vec![]);
+        };
+        // Midway between the two keyframes, near the top: clear of the diamonds and their handles.
+        double_click(&mut d, pos2(x + w / 2.0, y + 6.0));
+        let added = d.param();
+        assert_eq!(added.keyframes.len(), 3, "the double-click adds one keyframe");
+        assert_eq!(d.undo_len(), undo + 1);
+        let it = d.app.session.active_sequence().unwrap().find_item(d.clip).unwrap().1.clone();
+        let rate = d.app.session.sequence_rate();
+        let new = added.keyframes.iter().find(|k| !original.contains(&k.time)).expect("a new keyframe");
+        let at = timeline_time_of(&it, new.time);
+        assert_eq!(rate.snap(at), at, "the keyframe sits on a frame");
+        let high = new.value.as_f64().unwrap();
+        assert!(high > 80.0, "the top of the graph is above both keyframes: {high}");
+        // The same time, lower down: the keyframe takes the new value, none is removed.
+        double_click(&mut d, pos2(x + w / 2.0, y + h - 6.0));
+        let updated = d.param();
+        assert_eq!(updated.keyframes.len(), 3, "a double-click over a keyframe's time updates it");
+        let low = updated.keyframes.iter().find(|k| k.time == new.time).unwrap().value.as_f64().unwrap();
+        assert!(low < high, "the keyframe moved down: {high} -> {low}");
+        assert_eq!(d.undo_len(), undo + 2);
     }
 
     /// #1918, #1921: a keyframe dragged to a new value stays where it was dropped. The graph
