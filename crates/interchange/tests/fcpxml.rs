@@ -4,8 +4,10 @@
 mod support;
 
 use filmcraft_interchange::{ExportOptions, FcpxmlVersion, Format, detect, import};
-use filmcraft_project::{ItemKind, Keyframe, Label, Marker, MarkerId, MarkerKind, MediaRef, Param, ParamValue, Project, TrackKind, TransitionAlign};
-use filmcraft_time::FrameRate;
+use filmcraft_project::{
+    ItemId, ItemKind, Keyframe, Label, Marker, MarkerId, MarkerKind, MediaRef, Param, ParamValue, Project, Sequence, TrackKind, TransitionAlign,
+};
+use filmcraft_time::{FrameRate, TICKS_PER_SECOND, Tick};
 use proptest::prelude::*;
 use support::*;
 
@@ -542,4 +544,327 @@ fn relative_media_urls_are_percent_decoded() {
     let p = &imp.project;
     let boats = &p.sequence(only_seq(&imp)).unwrap().video_tracks[0].items[1];
     assert_eq!(media_key(p, boats.item), "/proj/media/boats b.mov");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Deferred nested audio (craft-libs 018ea0a6f6 series)
+// ---------------------------------------------------------------------------------------------
+
+/// The smallest case: P1 reaches the sound only past the nesting limit, so its ref-clip comes in
+/// without audio; P2 reaches the same compound clip higher up, where the sound fits. P1's ref-clip
+/// must get its audio back, linked to its picture.
+#[test]
+fn ref_clip_cut_off_at_the_nesting_limit_gets_its_audio_back() {
+    let mut media = String::new();
+    for i in 0..64 {
+        media.push_str(&format!(
+            r#"<media id="n{i}" name="N{i}"><sequence format="f"><spine><ref-clip ref="n{}" duration="2s"/></spine></sequence></media>"#,
+            i + 1
+        ));
+    }
+    let xml = format!(
+        r#"<fcpxml version="1.10"><resources>
+          <format id="f" frameDuration="1/24s" width="1920" height="1080"/>
+          <asset id="a" name="Voice" start="0s" duration="10s" hasVideo="1" hasAudio="1" format="f"><media-rep src="file:///voice.mov"/></asset>
+          {media}
+          <media id="n64" name="N64"><sequence format="f"><spine><asset-clip ref="a" name="Voice" duration="2s"/></spine></sequence></media>
+        </resources><library><event>
+          <project name="P1"><sequence format="f"><spine><ref-clip ref="n0" name="Deep" duration="2s"/></spine></sequence></project>
+          <project name="P2"><sequence format="f"><spine><ref-clip ref="n63" name="Shallow" duration="2s"/></spine></sequence></project>
+        </event></library></fcpxml>"#
+    );
+    let (imp, report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(report.mentions("nested too deeply"), "{report}");
+    let (_, p1) = deferred_audio_sequence(&imp.project, "P1");
+    deferred_audio_pair(p1, "Deep");
+    for i in 0..64 {
+        let (_, seq) = deferred_audio_sequence(&imp.project, &format!("N{i}"));
+        assert_eq!(seq.audio_tracks.iter().map(|t| t.items.len()).sum::<usize>(), 1, "N{i} lost its nested sound");
+    }
+    assert_eq!(imp.project.nest_cycle(), None);
+}
+
+// Metadata-only resources: A first cuts off M64, then B rebuilds M63/M64 at a shallower depth. C
+// repeats that same cache hit, without another reason to rebuild it.
+fn deferred_audio_document(m62: &str, leaf_extra: &str, audio_only_chain: bool) -> String {
+    deferred_audio_document_at(62, m62, leaf_extra, audio_only_chain)
+}
+
+fn deferred_audio_document_at(custom_index: usize, custom_spine: &str, leaf_extra: &str, audio_only_chain: bool) -> String {
+    let selection = if audio_only_chain { r#" srcEnable="audio""# } else { "" };
+    let mut resources = String::new();
+    for i in 0..64 {
+        let spine = if i == custom_index && !custom_spine.is_empty() {
+            custom_spine.to_string()
+        } else {
+            format!(r#"<ref-clip ref="m{}" name="Next" duration="20s"{selection}/>"#, i + 1)
+        };
+        resources.push_str(&format!(r#"<media id="m{i}" name="M{i}"><sequence format="f"><spine>{spine}</spine></sequence></media>"#));
+    }
+    format!(
+        r#"<fcpxml version="1.10"><resources>
+          <format id="f" frameDuration="1/24s" width="1920" height="1080"/>
+          <asset id="av" name="Original AV" start="0s" duration="60s" hasVideo="1" hasAudio="1" format="f" audioChannels="2">
+            <media-rep kind="original-media" src="file:///original-deferred-audio.mov"/>
+          </asset>
+          {resources}
+          <media id="m64" name="M64"><sequence format="f"><spine>
+            <asset-clip ref="av" name="Real audio" duration="20s"/>{leaf_extra}
+          </spine></sequence></media>
+        </resources><library><event>
+          <project name="A"><sequence format="f"><spine><ref-clip ref="m0" name="Earlier parent" duration="20s"{selection}/></spine></sequence></project>
+          <project name="B"><sequence format="f"><spine><ref-clip ref="m63" duration="20s"/></spine></sequence></project>
+          <project name="C"><sequence format="f"><spine><ref-clip ref="m63" duration="20s"/></spine></sequence></project>
+        </event></library></fcpxml>"#
+    )
+}
+
+fn deferred_audio_sequence<'a>(p: &'a Project, name: &str) -> (ItemId, &'a Sequence) {
+    let item = p.items.values().find(|i| i.name == name).unwrap();
+    (item.id, p.sequence(item.id).unwrap())
+}
+
+fn deferred_audio_pair(seq: &Sequence, name: &str) {
+    let video = seq.video_tracks.iter().flat_map(|t| &t.items).find(|i| i.name == name).unwrap();
+    let audio = seq.audio_tracks.iter().flat_map(|t| &t.items).filter(|i| i.name == name).collect::<Vec<_>>();
+    assert_eq!(audio.len(), 1, "deferred parent audio was not restored exactly once: {name}");
+    let audio = audio[0];
+    assert!(video.link.is_some());
+    assert_eq!(audio.link, video.link);
+    assert_eq!((audio.item, audio.start, audio.duration, audio.source_in), (video.item, video.start, video.duration, video.source_in));
+    assert_eq!((audio.speed, audio.reverse, audio.frame_hold, audio.enabled), (video.speed, video.reverse, video.frame_hold, video.enabled));
+}
+
+fn deferred_audio_lanes(seq: &Sequence) -> Vec<(String, Tick, Tick, usize)> {
+    let mut items = seq
+        .audio_tracks
+        .iter()
+        .enumerate()
+        .flat_map(|(track, t)| t.items.iter().map(move |i| (i.name.clone(), i.start, i.duration, track)))
+        .collect::<Vec<_>>();
+    items.sort_by(|a, b| a.0.cmp(&b.0));
+    items
+}
+
+#[test]
+fn deferred_audio_returns_after_shallower_rebuild() {
+    let xml = deferred_audio_document("", "", false);
+    let (imp, report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    let p = &imp.project;
+    assert_eq!(imp.sequences.len(), 3);
+    let (_, a) = deferred_audio_sequence(p, "A");
+    let (_, b) = deferred_audio_sequence(p, "B");
+    let (_, c) = deferred_audio_sequence(p, "C");
+    assert_eq!(a.video_tracks[0].items.len(), 1, "the earlier picture must already exist");
+    assert_eq!(p.item(a.video_tracks[0].items[0].item).unwrap().name, "M0");
+    assert!(report.mentions("nested too deeply"), "{report}");
+    let (m63_id, m63) = deferred_audio_sequence(p, "M63");
+    let (m64_id, m64) = deferred_audio_sequence(p, "M64");
+    assert_eq!(m63.audio_tracks[0].items.len(), 1, "the permitted shallower rebuild must really reach audio");
+    assert_eq!(m63.audio_tracks[0].items[0].item, m64_id);
+    assert_eq!(media_key(p, m64.audio_tracks[0].items[0].item), "/original-deferred-audio.mov");
+    assert_eq!(b.audio_tracks[0].items[0].item, m63_id);
+    assert_eq!(c.audio_tracks[0].items[0].item, m63_id);
+    // Without deferred audio this fails here, after parsing, depth truncation and child recovery worked.
+    deferred_audio_pair(a, "Earlier parent");
+    for i in 0..64 {
+        let (_, seq) = deferred_audio_sequence(p, &format!("M{i}"));
+        deferred_audio_pair(seq, "Next");
+    }
+    assert_eq!(b.audio_tracks.iter().map(|t| t.items.len()).sum::<usize>(), 1);
+    assert_eq!(c.audio_tracks.iter().map(|t| t.items.len()).sum::<usize>(), 1);
+}
+
+#[test]
+fn deferred_audio_keeps_selection_adjustments_and_overlap_lanes() {
+    // Amplify is one of FilmCraft's own audio effects (craft's test registers a custom one).
+    let refs = r#"
+      <asset-clip ref="av" name="Existing sound" offset="0s" duration="4s" srcEnable="audio"/>
+      <ref-clip ref="m63" name="Adjusted" offset="0s" start="3s" duration="4s" enabled="0" label="Rose">
+        <adjust-volume amount="-6dB"><param name="amount"><keyframeAnimation>
+          <keyframe time="3s" value="-6dB"/><keyframe time="5s" value="-3dB"/>
+        </keyframeAnimation></param></adjust-volume>
+        <filter-audio name="Amplify" enabled="0"><param key="gain" value="0.25"/></filter-audio>
+        <marker start="4s" duration="1/24s" value="Cue" note="original"/>
+        <ref-clip ref="m63" name="Positive lane" lane="2" offset="3s" duration="2s"/>
+        <ref-clip ref="m63" name="Negative lane" lane="-3" offset="3s" duration="2s" srcEnable="audio"/>
+      </ref-clip>
+      <ref-clip ref="m63" name="Audio only" offset="4s" duration="2s" srcEnable="audio"/>
+      <ref-clip ref="m63" name="Video only" offset="6s" duration="2s" srcEnable="video"/>
+      <ref-clip ref="m63" name="Explicit all" offset="8s" duration="2s" srcEnable="all"/>
+    "#;
+    // Leave room for the connected children under the XML-depth limit. The direct M61 → M63 edge
+    // still reaches M64's storyline at depth 128, deferring audio until B rebuilds it.
+    let xml = deferred_audio_document_at(61, refs, "", false);
+    let (imp, report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(report.mentions("nested too deeply"), "{report}");
+    let (_, seq) = deferred_audio_sequence(&imp.project, "M61");
+    let videos = seq.video_tracks.iter().flat_map(|t| &t.items).collect::<Vec<_>>();
+    let audios = seq.audio_tracks.iter().flat_map(|t| &t.items).collect::<Vec<_>>();
+    assert!(videos.iter().all(|i| !matches!(i.name.as_str(), "Audio only" | "Negative lane" | "Existing sound")));
+    assert!(audios.iter().all(|i| i.name != "Video only"));
+    assert!(videos.iter().find(|i| i.name == "Video only").unwrap().link.is_none());
+    for name in ["Adjusted", "Positive lane", "Explicit all"] {
+        deferred_audio_pair(seq, name);
+    }
+    let adjusted = seq.audio_tracks[1].items.iter().find(|i| i.name == "Adjusted").unwrap();
+    assert_eq!(seq.audio_tracks[0].items[0].name, "Existing sound");
+    assert_eq!(adjusted.source_in, Tick(3 * TICKS_PER_SECOND));
+    assert!(!adjusted.enabled);
+    assert_eq!(adjusted.label, Label::Rose);
+    assert_eq!(adjusted.effect("volume").unwrap().param("level").unwrap().value, ParamValue::Float(-6.0));
+    let keys = &adjusted.effect("volume").unwrap().param("level").unwrap().keyframes;
+    assert_eq!(keys.len(), 2);
+    assert_eq!((keys[1].time, keys[1].value.clone()), (Tick(5 * TICKS_PER_SECOND), ParamValue::Float(-3.0)));
+    let effect = adjusted.effect("amplify").unwrap();
+    assert!(!effect.enabled);
+    assert_eq!(effect.param("gain").unwrap().value, ParamValue::Float(0.25));
+    assert_eq!(adjusted.markers.len(), 1);
+    assert_eq!((adjusted.markers[0].name.as_str(), adjusted.markers[0].comment.as_str()), ("Cue", "original"));
+    assert_eq!(adjusted.markers[0].start, Tick(4 * TICKS_PER_SECOND));
+    assert!(seq.audio_tracks[2].items.iter().any(|i| i.name == "Positive lane"));
+    assert!(seq.audio_tracks[3].items.iter().any(|i| i.name == "Negative lane"), "overlapping lane -3 must move past occupied A3");
+    let audio_only = audios.iter().filter(|i| i.name == "Audio only").collect::<Vec<_>>();
+    assert_eq!(audio_only.len(), 1);
+    assert!(audio_only[0].link.is_none(), "audio-only restoration must not manufacture a picture anchor");
+}
+
+#[test]
+fn deferred_audio_keeps_retime_reverse_hold_and_export_links() {
+    for (end, expected_speed, reverse, hold, source) in [(11, 2.0, false, false, 3), (1, 0.5, true, false, 1), (3, 1.0, false, true, 3)] {
+        let refs = format!(
+            r#"<ref-clip ref="m63" name="Timed" start="3s" duration="4s"><timeMap>
+              <timept time="3s" value="3s"/><timept time="7s" value="{end}s"/>
+            </timeMap></ref-clip>"#
+        );
+        let xml = deferred_audio_document(&refs, "", false);
+        let (imp, _) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+        let (id, seq) = deferred_audio_sequence(&imp.project, "M62");
+        deferred_audio_pair(seq, "Timed");
+        let audio = &seq.audio_tracks[0].items[0];
+        assert_eq!((audio.start, audio.duration, audio.source_in), (Tick::ZERO, Tick(4 * TICKS_PER_SECOND), Tick(source * TICKS_PER_SECOND)));
+        assert_eq!((audio.speed, audio.reverse), (expected_speed, reverse));
+        assert_eq!(audio.frame_hold, hold.then_some(Tick(source * TICKS_PER_SECOND)));
+        // Export the shallow rebuilt parent, not an artificially unbounded 65-level traversal.
+        let (reopened, _, report) = roundtrip(&imp.project, id, Format::Fcpxml, &ExportOptions::default());
+        let seq = reopened.project.sequence(only_seq(&reopened)).unwrap();
+        assert!(!report.mentions("nested too deeply"), "{report}");
+        deferred_audio_pair(seq, "Timed");
+        let again = &seq.audio_tracks[0].items[0];
+        assert_eq!(
+            (again.duration, again.source_in, again.speed, again.reverse, again.frame_hold),
+            (audio.duration, audio.source_in, audio.speed, audio.reverse, audio.frame_hold)
+        );
+    }
+}
+
+#[test]
+fn deferred_audio_only_cached_back_edges_stay_acyclic_and_bounded() {
+    let back = r#"<ref-clip ref="m0" name="Back edge" offset="20s" duration="1s" srcEnable="audio"/>"#;
+    let xml = deferred_audio_document("", back, true);
+    let (imp, report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(report.mentions("nested too deeply"), "{report}");
+    assert!(imp.project.items.len() <= 69, "reconciliation must reuse the existing resource identities");
+    let (_, a) = deferred_audio_sequence(&imp.project, "A");
+    assert!(a.video_tracks.iter().all(|t| t.items.is_empty()));
+    assert_eq!(a.audio_tracks.iter().map(|t| t.items.len()).sum::<usize>(), 1);
+    assert_eq!(imp.project.nest_cycle(), None, "deferred audio introduced a cycle");
+    for item in imp.project.items.values() {
+        if let Some(seq) = imp.project.sequence(item.id) {
+            assert!(seq.video_tracks.len() <= 256 && seq.audio_tracks.len() <= 256);
+        }
+    }
+}
+
+/// Moves project B before A, so B's shallow import of M63 comes first and nothing is deferred.
+fn prewarm(xml: &str) -> String {
+    let start = xml.find("<project name=\"B\">").unwrap();
+    let end = start + xml[start..].find("</project>").unwrap() + "</project>".len();
+    let project_b = &xml[start..end];
+    let without_b = format!("{}{}", &xml[..start], &xml[end..]);
+    without_b.replacen("<project name=\"A\">", &format!("{project_b}<project name=\"A\">"), 1)
+}
+
+const ENCOUNTER_ORDER_REFS: &str = r#"<ref-clip ref="m63" name="Adjusted" start="3s" duration="4s">
+      <ref-clip ref="m63" name="Positive lane" lane="2" offset="3s" duration="2s"/>
+      <asset-clip ref="av" name="Negative lane" lane="-3" offset="3s" duration="2s" srcEnable="audio"/>
+    </ref-clip>"#;
+
+#[test]
+fn deferred_audio_preserves_encounter_order_with_ordinary_audio() {
+    let xml = deferred_audio_document_at(61, ENCOUNTER_ORDER_REFS, "", false);
+
+    // With the same B project merely visited first, the earlier Positive lane gets A3.
+    let (warm, warm_report) = import(prewarm(&xml).as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(!warm_report.mentions("nested too deeply"), "{warm_report}");
+    let (_, warm_seq) = deferred_audio_sequence(&warm.project, "M61");
+    deferred_audio_pair(warm_seq, "Adjusted");
+    deferred_audio_pair(warm_seq, "Positive lane");
+    assert_eq!(warm_seq.audio_tracks[2].items[0].name, "Positive lane");
+    assert_eq!(warm_seq.audio_tracks[3].items[0].name, "Negative lane");
+    let expected = deferred_audio_lanes(warm_seq);
+    assert_eq!(expected.len(), 3);
+
+    // The audio asset remains available, but an intentionally video-only leaf can never recover
+    // nested audio. Such deferred references must not reserve or displace A3.
+    let leaf = r#"<asset-clip ref="av" name="Real audio" duration="20s"/>"#;
+    assert_eq!(xml.matches(leaf).count(), 1);
+    let silent_xml = xml.replacen(leaf, r#"<asset-clip ref="av" name="Real audio" duration="20s" srcEnable="video"/>"#, 1);
+    let (silent, silent_report) = import(silent_xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(silent_report.mentions("nested too deeply"), "{silent_report}");
+    let (_, silent_seq) = deferred_audio_sequence(&silent.project, "M61");
+    let (_, silent_child) = deferred_audio_sequence(&silent.project, "M63");
+    assert!(silent_child.audio_tracks.iter().all(|t| t.items.is_empty()));
+    assert!(silent_seq.video_tracks[2].items.iter().any(|i| i.name == "Positive lane"));
+    assert_eq!(deferred_audio_lanes(silent_seq), vec![("Negative lane".into(), Tick::ZERO, Tick(2 * TICKS_PER_SECOND), 2)]);
+    let ordinary = &silent_seq.audio_tracks[2].items[0];
+    assert!(ordinary.link.is_none());
+    assert_eq!(media_key(&silent.project, ordinary.item), "/original-deferred-audio.mov");
+
+    let (cold, cold_report) = import(xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(cold_report.mentions("nested too deeply"), "{cold_report}");
+    let (_, cold_seq) = deferred_audio_sequence(&cold.project, "M61");
+    let (_, child) = deferred_audio_sequence(&cold.project, "M63");
+    assert_eq!(child.audio_tracks[0].items.len(), 1, "the later B visit must really recover child audio");
+    deferred_audio_pair(cold_seq, "Adjusted");
+    deferred_audio_pair(cold_seq, "Positive lane");
+    assert_eq!(deferred_audio_lanes(cold_seq).len(), 3, "no missing or duplicate restoration may explain the lane difference");
+
+    // Four entries suffice to reach the track limit. O2 is refused during the premature
+    // ordinary-only placement, but fits when all recoverable entries replay in order.
+    let capped_refs = r#"<gap offset="0s" start="0s" duration="13s">
+      <ref-clip ref="m63" name="D" lane="-255" offset="0s" duration="5s" srcEnable="audio"/>
+      <asset-clip ref="av" name="O0" lane="-255" offset="0s" duration="10s" srcEnable="audio"/>
+      <asset-clip ref="av" name="O1" lane="-255" offset="9s" duration="3s" srcEnable="audio"/>
+      <asset-clip ref="av" name="O2" lane="-256" offset="11s" duration="2s" srcEnable="audio"/>
+    </gap>"#;
+    let capped_xml = deferred_audio_document_at(61, capped_refs, "", false);
+    let (warm_cap, warm_cap_report) = import(prewarm(&capped_xml).as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(!warm_cap_report.mentions("track import limit"), "{warm_cap_report}");
+    let (_, warm_cap_seq) = deferred_audio_sequence(&warm_cap.project, "M61");
+    let cap_expected = deferred_audio_lanes(warm_cap_seq);
+    assert_eq!(
+        cap_expected,
+        vec![
+            ("D".into(), Tick::ZERO, Tick(5 * TICKS_PER_SECOND), 254),
+            ("O0".into(), Tick::ZERO, Tick(10 * TICKS_PER_SECOND), 255),
+            ("O1".into(), Tick(9 * TICKS_PER_SECOND), Tick(3 * TICKS_PER_SECOND), 254),
+            ("O2".into(), Tick(11 * TICKS_PER_SECOND), Tick(2 * TICKS_PER_SECOND), 255),
+        ]
+    );
+    let (cold_cap, cold_cap_report) = import(capped_xml.as_bytes(), Format::Fcpxml, None).unwrap();
+    assert!(cold_cap_report.mentions("nested too deeply"), "{cold_cap_report}");
+    let (_, cold_cap_seq) = deferred_audio_sequence(&cold_cap.project, "M61");
+    assert!(cold_cap_seq.audio_tracks.len() <= 256);
+    let mut failures = Vec::new();
+    if deferred_audio_lanes(cold_seq) != expected {
+        failures.push(format!("ordinary collision: cold {:?}, prewarmed {expected:?}", deferred_audio_lanes(cold_seq)));
+    }
+    if deferred_audio_lanes(cold_cap_seq) != cap_expected {
+        failures.push(format!("track-cap collision: cold {:?}, prewarmed {cap_expected:?}", deferred_audio_lanes(cold_cap_seq)));
+    }
+    if cold_cap_report.mentions("track import limit") {
+        failures.push("a recoverable encounter-order placement reported a false track-cap skip".into());
+    }
+    assert!(failures.is_empty(), "deferred audio changed encounter-order lanes: {failures:?}");
 }

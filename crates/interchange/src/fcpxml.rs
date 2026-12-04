@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 use filmcraft_geom::Vec2;
 use filmcraft_media::MediaKind;
 use filmcraft_project::{
-    BinId, ItemId, ItemKind, Keyframe, Label, Marker, MarkerId, MarkerKind, Param, ParamValue, Project, Sequence, TrackItem, TrackKind, Transition,
+    BinId, ClipId, ItemId, ItemKind, Keyframe, Label, Marker, MarkerId, MarkerKind, Param, ParamValue, Project, Sequence, TrackItem, TrackKind, Transition,
     TransitionAlign, TransitionId, effect::find_effect_by_name,
 };
 use filmcraft_time::{FrameRate, TICKS_PER_SECOND, Tick};
@@ -146,6 +146,12 @@ struct Imp<'a, 'i, 'r> {
     media_nodes: HashMap<String, Node<'a, 'i>>,
     media_items: HashMap<String, ItemId>,
     media_active: HashSet<String>,
+    /// Audio of ref-clips whose nested sequence had no sound yet because a sequence inside it was
+    /// cut off at a depth limit, by the sequence holding the ref-clip. A later, shallower import
+    /// of that nested sequence may bring its sound back; it is placed once the document is read.
+    pending_audio: HashMap<ItemId, Vec<PendingAudio>>,
+    /// Each sequence's audio in the order it was met, so deferred audio is placed in that order.
+    audio_replay: HashMap<ItemId, AudioReplay>,
     /// Traversals cut short by either the media-chain or XML-layout depth limit.
     depth_hits: usize,
     /// Media imported incomplete (a nested one below it was left out), by id: the
@@ -161,8 +167,45 @@ struct Imp<'a, 'i, 'r> {
     depth: usize,
 }
 
+/// The audio half of a ref-clip whose nested sequence did not have any sound yet.
+struct PendingAudio {
+    /// Sequence holding the ref-clip.
+    parent: ItemId,
+    /// The nested sequence the ref-clip refers to.
+    child: ItemId,
+    audio: TrackItem,
+    /// The ref-clip's picture, linked to the audio once it is placed.
+    video: Option<ClipId>,
+}
+
+/// A sequence's audio placements, kept until the deferred audio is placed: the preferred tracks
+/// in the order met, and the audio the track limit has refused so far (a later replay in that
+/// order may still find room for it).
+#[derive(Default)]
+struct AudioReplay {
+    order: Vec<(ClipId, usize)>,
+    unplaced: Vec<TrackItem>,
+    /// Deferred audio → its picture and the link they share once placed.
+    paired: HashMap<ClipId, (ClipId, Option<u64>)>,
+    /// Video clip → (track, index), built once: replays never move video clips.
+    video_index: Option<HashMap<ClipId, (usize, usize)>>,
+}
+
+/// Whether the sequence `id` has any sound.
+fn has_sound(p: &Project, id: ItemId) -> bool {
+    p.sequence(id).is_some_and(|s| s.audio_tracks.iter().any(|t| !t.items.is_empty()))
+}
+
+/// The video clip `id` at its indexed position, if it is still there.
+fn indexed_video<'s>(seq: &'s mut Sequence, index: &HashMap<ClipId, (usize, usize)>, id: ClipId) -> Option<&'s mut TrackItem> {
+    let &(track, item) = index.get(&id)?;
+    seq.video_tracks.get_mut(track)?.items.get_mut(item).filter(|v| v.id == id)
+}
+
 /// Placement context of a storyline element.
 struct Ctx {
+    /// The sequence being laid out.
+    sequence: ItemId,
     seq_rate: FrameRate,
     frame: (u32, u32),
 }
@@ -190,6 +233,8 @@ pub(crate) fn import(text: &str, opts: &ImportOptions, report: &mut Report) -> R
         media_nodes: HashMap::new(),
         media_items: HashMap::new(),
         media_active: HashSet::new(),
+        pending_audio: HashMap::new(),
+        audio_replay: HashMap::new(),
         depth_hits: 0,
         media_truncated_at: HashMap::new(),
         reimports_left: MAX_REIMPORTS,
@@ -260,6 +305,7 @@ pub(crate) fn import(text: &str, opts: &ImportOptions, report: &mut Report) -> R
     if imp.b.p.items.is_empty() {
         return Err(Error::Empty);
     }
+    imp.restore_deferred_audio();
     Ok(imp.b.finish())
 }
 
@@ -318,6 +364,168 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
     fn cache_reaches_active(&mut self, root: ItemId) -> bool {
         let active: HashSet<ItemId> = self.media_active.iter().filter_map(|id| self.media_items.get(id).copied()).collect();
         crate::common::reaches_active(&self.b.p, root, &active, &mut self.cache_edges_left)
+    }
+
+    /// Whether `root` is, or reaches, `target`, from the same traversal budget (true when it runs out).
+    fn cache_reaches(&mut self, root: ItemId, target: ItemId) -> bool {
+        crate::common::reaches_active(&self.b.p, root, &HashSet::from([target]), &mut self.cache_edges_left)
+    }
+
+    /// Place deferred audio once every sequence has had its shallower re-imports. Parents are
+    /// revisited in waves, in a fixed order, so a parent whose sound came back in one wave makes
+    /// the ref-clips to it ready in the next.
+    fn restore_deferred_audio(&mut self) {
+        let mut pending: Vec<_> = std::mem::take(&mut self.pending_audio).into_values().flatten().collect();
+        pending.sort_by_key(|p| p.audio.id.0);
+        'waves: while !pending.is_empty() {
+            let mut waiting = Vec::new();
+            let mut ready: HashMap<ItemId, Vec<PendingAudio>> = HashMap::new();
+            for intent in pending {
+                if self.cache_edges_left == 0 {
+                    self.report_audio_work_limit();
+                    break 'waves;
+                }
+                self.cache_edges_left -= 1;
+                if has_sound(&self.b.p, intent.child) {
+                    ready.entry(intent.parent).or_default().push(intent);
+                } else {
+                    waiting.push(intent);
+                }
+            }
+            let mut batches: Vec<_> = ready.into_iter().collect();
+            batches.sort_by_key(|(_, batch)| batch.first().map(|p| p.audio.id.0));
+            let mut progressed = false;
+            for (parent, batch) in batches {
+                match self.replay_parent_audio(parent, batch) {
+                    Some(new_audio) => progressed |= new_audio,
+                    None => {
+                        self.report_audio_work_limit();
+                        break 'waves;
+                    }
+                }
+            }
+            if !progressed {
+                break;
+            }
+            pending = waiting;
+        }
+        // Only final refusals are reported: a later replay may have found room for earlier ones.
+        let mut parents: Vec<_> = self.audio_replay.values().collect();
+        parents.sort_by_key(|state| state.order.first().map(|p| p.0.0));
+        for state in parents {
+            for _ in &state.unplaced {
+                self.report.warn(format!("FCPXML Audio lane exceeds the {MAX_IMPORTED_TRACKS}-track import limit; clip was skipped"));
+            }
+        }
+    }
+
+    fn report_audio_work_limit(&mut self) {
+        self.report.warn("FCPXML deferred audio exceeds the cache traversal budget; remaining audio was skipped");
+    }
+
+    /// Place a parent's audio again in the order it was met, now with the deferred audio whose
+    /// nested sequence has sound, keeping the parent's tracks and everything else in it. `None`
+    /// when the traversal budget runs out.
+    fn replay_parent_audio(&mut self, parent: ItemId, intents: Vec<PendingAudio>) -> Option<bool> {
+        let mut state = self.audio_replay.remove(&parent).unwrap_or_default();
+        let Some(stored) = self.b.p.sequence(parent) else {
+            self.audio_replay.insert(parent, state);
+            return Some(false);
+        };
+        let had_audio = stored.audio_tracks.iter().any(|t| !t.items.is_empty());
+        let items = stored.audio_tracks.iter().map(|t| t.items.len()).sum::<usize>();
+        let video_work = if state.video_index.is_none() { stored.video_tracks.iter().map(|t| t.items.len()).sum::<usize>() } else { 0 };
+        let work = items
+            .saturating_add(state.unplaced.len())
+            .saturating_add(state.order.len().saturating_mul(2))
+            .saturating_add(state.paired.len())
+            .saturating_add(intents.len())
+            .saturating_add(video_work);
+        let Some(left) = self.cache_edges_left.checked_sub(work) else {
+            self.audio_replay.insert(parent, state);
+            return None;
+        };
+        self.cache_edges_left = left;
+        for intent in intents {
+            let id = intent.audio.id;
+            state.unplaced.push(intent.audio);
+            if let Some(video) = intent.video {
+                state.paired.insert(id, (video, None));
+            }
+        }
+        // Audio placed again adds a reference to its nested sequence: refuse one that would put
+        // the parent inside itself.
+        let preferences: HashMap<_, _> = state.order.iter().copied().collect();
+        state.unplaced.sort_by_key(|item| item.id.0);
+        let mut admitted = Vec::new();
+        for item in std::mem::take(&mut state.unplaced) {
+            if preferences.get(&item.id).is_some_and(|&p| p < MAX_IMPORTED_TRACKS) && self.cache_reaches(item.item, parent) {
+                self.report.warn("FCPXML deferred audio could form a recursive graph or exceeds the cache traversal budget; audio was skipped");
+                state.paired.remove(&item.id);
+            } else {
+                admitted.push(item);
+            }
+        }
+        let Some(stored) = self.b.p.sequence_mut(parent) else {
+            state.unplaced = admitted;
+            self.audio_replay.insert(parent, state);
+            return Some(false);
+        };
+        let empty = empty_sequence(stored.settings.clone());
+        let mut seq = std::mem::replace(stored, empty);
+        let video_index = state.video_index.get_or_insert_with(|| {
+            seq.video_tracks.iter().enumerate().flat_map(|(track, t)| t.items.iter().enumerate().map(move |(item, clip)| (clip.id, (track, item)))).collect()
+        });
+        // Only deferred pairs are in this record; ordinary links are left as they are.
+        for (audio, _) in &state.order {
+            if let Some(&(video, Some(link))) = state.paired.get(audio)
+                && let Some(v) = indexed_video(&mut seq, video_index, video)
+                && v.link == Some(link)
+            {
+                v.link = None;
+            }
+        }
+        let mut items: HashMap<_, _> = admitted.into_iter().map(|item| (item.id, item)).collect();
+        for track in &mut seq.audio_tracks {
+            for item in std::mem::take(&mut track.items) {
+                items.insert(item.id, item);
+            }
+        }
+        for &(id, preferred) in &state.order {
+            let Some(mut audio) = items.remove(&id) else { continue };
+            let mut pair = None;
+            if let Some(&(video, saved)) = state.paired.get(&id)
+                && let Some(v) = indexed_video(&mut seq, video_index, video)
+            {
+                let link = match v.link.or(saved) {
+                    Some(link) => link,
+                    None => self.b.link_id(),
+                };
+                audio.link = Some(link);
+                pair = Some((video, link));
+            }
+            let (placed, unplaced) = self.b.place_retaining(&mut seq, TrackKind::Audio, preferred, audio);
+            if placed.is_some()
+                && let Some((video, link)) = pair
+            {
+                if let Some(v) = indexed_video(&mut seq, video_index, video) {
+                    v.link = Some(link);
+                }
+                if let Some(p) = state.paired.get_mut(&id) {
+                    p.1 = Some(link);
+                }
+            }
+            if let Some(mut audio) = unplaced {
+                if pair.is_some() {
+                    audio.link = None;
+                }
+                state.unplaced.push(audio);
+            }
+        }
+        let new_audio = !had_audio && seq.audio_tracks.iter().any(|t| !t.items.is_empty());
+        self.b.put_sequence(parent, seq);
+        self.audio_replay.insert(parent, state);
+        Some(new_audio)
     }
 
     /// Nested sequence from a `<media>` resource.
@@ -383,10 +591,13 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
             settings.sample_rate = sr;
         }
         let id = reuse.unwrap_or_else(|| self.b.reserve_sequence(name, settings.clone(), bin));
+        // Building it again replaces its clips and their deferred audio, not its item.
+        self.pending_audio.remove(&id);
+        self.audio_replay.remove(&id);
         let mut seq = empty_sequence(settings);
         let tc_start = attr_time(s, "tcStart").unwrap_or(Tick::ZERO);
         seq.start_timecode = rate.frame_at(tc_start);
-        let ctx = Ctx { seq_rate: rate, frame: (w, h) };
+        let ctx = Ctx { sequence: id, seq_rate: rate, frame: (w, h) };
         self.b.ensure_tracks(&mut seq, TrackKind::Video, 1);
         self.b.ensure_tracks(&mut seq, TrackKind::Audio, 1);
         if let Some(spine) = child(s, "spine") {
@@ -508,6 +719,9 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
         let mut vclip = None;
         let mut placed: Vec<(TrackKind, filmcraft_project::ClipId)> = Vec::new();
         let name = el.attribute("name").unwrap_or("Clip").to_string();
+        // A ref-clip whose nested sequence has no sound yet only because a sequence inside it was
+        // cut off at a depth limit: its audio waits for the end of the import.
+        let mut incomplete_audio = false;
         // Media and source in.
         let media: Option<(ItemId, Tick, bool, bool)> = match tag {
             "asset-clip" => el.attribute("ref").and_then(|r| self.asset(r, None)).map(|a| (a.item, a.start, a.has_video, a.has_audio)),
@@ -526,7 +740,9 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
             "ref-clip" => el.attribute("ref").and_then(|r| {
                 let item = self.media(r)?;
                 let tc = self.b.p.sequence(item).map(|s| s.settings.frame_rate.tick_of(s.start_timecode)).unwrap_or(Tick::ZERO);
-                Some((item, tc, true, self.b.p.sequence(item).is_some_and(|s| s.audio_tracks.iter().any(|t| !t.items.is_empty()))))
+                let has_audio = has_sound(&self.b.p, item);
+                incomplete_audio = !has_audio && (self.media_truncated_at.contains_key(r) || self.pending_audio.contains_key(&item));
+                Some((item, tc, true, has_audio))
             }),
             "gap" => None,
             "title" | "video" | "audio" | "sync-clip" | "mc-clip" | "live-drawing" => {
@@ -543,9 +759,11 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
             let src_enable = el.attribute("srcEnable").unwrap_or("all");
             let want_v = has_v && src_enable != "audio" && lane >= 0;
             let want_a = has_a && src_enable != "video";
+            let defer_audio = incomplete_audio && src_enable != "video";
             let link = if want_v && want_a { Some(self.b.link_id()) } else { None };
             for (kind, want) in [(TrackKind::Video, want_v), (TrackKind::Audio, want_a)] {
-                if !want {
+                let deferred = kind == TrackKind::Audio && defer_audio;
+                if !want && !deferred {
                     continue;
                 }
                 let mut ti = self.b.clip(item, kind, &name, t0, dur, src_in.max(Tick::ZERO));
@@ -574,9 +792,29 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
                         }
                     }
                 };
+                if kind == TrackKind::Audio {
+                    self.audio_replay.entry(ctx.sequence).or_default().order.push((ti.id, pref));
+                }
+                if deferred {
+                    self.pending_audio.entry(ctx.sequence).or_default().push(PendingAudio { parent: ctx.sequence, child: item, audio: ti, video: vclip });
+                    continue;
+                }
                 let id = ti.id;
-                if self.b.place(seq, kind, pref, ti).is_none() {
-                    self.report.warn(format!("FCPXML {kind:?} lane exceeds the {MAX_IMPORTED_TRACKS}-track import limit; clip was skipped"));
+                let track = if kind == TrackKind::Audio {
+                    // Refused audio is kept (and reported at the end): placing deferred audio
+                    // again in encounter order may still find room for it.
+                    let (track, unplaced) = self.b.place_retaining(seq, kind, pref, ti);
+                    if let Some(item) = unplaced {
+                        self.audio_replay.entry(ctx.sequence).or_default().unplaced.push(item);
+                    }
+                    track
+                } else {
+                    self.b.place(seq, kind, pref, ti)
+                };
+                if track.is_none() {
+                    if kind != TrackKind::Audio {
+                        self.report.warn(format!("FCPXML {kind:?} lane exceeds the {MAX_IMPORTED_TRACKS}-track import limit; clip was skipped"));
+                    }
                     continue;
                 }
                 placed.push((kind, id));
