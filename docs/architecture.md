@@ -692,23 +692,40 @@ with different vertex counts hold). Feather, Opacity and Expansion are ordinary 
 
 ```text
 frame (Y'CbCr/RGB + metadata) ─► source colour space: Interpret Footage override, else VUI/colr/MKV Colour
-  ─► decode table (sRGB/BT.709, PQ, HLG scene light, camera log) ─► HLG OOTF ─► 3×3 to working gamut
-  ─► BT.2390 tone map (HDR/log into an SDR sequence, Auto Tone Map Media) ─► gamut compression
+  ─► decode table (sRGB/BT.709, PQ, HLG scene light, camera log) ─► HLG OOTF (γ = 1.2 into HDR,
+     or the SDR display's ≈ 0.846 straight to SDR light: the default `hlgSdr`)
+  ─► BT.2446-1 Method A (HLG into SDR when `hlgSdr` is bt2446) ─► 3×3 to working gamut
+  ─► BT.2390 tone map (PQ/log into an SDR sequence, Auto Tone Map Media) ─► gamut compression
   ─► effects + compositing in working linear (1.0 = reference white = SDR white = 203 cd/m²)
   ─► monitors: working → SDR BT.709 (tone map from HDR, gamut map from BT.2020)
   ─► HDR export: working → PQ/HLG BT.2020 R'G'B' → Y'CbCr (BT.2020 NCL) + VUI/colr/mdcv/clli/SEI
 ```
 
 - **Model.** `SequenceSettings::color` (`ColorPipeline`: working space Rec. 709 / Rec. 2100 PQ /
-  Rec. 2100 HLG, wide gamut, auto tone map) and `Interpretation::color_space` (per media item;
+  Rec. 2100 HLG, wide gamut, auto tone map, HLG to SDR) and `Interpretation::color_space` (per media item;
   `None` = from metadata). Commands: `sequence.colorSettings`, `clip.interpretFootage`,
   `color.spaces`, `media.colorInfo`.
 - **Maths** in `filmcraft-color` (`transform`, `log`, `spaces`; formulas and sources in
   [crates/color/README.md](../crates/color/README.md)); the renderer side is `render::colorman`.
 - **Fast path.** A Rec. 709 sequence without wide gamut and media whose metadata says Rec. 709 /
-  sRGB decodes exactly as before, and its layers stay on the GPU. Log, HDR or wide-gamut media,
-  and every layer of an HDR/wide-gamut sequence, are converted on the CPU (the GPU path draws them
-  as pre-rendered images, like layers with effects).
+  sRGB decodes exactly as before, and its layers stay on the GPU. Display-referred HDR or
+  wide-gamut Y'CbCr (PQ, HLG, BT.2020, P3) on such a sequence stays on the GPU too: the shader
+  runs the input transform from `GpuInputParams` (curve, HLG OOTF scale and exponent, the
+  tone-mapping method, gamut matrix, desaturation) in the CPU's stage order, BT.2446-1 Method A
+  before the matrix and BT.2390 after it. Log media, and every layer of an HDR/wide-gamut
+  sequence, are converted on the CPU (the GPU path draws them as pre-rendered images, like layers
+  with effects).
+- **HLG → SDR.** The sequence's `hlg_sdr` (`hlgSdr` of `sequence.settings` /
+  `sequence.colorSettings`, Sequence Settings ▸ Color Management ▸ HLG to SDR) picks the
+  conversion. The default re-runs the BT.2100 OOTF at the SDR display's system gamma (≈ 0.846 at
+  100 cd/m²) with no second tone map, how phones show HLG recordings (within two 8-bit codes of
+  AVFoundation on a grey ramp); `bt2446` keeps the 1000 cd/m² OOTF and adds BT.2446-1 Method A,
+  the broadcast convention. The same choice serves the Source monitor, HLG media in an SDR
+  sequence with Auto Tone Map Media, an HLG sequence's SDR monitors (the output transform undoes
+  γ = 1.2 and applies the SDR gamma as one luma ratio) and SDR exports. HDR working values and
+  HDR exports are untouched. Projects saved before the setting read as the OOTF; until then HLG
+  went through BT.2390, so HLG media in SDR sequences now looks darker in the mids and highlights
+  (50 % / 75 % HLG at ≈ 38 % / 60 % sRGB instead of ≈ 54 % / 90 %).
 - **Outputs.** `RenderOptions::working_output` returns working-space pixels (HDR exports,
   scopes); otherwise the top-level render is converted for an SDR monitor. The other colour
   effects work on display-encoded values clamped to 0..1 (they clip HDR highlights above
@@ -735,9 +752,12 @@ frame (Y'CbCr/RGB + metadata) ─► source colour space: Interpret Footage over
   (MaxCLL/MaxFALL 0 = unknown, they are not measured) plus the matching H.264 SEI. `sdr: true`
   exports the tone-mapped SDR picture instead; render previews always do.
 - **Monitors / display colour management.** The monitors are SDR (sRGB-encoded RGBA8 textures):
-  HDR sequences are shown tone mapped. macOS EDR (extended-range `CAMetalLayer` output) is not
-  wired up: there is no `platform` crate yet and eframe/wgpu do not expose an EDR surface, so HDR
-  values above SDR white are never sent to the display. The scopes of an HDR sequence show the
+  HDR sequences are shown tone mapped. On macOS each window's Metal layer is tagged sRGB
+  (`filmcraft_platform::display_color`), so the system colour-matches the picture to the display
+  (a wide-gamut P3 screen no longer oversaturates it). macOS EDR (extended-range `CAMetalLayer`
+  output) is not wired up: eframe/wgpu do not expose an EDR surface, so HDR values above SDR white
+  are never sent to the display, and Dolby Vision dynamic metadata is not read, so the SDR
+  picture of an HLG clip is not meant to match an HDR player's. The scopes of an HDR sequence show the
   working-space values (waveform in cd/m² on a PQ scale, BT.2020 vectorscope). The Lumetri Scopes
   panel computes its signal and images on the UI's scope worker (`crates/ui-egui/src/scope_worker.rs`),
   never in the UI pass: the newest request per scope wins and the last result stays on screen until

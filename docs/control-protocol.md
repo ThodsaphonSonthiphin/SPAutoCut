@@ -237,7 +237,9 @@ no media outside its range, so there a kept In is moved to the subclip's first o
 the result's `sourceInClamped: [ids]` (present with `keepSourceIn`) names the clips it was moved for.
 
 **Colour** (`crates/engine/src/color.rs`): `sequence.colorSettings {workingSpace: rec709|rec2100-pq|
-rec2100-hlg, wideGamut, autoToneMap}`, `clip.interpretFootage {items?, colorSpace?: auto|<id>, pixelAspect?: [num, den]|file}`,
+rec2100-hlg, wideGamut, autoToneMap, hlgSdr?: ootf|bt2446}` (reports all four, `hlgSdr` included;
+`sequence.settings` takes `hlgSdr` too; a non-text or unknown `hlgSdr` is refused, `null` leaves it),
+`clip.interpretFootage {items?, colorSpace?: auto|<id>, pixelAspect?: [num, den]|file}`,
 `color.spaces`, `media.colorInfo {item}`; LUTs: `lut.import {path, name?}`, `lut.list`,
 `lut.remove {id}`, `lut.export {lut, path, format?}`, `lumetri.setInputLut` / `lumetri.setLook
 {clip?, lut: lib:<id>|builtin:<id>|"", path?}`, `lumetri.setSection {clip?, section, on?}`,
@@ -247,7 +249,7 @@ playhead in a standard Rec. 709 sequence. Size is 2–65. Masked grades are refu
 `leftOut` lists effects that the LUT omits. The Lumetri panel menu's `panel.menu.LumetriColor.exportCube`
 opens the save dialog. Without
 params the menu entries open dialogs (ids `colorDialog.space.<id>`, `colorDialog.working.<id>`,
-`colorDialog.wideGamut`, `colorDialog.autoToneMap`, `colorDialog.ok|cancel`). Lumetri panel ids:
+`colorDialog.wideGamut`, `colorDialog.autoToneMap`, `colorDialog.hlgSdr.<ootf|bt2446>`, `colorDialog.ok|cancel`). Lumetri panel ids:
 `lumetri.input_lut`, `lumetri.look_lut`, `lumetri.switch.<section>`, `lumetri.section.<section>`,
 `lumetri.match.*`; HDR scopes: `scopes.hdrWaveform`. `file.exportMedia {sdr: true}` exports an HDR
 sequence as tone-mapped SDR.

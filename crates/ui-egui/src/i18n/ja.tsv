@@ -4366,3 +4366,7 @@
 	H.265 (HEVC) needs a hardware encoder (NVENC on NVIDIA GPUs, VideoToolbox on macOS); none was found on this machine, and FilmCraft has no software H.265 encoder yet. Choose H.264 or ProRes instead.	H.265 (HEVC) にはハードウェアエンコーダー（NVIDIA GPU の NVENC、macOS の VideoToolbox）が必要です。このマシンには見つからず、FilmCraft にはまだソフトウェアの H.265 エンコーダーがありません。代わりに H.264 または ProRes を選んでください。
 	AV1 needs a hardware encoder; none was found on this machine, and FilmCraft has no software AV1 encoder yet.	AV1 にはハードウェアエンコーダーが必要です。このマシンには見つからず、FilmCraft にはまだソフトウェアの AV1 エンコーダーがありません。
 	Set Playhead	再生ヘッドを設定
+	HLG to SDR	HLG から SDR への変換
+	HLG to SDR:	HLG から SDR への変換:
+	OOTF at SDR gamma (as phones show it)	SDR ガンマの OOTF (スマートフォンの表示と同じ)
+	BT.2446-1 Method A (broadcast)	BT.2446-1 方式 A (放送)

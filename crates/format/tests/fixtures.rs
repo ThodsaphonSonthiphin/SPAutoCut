@@ -304,6 +304,10 @@ fn v17_keyframes_load_and_save_unchanged() {
     assert_eq!(l.schema_version, 17);
     assert!(l.migrated());
     let seq = l.project.items.values().find_map(|i| if let ItemKind::Sequence(s) = &i.kind { Some(s.clone()) } else { None }).unwrap();
+    // saved before the HLG to SDR choice: it reads as the default (the SDR display's OOTF), and
+    // the default is not written back (the round trip below stays byte-for-byte)
+    assert_eq!(seq.settings.color.hlg_sdr, Default::default());
+    assert_eq!(seq.settings.color.hlg_sdr.id(), "ootf");
     let it = &seq.video_tracks[0].items[0];
     let scale = &it.effect("motion").unwrap().params["scale"];
     let modes: Vec<Interpolation> = scale.keyframes.iter().map(|k| k.interp).collect();
@@ -335,6 +339,23 @@ fn v17_keyframes_load_and_save_unchanged() {
     assert_eq!(old, new);
     // and it reads back to the same bytes (the project holds NaN "auto" points, so compare files)
     assert_eq!(encode(&decode(&again).unwrap().project, false), again);
+}
+
+/// The HLG to SDR choice of a sequence survives save and load; only a choice other than the
+/// default is written.
+#[test]
+fn hlg_to_sdr_choice_round_trips() {
+    let mut p = decode(&fixture("v17-keyframes.fcproj")).unwrap().project;
+    let id = p.sequences().next().unwrap().id;
+    let default = encode(&p, false);
+    assert!(!String::from_utf8_lossy(&default).contains("hlg_sdr"), "the default is not written");
+    assert_eq!(p.sequence(id).unwrap().settings.color.hlg_sdr.id(), "ootf");
+    // (BT.2446-1 Method A, by its serialised name: this crate does not name colour types)
+    p.sequence_mut(id).unwrap().settings.color.hlg_sdr = serde_json::from_str("\"Bt2446\"").unwrap();
+    let bytes = encode(&p, false);
+    assert!(String::from_utf8_lossy(&bytes).contains("\"hlg_sdr\":\"Bt2446\""));
+    let back = decode(&bytes).unwrap().project;
+    assert_eq!(back.sequence(id).unwrap().settings.color.hlg_sdr.id(), "bt2446");
 }
 
 /// Schema 10 (before M3.11): no search bins, no safe areas / capture format / scratch disks in

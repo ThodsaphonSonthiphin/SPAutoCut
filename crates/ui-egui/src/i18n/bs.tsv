@@ -3759,3 +3759,7 @@
 	{frames} frames ({seconds} s)	{frames} sličica ({seconds} s)
 	{name} already exists, so nothing was exported. To replace it, choose it in the save dialog.	{name} već postoji, pa ništa nije izvezeno. Da ga zamijenite, odaberite ga u dijalogu za čuvanje.
 	Set Playhead	Postavi glavu za reprodukciju
+	HLG to SDR	HLG u SDR
+	HLG to SDR:	HLG u SDR:
+	OOTF at SDR gamma (as phones show it)	OOTF sa SDR gamom (kako ga prikazuju telefoni)
+	BT.2446-1 Method A (broadcast)	BT.2446-1 metoda A (emitovanje)

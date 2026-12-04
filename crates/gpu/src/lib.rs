@@ -765,27 +765,33 @@ impl GpuCompositor {
         let footprint = (1.0 / sx.min(sy).max(1e-6)) as f32;
         let taps = if footprint > 1.25 { footprint.ceil().min(4.0) } else { 1.0 };
         let _ = Matrix::Bt709;
-        // colour management (q0..q5), stage by stage as `InputTransform::apply`
-        let q = src.input.map_or([0.0; 24], |p| {
+        // colour management (q0..q6), stage by stage as `InputTransform::apply`
+        let q = src.input.map_or([0.0; COLOR_FLOATS], |p| {
             let curve = match p.curve {
                 filmcraft_color::GpuCurve::Sdr => 0.0,
                 filmcraft_color::GpuCurve::Linear => 1.0,
                 filmcraft_color::GpuCurve::Pq => 2.0,
                 filmcraft_color::GpuCurve::Hlg => 3.0,
             };
-            let (hl, hk) = p.hlg.unwrap_or(([0.0; 3], 0.0));
+            let (hl, hk, he) = p.hlg.unwrap_or(([0.0; 3], 0.0, 0.0));
             let mx = p.matrix.unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
-            let (sp, dp) = p.tone.unwrap_or((0.0, 0.0));
+            // tone mapping: 0 none, 1 BT.2390 (source, target peak), 2 BT.2446-1 Method A
+            let (method, sp, dp) = match p.tone {
+                None => (0.0, 0.0, 0.0),
+                Some(filmcraft_color::GpuToneMap::Bt2390 { source_peak_nits, target_peak_nits }) => (1.0, source_peak_nits, target_peak_nits),
+                Some(filmcraft_color::GpuToneMap::Bt2446A) => (2.0, 1000.0, 100.0),
+            };
             let dl = p.desaturate.unwrap_or([0.0; 3]);
             let on = |b: bool| if b { 1.0 } else { 0.0 };
             #[rustfmt::skip]
             let q = [
                 1.0, curve, hk, filmcraft_color::REFERENCE_WHITE_NITS as f32,
                 hl[0], hl[1], hl[2], on(p.matrix.is_some()),
-                mx[0][0], mx[0][1], mx[0][2], on(p.tone.is_some()),
+                mx[0][0], mx[0][1], mx[0][2], method,
                 mx[1][0], mx[1][1], mx[1][2], sp,
                 mx[2][0], mx[2][1], mx[2][2], dp,
                 dl[0], dl[1], dl[2], on(p.desaturate.is_some()),
+                he, 0.0, 0.0, 0.0,
             ];
             q
         });
@@ -821,7 +827,7 @@ impl GpuCompositor {
         ];
         let mut u = [0.0; UNIFORM_FLOATS];
         u[..28].copy_from_slice(&base);
-        u[28..52].copy_from_slice(&q);
+        u[28..VR_OFFSET].copy_from_slice(&q);
         u
     }
 
@@ -841,9 +847,9 @@ impl GpuCompositor {
         let taps = u[14].max(v.taps.clamp(1, filmcraft_render::vr::MAX_TAPS as u32) as f32);
         u[14] = taps;
         u[23] = u[23].max(1.0);
-        u[52..52 + VR_FLOATS].copy_from_slice(&vr_block(v, src.size, src.chroma));
+        u[VR_OFFSET..VR_OFFSET + VR_FLOATS].copy_from_slice(&vr_block(v, src.size, src.chroma));
         if let filmcraft_render::vr::SourceModel::DualFisheye { seam: Some(f), .. } = &v.model {
-            for (slot, x) in u[52 + VR_FLOATS..].iter_mut().zip(f.shift.iter().flatten()) {
+            for (slot, x) in u[VR_OFFSET + VR_FLOATS..].iter_mut().zip(f.shift.iter().flatten()) {
                 *slot = if x.is_finite() { *x } else { 0.0 };
             }
         }
@@ -1559,9 +1565,13 @@ struct SrcInfo {
     input: Option<filmcraft_color::GpuInputParams>,
 }
 
-/// Floats in a layer's uniform block (`U` in `composite.wgsl`: 13 vec4, then the 27 of a 360°
+/// Floats in a layer's uniform block (`U` in `composite.wgsl`: 14 vec4, then the 27 of a 360°
 /// layer's virtual camera, then the shifts along a dual-fisheye seam, two columns a vec4).
-const UNIFORM_FLOATS: usize = 52 + VR_FLOATS + SEAM_FLOATS;
+const UNIFORM_FLOATS: usize = VR_OFFSET + VR_FLOATS + SEAM_FLOATS;
+/// The colour-management floats of the block (`q0..q6`).
+const COLOR_FLOATS: usize = 28;
+/// Where the virtual camera starts: after the 7 layer vec4 and the colour management.
+const VR_OFFSET: usize = 28 + COLOR_FLOATS;
 const VR_FLOATS: usize = 108;
 const SEAM_FLOATS: usize = 2 * filmcraft_render::vr_seam::SEAM_COLUMNS;
 

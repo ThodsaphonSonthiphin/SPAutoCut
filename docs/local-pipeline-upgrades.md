@@ -63,8 +63,9 @@ project edits and history. Related 360 source files remain dependencies of the e
 ## Measured source-aware colour
 
 `clip.autoColor` retains its existing bounded measurement and drift checks. Source transfer and
-primaries go through AutoCut's native colour management; HDR to SDR uses its existing BT.2390
-mapping, and HDR sequences preserve their working space. Additional parameters:
+primaries go through AutoCut's native colour management; PQ and log to SDR use its BT.2390 mapping,
+HLG to SDR the sequence's HLG to SDR choice (the SDR display's OOTF unless set to BT.2446-1 A),
+and HDR sequences preserve their working space. Additional parameters:
 
 - `target`: `sequence` (default), `sdr`, `pq` or `hlg`. An explicit target enables auto tone mapping.
   HDR targets retain scene exposure unless an explicit exposure offset is requested.

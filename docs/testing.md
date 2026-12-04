@@ -336,12 +336,16 @@ Lumetri Input/Look LUT menus and section switches, the Interpret Footage ▸ Col
 Sequence Color Management dialogs, and the HDR scopes of a PQ sequence.
 
 Colour science tests: `filmcraft-color` (curve round trips and published reference values per
-camera log curve, BT.709/BT.2087 matrices, BT.2390 EETF, gamut mapping, LUT tetrahedral vs a
+camera log curve, BT.709/BT.2087 matrices, BT.2390 EETF, HLG → SDR (the SDR-gamma OOTF against
+measured AVFoundation values, BT.2446-1 Method A against f64 references), gamut mapping, LUT tetrahedral vs a
 brute-force barycentric reference, `.cube`/`.3dl` round trips), `filmcraft-gpu`
-(`gpu_lut_matches_cpu_tetrahedral`: WGSL vs CPU, max |Δ| ≈ 2e-7), `render::colorman`,
+(`gpu_lut_matches_cpu_tetrahedral`: WGSL vs CPU, max |Δ| ≈ 2e-7; `hdr_input_gpu_matches_cpu`: HDR
+input colour management within two codes of the CPU), `render::colorman`,
 `render::color_match`, engine `color_tests.rs`, and `export::tests::hdr_exports_signal_pq_and_hlg`
 (PQ/HLG exports read back by our demuxer and by ffprobe: `color_transfer`, `color_primaries`,
-`color_space`, mastering display and content light side data).
+`color_space`, mastering display and content light side data); the export integration test
+`hlg_sdr` sends procedural HLG patches through the monitors, the GPU layer plan and PNG / H.264 /
+ProRes SDR exports at either HLG to SDR choice.
 
 Not covered headless: `ui.screenshot` (needs a real viewport), the wgpu monitor path (the harness
 runs the CPU texture path), audio output, and wall-clock playback advance (kittest frames do not

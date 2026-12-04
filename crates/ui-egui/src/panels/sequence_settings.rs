@@ -8,7 +8,8 @@
 //! What it changes (one `sequence.settings` command, one undo step): Timebase, Frame Size (with
 //! "Scale motion effects proportionally when changing frame size", on by default), drop-frame or
 //! non-drop-frame timecode for the NTSC rates, audio Channel Format and Sample Rate, Maximum Render
-//! Quality, and the Color Management tab (working colour space, wide gamut, auto tone map).
+//! Quality, and the Color Management tab (working colour space, wide gamut, auto tone map, HLG to
+//! SDR conversion).
 //!
 //! Premiere settings FilmCraft has no equivalent for yet are shown greyed out with their current
 //! value and a "not supported yet" hint, rather than editable and silently ignored: Editing Mode,
@@ -23,10 +24,11 @@
 //! `channelFormat` (+ `channelFormat.option.<Stereo|Mono|5.1|Adaptive>`), `channels`, `sampleRate`
 //! (+ `sampleRate.option.<hz>`), `audioDisplay`, `previewFormat`, `previewCodec`, `previewWidth`,
 //! `previewHeight`, `maxBitDepth`, `maxRenderQuality`, `linearColor`; Color Management:
-//! `workingSpace` (+ `workingSpace.option.<id>`), `wideGamut`, `autoToneMap`; VR Properties:
+//! `workingSpace` (+ `workingSpace.option.<id>`), `wideGamut`, `autoToneMap`, `hlgSdr`
+//! (+ `hlgSdr.option.<ootf|bt2446>`); VR Properties:
 //! `vr.projection`, `vr.layout`, `vr.horizontal`, `vr.vertical`; `ok`, `cancel`.
 
-use filmcraft_color::WorkingSpace;
+use filmcraft_color::{HlgSdr, WorkingSpace};
 use filmcraft_project::{AudioChannels, SequenceSettings};
 use filmcraft_time::FrameRate;
 use serde_json::{Map, Value, json};
@@ -91,6 +93,7 @@ pub fn open(app: &mut FilmcraftApp) {
         working_space: st.color.working.id().into(),
         wide_gamut: st.color.wide_gamut,
         auto_tone_map: st.color.auto_tone_map,
+        hlg_sdr: st.color.hlg_sdr.id().into(),
     };
     app.dialog = Some(crate::Dialog::SequenceSettings);
 }
@@ -117,6 +120,7 @@ pub fn open_new(app: &mut FilmcraftApp) {
         working_space: st.color.working.id().into(),
         wide_gamut: st.color.wide_gamut,
         auto_tone_map: st.color.auto_tone_map,
+        hlg_sdr: st.color.hlg_sdr.id().into(),
         name: format!("Sequence {n:02}"),
     };
     app.dialog = Some(crate::Dialog::SequenceSettings);
@@ -249,6 +253,9 @@ fn changes(d: &SequenceSettingsDraft, cur: &SequenceSettings, cur_name: &str) ->
     }
     if d.auto_tone_map != cur.color.auto_tone_map {
         p.insert("autoToneMap".into(), json!(d.auto_tone_map));
+    }
+    if d.hlg_sdr != cur.color.hlg_sdr.id() {
+        p.insert("hlgSdr".into(), json!(d.hlg_sdr));
     }
     p
 }
@@ -445,6 +452,16 @@ fn color(ui: &mut egui::Ui, d: &mut SequenceSettingsDraft, elems: &mut Elems) {
     elems.push(("sequenceSettings.wideGamut".into(), r.rect, d.wide_gamut.to_string()));
     let r = ui.checkbox(&mut d.auto_tone_map, tl!("Auto Tone Map Media (HDR and log into SDR)"));
     elems.push(("sequenceSettings.autoToneMap".into(), r.rect, d.auto_tone_map.to_string()));
+    row(ui, label_w, "HLG to SDR:", true, |ui| {
+        let shown = HlgSdr::parse(&d.hlg_sdr).map_or(d.hlg_sdr.clone(), |h| t(h.label()).to_string());
+        let resp = egui::ComboBox::from_id_salt("seq-settings-hlg-sdr").selected_text(&shown).width(260.0).show_ui(ui, |ui| {
+            for h in HlgSdr::ALL {
+                let o = ui.selectable_value(&mut d.hlg_sdr, h.id().to_string(), t(h.label()));
+                elems.push((format!("sequenceSettings.hlgSdr.option.{}", h.id()), o.rect, h.label().to_string()));
+            }
+        });
+        elems.push(("sequenceSettings.hlgSdr".into(), resp.response.rect, shown));
+    });
 }
 
 fn vr(ui: &mut egui::Ui, elems: &mut Elems) {
@@ -645,5 +662,11 @@ mod tests {
         assert!(changes(&d, &cur, "Rough Cut").is_empty());
         let d = SequenceSettingsDraft { name: "   ".into(), ..Default::default() };
         assert!(changes(&d, &cur, "Sequence 01").is_empty());
+        // the HLG to SDR choice travels when it differs from the sequence's
+        let d = SequenceSettingsDraft { hlg_sdr: "bt2446".into(), ..Default::default() };
+        assert_eq!(Value::Object(changes(&d, &cur, "")), json!({"hlgSdr":"bt2446"}));
+        let mut broadcast = cur.clone();
+        broadcast.color.hlg_sdr = filmcraft_color::HlgSdr::Bt2446;
+        assert!(changes(&d, &broadcast, "").is_empty());
     }
 }

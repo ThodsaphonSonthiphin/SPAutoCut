@@ -193,6 +193,29 @@ fn interpret_footage_and_sequence_colour_settings() {
     let spaces = s.execute("color.spaces", json!({})).unwrap();
     assert_eq!(spaces["colorSpaces"].as_array().unwrap().len(), filmcraft_color::ColorSpace::ALL.len());
     assert!(s.execute("sequence.colorSettings", json!({"workingSpace": "xyz"})).is_err());
+    // the HLG to SDR choice: the OOTF by default, reported by both commands
+    let hlg = |s: &Session| s.active_sequence().unwrap().settings.color.hlg_sdr;
+    assert_eq!(hlg(&s), filmcraft_color::HlgSdr::Ootf);
+    assert_eq!(s.execute("sequence.colorSettings", json!({})).unwrap()["hlgSdr"], "ootf");
+    assert_eq!(s.execute("sequence.colorSettings", json!({"hlgSdr": "bt2446"})).unwrap()["hlgSdr"], "bt2446");
+    assert_eq!(hlg(&s), filmcraft_color::HlgSdr::Bt2446);
+    // a wrong type or name is refused, by both commands, and changes nothing else either
+    let wide = s.active_sequence().unwrap().settings.color.wide_gamut;
+    for bad in
+        [json!({"hlgSdr": 2446, "wideGamut": !wide}), json!({"hlgSdr": "nope", "wideGamut": !wide}), json!({"hlgSdr": true}), json!({"hlgSdr": ["ootf"]})]
+    {
+        assert!(s.execute("sequence.colorSettings", bad.clone()).is_err(), "{bad}");
+        assert!(s.execute("sequence.settings", bad.clone()).is_err(), "{bad}");
+        assert_eq!(hlg(&s), filmcraft_color::HlgSdr::Bt2446, "{bad}");
+        assert_eq!(s.active_sequence().unwrap().settings.color.wide_gamut, wide, "{bad}");
+    }
+    // null (or leaving it out) keeps the choice
+    s.execute("sequence.colorSettings", json!({"hlgSdr": null})).unwrap();
+    assert_eq!(hlg(&s), filmcraft_color::HlgSdr::Bt2446, "null leaves it unchanged");
+    s.execute("sequence.settings", json!({"hlgSdr": "OOTF"})).unwrap();
+    assert_eq!(hlg(&s), filmcraft_color::HlgSdr::Ootf);
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(hlg(&s), filmcraft_color::HlgSdr::Bt2446, "one undo step");
 }
 
 #[test]

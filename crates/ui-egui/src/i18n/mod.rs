@@ -705,6 +705,7 @@ mod tests {
         sc::WaveformType::ALL.iter().for_each(|k| push(&mut out, k.label()));
         sc::ParadeType::ALL.iter().for_each(|k| push(&mut out, k.label()));
         sc::ColorSpace::ALL.iter().for_each(|k| push(&mut out, k.label()));
+        filmcraft_color::HlgSdr::ALL.iter().for_each(|h| push(&mut out, h.label()));
         sc::Scale::ALL.iter().for_each(|k| push(&mut out, k.label()));
         sc::Brightness::ALL.iter().for_each(|k| push(&mut out, k.label()));
         [sc::Targets::Percent75, sc::Targets::Percent100].iter().for_each(|k| push(&mut out, k.label()));

@@ -8,8 +8,8 @@ gamut mapping, and LUT files.
 |---|---|
 | `lib.rs` | `Matrix`/`Transfer`/`Primaries`/`Range`/`ColorInfo` (stream metadata), Y'CbCr↔R'G'B', sRGB, PQ (ST 2084), HLG (ARIB STD-B67), HSL, hex colours |
 | `log` | camera log curves (encode/decode), their signal domains |
-| `spaces` | gamuts and 3×3 matrices (SMPTE RP 177), `ColorSpace` (Interpret Footage choices), `WorkingSpace`, `ColorPipeline` |
-| `transform` | `InputTransform` (source → working), `OutputTransform` (working → monitor / export), BT.2390 tone mapping, gamut compression |
+| `spaces` | gamuts and 3×3 matrices (SMPTE RP 177), `ColorSpace` (Interpret Footage choices), `WorkingSpace`, `HlgSdr`, `ColorPipeline` |
+| `transform` | `InputTransform` (source → working), `OutputTransform` (working → monitor / export), HLG → SDR (the OOTF at the SDR display gamma, or BT.2446-1 Method A), BT.2390 tone mapping (PQ and log → SDR), gamut compression |
 | `lut` | `.cube` (1D, 3D, shaper + 3D) and `.3dl` parse/write, tetrahedral interpolation |
 
 ## Working units
@@ -71,10 +71,48 @@ the result against the published BT.709 RGB→XYZ and BT.2087 BT.709→BT.2020 m
   `Fd = Lw·Ys^(γ−1)·E` with Lw = 1000 cd/m², γ = 1.2 and Ys from BT.2020 luma, then ÷ 203. A 75 %
   HLG signal lands at reference white (BT.2408). HLG export applies the inverse OOTF and the OETF.
 
-## Tone mapping (HDR/log → SDR)
+## HLG → SDR
 
-When an HDR or log source enters a Rec. 709 working space with **Auto Tone Map Media** on (the
-default), and on the monitors of an HDR sequence, FilmCraft applies the **ITU-R BT.2390 EETF**:
+HLG media is converted to SDR one of two ways, chosen per sequence (Sequence Settings ▸ Color
+Management ▸ **HLG to SDR**, or Sequence ▸ Color Management…; `hlgSdr` of `sequence.settings` and
+`sequence.colorSettings`; `ColorPipeline::hlg_sdr`). The same choice applies wherever HLG becomes
+SDR: the Source monitor, HLG media in an SDR sequence with **Auto Tone Map Media** on (the
+default), the SDR monitors of an HLG sequence and its SDR exports.
+
+- **OOTF at the SDR display gamma** (`ootf`, the default). After the inverse OETF (scene light),
+  the BT.2100 OOTF runs for a 100 cd/m² display instead of the 1000 cd/m² reference: each channel
+  is scaled by `Ys^(γ−1)` on BT.2020 luminance, with γ from the extended system-gamma formula
+  `1.2 · 1.111^log2(Lw/1000)` ≈ 0.846 at `Lw` = 100 cd/m². That lands HLG 100 % on SDR white and
+  75 % at ≈ 0.33 linear, with no second tone map. It is how phones and cameras show their own HLG
+  recordings: on a generated BT.2020 HLG grey ramp it stays within two 8-bit sRGB codes of
+  AVFoundation's (QuickTime's) SDR conversion. On an HLG working sequence the SDR output undoes
+  the γ = 1.2 OOTF and applies γ ≈ 0.846 in one ratio on display luma, so the monitor shows what the
+  same media shows in an SDR sequence.
+- **BT.2446-1 Method A** (`bt2446`, the broadcast convention). The 1000 cd/m² reference OOTF
+  (γ = 1.2), then [ITU-R BT.2446-1 (03/2021)](https://www.itu.int/pub/R-REP-BT.2446-1-2021) §4.1
+  Method A (tables 2–3): 1000 → 100 cd/m² with its gamma-2.4 perceptual luma knee and chroma
+  correction, including the red-dependent luma adjustment. Its luma and chroma coefficients are
+  BT.2020, so it runs before the gamut matrix. HLG 50 % comes out at ≈ 0.128 linear and 75 % at
+  ≈ 0.406. Components below zero or above the peak are bounded to the method's domain, NaN counts
+  as black, and SDR super-whites it reconstructs survive until display encoding.
+
+Projects saved before the setting existed read as `ootf` (the field is written only when it is
+not the default). Before it, HLG went through the BT.2390 tone mapping below at a 1000 cd/m²
+source peak, which made HLG media brighter in an SDR sequence (50 % / 75 % at ≈ 54 % / 90 %
+sRGB, now ≈ 38 % / 60 %).
+
+Auto Tone Map Off, HDR working values (1.0 = 203 cd/m²) and HDR exports are untouched by the
+choice. This converts the HLG base layer only: Dolby Vision dynamic metadata is not read, and
+the monitors are SDR, so they are not meant to match an HDR/EDR display's playback.
+
+The CPU (`InputTransform`, `OutputTransform`) and the GPU compositor's WGSL (`composite.wgsl`)
+run the same stages in the same order; `GpuInputParams` carries the OOTF scale and exponent and
+the tone-mapping method.
+
+## Tone mapping (PQ and log → SDR)
+
+When PQ or log media enters a Rec. 709 working space with **Auto Tone Map Media** on (the
+default), and on the monitors of a PQ sequence, FilmCraft applies the **ITU-R BT.2390 EETF**:
 
 1. m = max(R, G, B) in working units, converted to cd/m² (×203) and PQ-encoded, normalised by the
    PQ value of the source peak;
@@ -82,10 +120,10 @@ default), and on the monitors of an HDR sequence, FilmCraft applies the **ITU-R 
    unchanged; above it a Hermite spline maps the rest of the range onto [KS, maxLum];
 3. RGB is scaled by m'/m, which keeps hue and saturation.
 
-Source peak: the content's mastering peak for PQ when known (default 1000 cd/m²), 1000 cd/m² for
-HLG, and for log media the curve's own peak capped at 4000 cd/m² (so the knee starts above mid
-grey). Target peak: 203 cd/m² = SDR white. HDR reference white then lands at ≈ 0.79 linear (≈ 90 %
-on the sRGB curve).
+Source peak: the content's mastering peak for PQ when known (default 1000 cd/m²), and for log
+media the curve's own peak capped at 4000 cd/m² (so the knee starts above mid grey). Target peak:
+203 cd/m² = SDR white. PQ HDR reference white then lands at ≈ 0.79 linear (≈ 90 % on the sRGB
+curve).
 
 ## Grading signal (`grade`)
 
@@ -142,4 +180,13 @@ the full signal range in both file ranges), published reference points (S-Log3 9
 128/433/602, LogC3 18 % → 0.391, LogC4 18 % → 0.2784, Canon Log 2/3 18 % → 39.2 %/34.3 % IRE, Apple
 Log 18 % → 0.488, D-Log 0 → 0.0929), PQ/HLG reference white, EETF continuity/monotonicity and peak,
 hue preservation, gamut compression, BT.709/BT.2087 matrices, LUT interpolation and file round
-trips.
+trips. HLG → SDR: the default OOTF against an independent f64 model, AVFoundation's measured grey
+ramp (within two 8-bit codes) and real colour patches; Method A against independent f64
+reference values for neutral and coloured pixels, black and peak, hostile values, ramp
+monotonicity and its sub-code knee steps; for either choice, HLG media straight into SDR agrees
+with HLG → HLG working → SDR monitor; the per-pixel gain table follows the SDR gamma's curve too.
+`filmcraft-gpu` (`hdr_input_gpu_matches_cpu`) holds the WGSL within two 8-bit codes of the CPU for
+both choices, limited and full range, inline and prepared uploads; `filmcraft-export`
+(`tests/hlg_sdr.rs`) checks procedural 10-bit patches through the Source and Program monitors, the
+GPU layer plan, PNG (pixel-exact) and H.264 / ProRes SDR exports (patch interiors within three
+codes, BT.709 signalling read back and by ffprobe, a clean ffmpeg decode).
