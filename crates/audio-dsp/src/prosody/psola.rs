@@ -65,11 +65,14 @@ pub struct Shape {
     pub question_end: Option<f64>,
     /// Lift of stressed syllables, dB (0…6).
     pub emphasis_db: f64,
+    /// The share of the pitch's wobble about its own trend taken out, 0…1
+    /// ([`super::steadiness::wobble`]; 0 leaves it). The intonation (the trend) stays.
+    pub steady: f64,
 }
 
 impl Default for Shape {
     fn default() -> Self {
-        Shape { range: 1.0, shift: 0.0, question_rise: 0.0, question_end: None, emphasis_db: 0.0 }
+        Shape { range: 1.0, shift: 0.0, question_rise: 0.0, question_end: None, emphasis_db: 0.0, steady: 0.0 }
     }
 }
 
@@ -95,12 +98,15 @@ impl Shape {
         if !within(self.emphasis_db, 0.0, 6.0) {
             return bad(format!("emphasis must be 0–6 dB, not {}", self.emphasis_db));
         }
+        if !within(self.steady, 0.0, 1.0) {
+            return bad(format!("the share of the wobble taken out must be 0–1, not {}", self.steady));
+        }
         Ok(())
     }
 
     /// A shape that changes nothing.
     pub fn is_neutral(&self) -> bool {
-        self.range == 1.0 && self.shift == 0.0 && self.question_rise == 0.0 && self.emphasis_db == 0.0
+        self.range == 1.0 && self.shift == 0.0 && self.question_rise == 0.0 && self.emphasis_db == 0.0 && self.steady == 0.0
     }
 }
 
@@ -133,9 +139,13 @@ pub fn shape_ratios(t: &PitchTrack, shape: &Shape) -> Vec<f64> {
     let fin = |v: f64| if v.is_finite() { v } else { 0.0 };
     let range = if shape.range.is_finite() { shape.range } else { 1.0 };
     let rise = question(&lf, t.hop, shape);
+    // the wobble taken out: each frame moved towards the trend around it
+    let steady = if shape.steady.is_finite() { shape.steady.clamp(0.0, 1.0) } else { 0.0 };
+    let wobble = if steady > 0.0 { super::steadiness::wobble(t) } else { Vec::new() };
     for (i, o) in out.iter_mut().enumerate() {
         if let Some(Some(l)) = lf.get(i) {
-            let st = 12.0 * (range - 1.0) * (l - median) + fin(shape.shift) + rise.get(i).copied().unwrap_or(0.0);
+            let calm = wobble.get(i).copied().flatten().map_or(0.0, |cents| -steady * cents / 100.0);
+            let st = 12.0 * (range - 1.0) * (l - median) + fin(shape.shift) + rise.get(i).copied().unwrap_or(0.0) + calm;
             let r = (st / 12.0).exp2();
             *o = if r.is_finite() { r.clamp(MIN_RATIO, MAX_RATIO) } else { 1.0 };
         }

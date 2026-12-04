@@ -13,6 +13,9 @@
 //!   at the end and a gentle lift of stressed syllables.
 //! * [`features`] — [`Expressiveness`]: F0 median and range, F0 movement, energy variation over
 //!   syllable peaks, syllable rate, voiced fraction and the final contour of a stretch of speech.
+//! * [`steadiness`] — [`Steadiness`]: how steady a voice is, from its glottal cycles (period and
+//!   amplitude perturbation, harmonics to noise) and its F0 contour (wobble about its trend,
+//!   jumps, flickering voicing).
 //!
 //! Mono `f32` in, at any rate from [`MIN_RATE`] to [`MAX_RATE`]; at most [`MAX_SECONDS`].
 //! Nothing here panics on hostile input: bad rates and settings are errors, non-finite samples
@@ -21,10 +24,12 @@
 pub mod features;
 pub mod pitch;
 pub mod psola;
+pub mod steadiness;
 
 pub use features::{Expressiveness, Syllable, expressiveness, expressiveness_of, syllables};
 pub use pitch::{PitchSettings, PitchTrack, track};
 pub use psola::{Shape, psola, reshape, shape_ratios};
+pub use steadiness::{MAX_STEADYING, Steadiness, steadiness, steadiness_of, steadying, wobble, wobble_cents};
 
 /// Seconds between analysis frames (frame `i` is centred on `i · HOP_S`).
 pub const HOP_S: f64 = 0.01;

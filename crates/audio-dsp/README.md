@@ -310,6 +310,20 @@ Research Methods 41, 2009).
   rate within 0.8/s, energy variation within 1.2 dB of 3 dB, movement within 1.2 of 3 st/s,
   range within 0.8 of 4.8 st.
 
+**Steadiness** (`steadiness`): what a listener calls "shaky", as numbers, from the waveform's own
+glottal cycles and the F0 contour. Cycles are found by waveform matching (the lag near the tracked
+period at which the next stretch of one period correlates best with this one, refined by a
+parabola through the peak): `jitter_pct` and `shimmer_pct` are the three-point perturbation of
+their periods and amplitudes (a steady glide does not count), `hnr_db` the median harmonics to
+noise from each cycle's correlation with the next; `wobble_cents` is the RMS of the F0 about its
+own 110 ms trend, `jumps_per_s` its steps of over three semitones, `short_runs` voicing that
+flickers. `wobble` gives the wobble frame by frame; `Shape::steady` takes a share of it out in the
+same overlap-add pass as the other reshaping (each frame moved towards the trend around it, so the
+intonation, the timing and the timbre stay), and `steadying(wobble, target)` is the share that
+brings a wobble down to a target (0 when it is there already). Tested on pulse trains with known
+period jitter, amplitude shimmer, a glide (no jitter), a 9 Hz flutter (wobble), added noise (lower
+harmonics to noise), a fluttering voice steadied with its tune kept, and hostile audio and tracks.
+
 ## Audio synchronisation (`sync`)
 
 `find_offset(a, b, sample_rate, &SyncOptions)` returns the lag `L` with `b[n] ≈ g·a[n + L]`, a
