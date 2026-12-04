@@ -4046,6 +4046,7 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::soundfonts::commands());
     v.extend(crate::voice_clone::commands());
     v.extend(crate::voice_styles::commands());
+    v.extend(crate::pronunciation::commands());
     v.extend(crate::voice_lab::commands());
     v.extend(crate::video_templates::commands());
     v.extend(crate::music_neural::commands());

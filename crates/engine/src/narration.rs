@@ -234,7 +234,11 @@ pub type SynthCache = Arc<Mutex<Vec<(String, Arc<tts::Audio>)>>>;
 const CACHE_ENTRIES: usize = 6;
 
 pub(crate) fn cache_key(n: &Narration) -> String {
-    let key = format!("{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}", n.voice, n.pitch.id(), n.pace.to_bits(), n.delivery.id(), n.take, n.text);
+    // a cloned voice reads the lexicon's respellings: a reading kept in memory is of those words
+    let cloned = n.voice.starts_with(tts::CLONE_PREFIX) || tts::malayalam::is_tag(&n.language);
+    let text =
+        if cloned { std::borrow::Cow::Owned(crate::pronunciation::respelled(&n.text, &n.language)) } else { std::borrow::Cow::Borrowed(n.text.as_str()) };
+    let key = format!("{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}", n.voice, n.pitch.id(), n.pace.to_bits(), n.delivery.id(), n.take, text);
     // English keeps the key it always had; Malayalam reads numbers in a style, and its sampler
     // settings when given
     if !tts::malayalam::is_tag(&n.language) {
@@ -251,7 +255,6 @@ pub(crate) fn cache_key(n: &Narration) -> String {
 
 /// Forget the readings kept in memory (the disk cache keys on the voice's references and stays):
 /// a voice's references changed, so a reading kept under a narration's settings may be stale.
-#[cfg(feature = "neural-voices")]
 pub(crate) fn forget_readings(s: &Session) {
     s.tts_cache.lock().unwrap_or_else(PoisonError::into_inner).clear();
     REPORTS.get_or_init(Default::default).lock().unwrap_or_else(PoisonError::into_inner).clear();
@@ -272,14 +275,23 @@ fn number_style(n: &Narration) -> tts::malayalam::Numbers {
     }
 }
 
-/// The script the voice reads: a Malayalam narration's numbers spelled in its style
-/// ([`tts::malayalam::spell_numbers`]); English as written. Synthesis and the disk cache key
-/// on it, so a script without digits keeps its cached readings whatever the style.
+/// The script the voice reads: a cloned voice's words respelled by the pronunciation lexicon
+/// ([`crate::pronunciation`]; the other voices have their own dictionaries), then a Malayalam
+/// narration's numbers spelled in its style ([`tts::malayalam::spell_numbers`]). Synthesis and
+/// the disk cache key on it, so a script without digits or lexicon words keeps its cached
+/// readings, and a changed lexicon reads only the lines it changes.
 pub(crate) fn spoken_text(n: &Narration) -> std::borrow::Cow<'_, str> {
-    if tts::malayalam::is_tag(&n.language) {
-        std::borrow::Cow::Owned(tts::malayalam::spell_numbers(&n.text, number_style(n)))
-    } else {
+    let malayalam = tts::malayalam::is_tag(&n.language);
+    if !malayalam && !n.voice.starts_with(tts::CLONE_PREFIX) {
+        return std::borrow::Cow::Borrowed(&n.text);
+    }
+    let text = crate::pronunciation::respelled(&n.text, &n.language);
+    if malayalam {
+        std::borrow::Cow::Owned(tts::malayalam::spell_numbers(&text, number_style(n)))
+    } else if text == n.text {
         std::borrow::Cow::Borrowed(&n.text)
+    } else {
+        std::borrow::Cow::Owned(text)
     }
 }
 
@@ -841,7 +853,7 @@ fn median_pitch(samples: &[f32], rate: u32) -> Option<f64> {
 
 /// What the voice could not read as written (Malayalam: Latin words, symbols): empty for English.
 pub(crate) fn notes(n: &Narration) -> Vec<String> {
-    if tts::malayalam::is_tag(&n.language) { tts::malayalam::report(&n.text) } else { Vec::new() }
+    if tts::malayalam::is_tag(&n.language) { tts::malayalam::report(&crate::pronunciation::respelled(&n.text, &n.language)) } else { Vec::new() }
 }
 
 /// How `n` is spoken. A Malayalam narration's delivery is also its voice style (the reference

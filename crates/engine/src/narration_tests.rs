@@ -590,8 +590,16 @@ fn english_narrations_keep_their_cache_keys() {
     let ml = Narration { language: "ml-IN".into(), ..n.clone() };
     assert_ne!(cache_key(&ml), cache_key(&n));
     assert!(notes(&n).is_empty());
-    let odd = Narration { text: "ഇത് iPhone 🙂".into(), ..ml };
+    // a Latin word the voice cannot read well and an emoji: a note each
+    let odd = Narration { text: "ഇത് Zorblat 🙂".into(), ..ml.clone() };
     assert_eq!(notes(&odd).len(), 2, "{:?}", notes(&odd));
+    // a Latin word the pronunciation lexicon knows is read in Malayalam script: no note for it
+    let known = Narration { text: "ഇത് iPhone 🙂".into(), ..ml };
+    assert_eq!(notes(&known).len(), 1, "{:?}", notes(&known));
+    assert_eq!(crate::narration::spoken_text(&known), "ഇത് ഐഫോൺ 🙂");
+    // a cloned voice's memory key is of the words it reads; other voices and scripts without
+    // lexicon words keep the key they had
+    assert!(cache_key(&known).ends_with("ഇത് ഐഫോൺ 🙂") || cache_key(&known).contains("ഇത് ഐഫോൺ 🙂"));
 }
 
 #[test]

@@ -108,6 +108,7 @@ pub mod privacy_check;
 pub mod project_manager;
 pub mod project_panel;
 pub mod project_tools;
+pub mod pronunciation;
 pub mod proxies;
 pub mod publish;
 pub mod raw_settings;

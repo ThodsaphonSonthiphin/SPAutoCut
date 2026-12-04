@@ -31,6 +31,7 @@ pub mod formant;
 pub mod heard;
 #[cfg(feature = "kokoro")]
 pub mod kokoro;
+pub mod lexicon;
 pub mod malayalam;
 pub mod ml_facts;
 pub mod ml_script;

@@ -404,6 +404,44 @@ fn attach(word: &str, suffix: &str) -> String {
     format!("{word}{suffix}")
 }
 
+/// Join a suffix written after a loanword or a name (`Anycubic-ന്റെ` once the lexicon has
+/// respelled it: "എനി ക്യൂബിക്" + "ന്റെ") to the word, as [`attach`] joins one to a number, with
+/// what such words need besides: a suffix that brings its own glide is joined as it is
+/// ("വൈഫൈ" + "യിൽ"); a word ending in a bare consonant takes the glide യ ("ടെസ്ല" + "ൽ" →
+/// "ടെസ്ലയിൽ"); a final voiceless stop doubles before the suffix ("ക്യൂബിക്" + "ന്റെ" →
+/// "ക്യൂബിക്കിന്റെ"), unless it is doubled or in a cluster already ("പ്രിന്റ്" + "ൽ" →
+/// "പ്രിന്റിൽ").
+pub(crate) fn attach_word(word: &str, suffix: &str) -> String {
+    let (Some(first), Some(last)) = (suffix.chars().next(), word.chars().last()) else { return format!("{word}{suffix}") };
+    let consonant = |c: char| ('ക'..='ഹ').contains(&c);
+    let ends_in_vowel = is_vowel_sign(last) || vowel_sign(last).is_some() || last == 'അ' || consonant(last);
+    if ends_in_vowel && matches!(first, 'യ' | 'വ') {
+        return format!("{word}{suffix}");
+    }
+    if consonant(last) {
+        // the inherent vowel: a vowel ending with the glide യ
+        if let Some(after) = suffix.strip_prefix("ന്റെ") {
+            return format!("{word}യുടെ{after}");
+        }
+        let rest: String = suffix.chars().skip(1).collect();
+        return match (is_vowel_sign(first), vowel_sign(first)) {
+            (true, _) => format!("{word}യ{suffix}"),
+            (_, Some(sign)) => format!("{word}യ{sign}{rest}"),
+            _ => format!("{word}യി{suffix}"),
+        };
+    }
+    if let Some(stem) = word.strip_suffix(VIRAMA) {
+        let mut tail = stem.chars().rev();
+        let (stop, before) = (tail.next(), tail.next());
+        if let Some(c) = stop.filter(|c| matches!(c, 'ക' | 'ട' | 'പ' | 'ത' | 'ച'))
+            && before != Some(VIRAMA)
+        {
+            return attach(&format!("{stem}{VIRAMA}{c}{VIRAMA}"), suffix);
+        }
+    }
+    attach(word, suffix)
+}
+
 /// The consonant a chillu stands for (`ൻ` → `ന`; `ർ` → `റ`, as loanwords take it).
 fn chillu_base(c: char) -> Option<char> {
     Some(match c {
