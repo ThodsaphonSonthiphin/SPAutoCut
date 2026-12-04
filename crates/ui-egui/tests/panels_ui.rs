@@ -112,6 +112,20 @@ impl Driver {
         self.harness.state_mut()
     }
 
+    /// Step frames until the scope worker has a result for `slot` (`texture-<prefix>-<kind>`,
+    /// `signal-<program|reference>`), for at most two minutes of wall-clock time.
+    fn wait_until_worker(&mut self, slot: &str) {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed().as_secs() < 120 {
+            if self.app().scope_worker.result(slot).is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            self.frames(1);
+        }
+        panic!("the scope worker made nothing for {slot}");
+    }
+
     fn ui_panels(&mut self) -> Value {
         self.ok("ui.inspect", json!({}))["ui"]["panels"].clone()
     }
@@ -339,6 +353,11 @@ fn lumetri_scopes_layouts_menu_and_footer() {
     }
     let rects: Vec<Value> = d.ok("ui.elements", json!({"prefix": "scopes.view."})).as_array().unwrap().iter().map(|e| e["rect"].clone()).collect();
     assert_eq!(rects.len(), 5);
+    // every scope's image is made on the scope worker, off the UI pass
+    for k in filmcraft_scopes::ScopeKind::ALL {
+        d.wait_until_worker(&format!("texture-scopes-{}", k.name()));
+    }
+    assert!(d.app().scope_worker.result("signal-program").is_some(), "the program's scope signal came from the worker");
     d.snapshot("panels-scopes-five", Some("scopes."));
     d.click("scopes.wrench");
     d.ok("ui.click", json!({"id": "scopes.menu.presets"}));
@@ -539,6 +558,10 @@ fn reference_monitor_parks_gangs_and_shows_scopes() {
     d.ok("ui.set", json!({"panels": {"reference": {"display": "scopes"}}}));
     d.wait_for("reference.scopes.view.vectorscopeYuv");
     d.wait_for("reference.scopes.view.waveform");
+    // its signal and images come from the scope worker too, in their own slots
+    d.wait_until_worker("signal-reference");
+    d.wait_until_worker("texture-reference.scopes-vectorscopeYuv");
+    d.wait_until_worker("texture-reference.scopes-waveform");
     d.snapshot("panels-reference-scopes", Some("reference."));
 }
 
