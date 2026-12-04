@@ -3703,3 +3703,20 @@
 	HLG to SDR:	HLG nach SDR:
 	OOTF at SDR gamma (as phones show it)	OOTF mit SDR-Gamma (wie Smartphones es zeigen)
 	BT.2446-1 Method A (broadcast)	BT.2446-1 Methode A (Rundfunk)
+
+# Clip ▸ Source Settings… for camera raw footage (upstream #1065)
+	White Balance	Weißabgleich
+	White balance:	Weißabgleich:
+	As Shot	Wie aufgenommen
+	Temperature:	Temperatur:
+	Tint:	Tönung:
+	As shot: {temperature} K, tint {tint}	Wie aufgenommen: {temperature} K, Tönung {tint}
+	Exposure:	Belichtung:
+	 stops	 Blendenstufen
+	Highlights: clipped (highlight recovery is not available yet)	Lichter: abgeschnitten (Lichterwiederherstellung ist noch nicht verfügbar)
+	Decode Quality	Dekodierqualität
+	Demosaic:	Demosaicing:
+	High (gradient-corrected)	Hoch (gradientenkorrigiert)
+	Fast (bilinear)	Schnell (bilinear)
+	Output color space: scene-linear Rec. 709	Ausgabefarbraum: szenenlineares Rec. 709
+	Reset to As Shot	Auf „Wie aufgenommen“ zurücksetzen

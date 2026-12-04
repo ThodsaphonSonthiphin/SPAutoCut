@@ -3763,3 +3763,20 @@
 	HLG to SDR:	HLG u SDR:
 	OOTF at SDR gamma (as phones show it)	OOTF sa SDR gamom (kako ga prikazuju telefoni)
 	BT.2446-1 Method A (broadcast)	BT.2446-1 metoda A (emitovanje)
+
+# Clip ▸ Source Settings… for camera raw footage (upstream #1065)
+	White Balance	Balans bijele
+	White balance:	Balans bijele:
+	As Shot	Kao snimljeno
+	Temperature:	Temperatura:
+	Tint:	Nijansa:
+	As shot: {temperature} K, tint {tint}	Kao snimljeno: {temperature} K, nijansa {tint}
+	Exposure:	Ekspozicija:
+	 stops	 EV
+	Highlights: clipped (highlight recovery is not available yet)	Svjetla: odsječena (oporavak svjetala još nije dostupan)
+	Decode Quality	Kvalitet dekodiranja
+	Demosaic:	Demozaik:
+	High (gradient-corrected)	Visok (s korekcijom gradijenta)
+	Fast (bilinear)	Brz (bilinearni)
+	Output color space: scene-linear Rec. 709	Izlazni prostor boja: scenski linearni Rec. 709
+	Reset to As Shot	Vrati na „Kao snimljeno“

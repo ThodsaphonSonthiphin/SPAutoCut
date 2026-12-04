@@ -980,3 +980,17 @@ Still-image improvements from upstream craft-libs, ported into AutoCut's own cra
   (capabilities, ComfyUI, headless Blender), AV116–AV124 (stills), AV160–AV174 (containers,
   captions, audio, text and docs). Notes in [autocut-releases.md](autocut-releases.md). 962
   commands.
+
+## Update 2026-12-04 (AV212–AV214, camera raw from upstream #1065)
+
+- **AV212**: CinemaDNG in MXF opens and plays: frame-wrapped DNG pictures are developed one by
+  one like DNG stills and folders, with the file's rate, timecode and PCM sound. Tested on
+  synthetic files only; no camera file has been tried.
+- **AV213**: camera raw Source Settings for DNG stills, CinemaDNG folders and CinemaDNG MXF:
+  `clip.sourceSettings` sets white balance (as shot, or temperature and tint), exposure and
+  demosaic quality per media item as one undo step, `media.rawInfo` reads them with the file's
+  as-shot temperature and tint. Saved in the project (schema 19), kept through refresh and
+  relink, never replaced by a proxy, and used by export. Half- and quarter-resolution playback
+  develops smaller pictures.
+- **AV214**: Clip ▸ Source Settings… edits those settings for camera raw footage (automation ids
+  `sourceSettings.*`), in every interface language.

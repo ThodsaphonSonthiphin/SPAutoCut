@@ -61,6 +61,8 @@ filmcraft-autocut = { workspace = true }
 filmcraft-soundfont = { workspace = true }
 egui_kittest = { workspace = true, features = ["eframe", "wgpu"] }
 tempfile = "3"
+# synthetic DNG footage for the Source Settings dialog test
+filmcraft-dng = { workspace = true, features = ["writer"] }
 
 # build.rs bakes contributors/contributors.json into the binary (About ▸ Contributors).
 [build-dependencies]
