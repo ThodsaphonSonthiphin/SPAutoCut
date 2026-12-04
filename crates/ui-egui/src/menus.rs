@@ -282,6 +282,15 @@ pub fn invoke(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut params:
         let object = params.as_object_mut().ok_or("command parameters must be an object")?;
         object.insert("target".into(), json!("source"));
     }
+    // Add Marker from a key, a button or a menu, on a marker's frame, opens that marker's Edit
+    // Marker dialog instead of stacking a second marker there (upstream 98d72eb35). An agent's
+    // `engine.execute` always adds, so scripts get the marker they ask for.
+    if menu
+        && id == "markers.add"
+        && let Some(marker) = crate::panels::marker_properties::open_at_playhead(app, &params)
+    {
+        return Ok(json!({"dialog": "editMarker", "marker": marker}));
+    }
     if matches!(
         id,
         "app.language.english"
