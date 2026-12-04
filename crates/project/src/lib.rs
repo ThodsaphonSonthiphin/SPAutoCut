@@ -65,7 +65,9 @@ pub use motion_track::{AttachTarget, Attachment, FollowMode, MotionTrack, Motion
 pub use multicam::{Camera, MergedClip, MulticamAudio, MulticamSel, MulticamSource};
 pub use narration::{Delivery, Narration, NumberStyle, VocalPitch};
 pub use scenes::{SceneIndex, Shot};
-pub use script::{ScriptDocument, ScriptLine, ScriptLineId, ScriptMark, ScriptMarkId, ScriptSlate, ScriptSlateId, ScriptTake, ScriptTakeId};
+pub use script::{
+    ScriptColor, ScriptDocument, ScriptLine, ScriptLineColor, ScriptLineId, ScriptMark, ScriptMarkId, ScriptSlate, ScriptSlateId, ScriptTake, ScriptTakeId,
+};
 pub use speech::SpeechAnalysis;
 pub use transcript::{Speaker, Transcript, Word};
 pub use transition_sound::{SoundKind, TransitionSound};

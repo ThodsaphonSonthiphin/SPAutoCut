@@ -682,6 +682,7 @@ fn new_from_template(s: &mut Session, p: &Value) -> Result<Value> {
     proj.name = name.clone();
     proj.root.name = name;
     s.document_epoch = s.document_epoch.saturating_add(1);
+    s.project_instance = std::sync::Arc::new(());
     s.project = std::sync::Arc::new(proj);
     s.history = Default::default();
     s.history.limit = 200;

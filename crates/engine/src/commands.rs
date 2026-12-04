@@ -1390,6 +1390,7 @@ fn build() -> Vec<CommandSpec> {
             let name = str_p(p, "name").unwrap_or("Untitled").to_string();
             crate::masks::discard_jobs(s);
             s.document_epoch = s.document_epoch.saturating_add(1);
+            s.project_instance = std::sync::Arc::new(());
             s.project = std::sync::Arc::new(filmcraft_project::Project::new(&name));
             s.history = Default::default();
             s.history.limit = 200;
@@ -1406,6 +1407,7 @@ fn build() -> Vec<CommandSpec> {
         cmd!("file.openDemoProject", "Demo Project", ["File", "New"], None, "{}", always, |s, _| {
             let (p, seq) = crate::demo::demo_project(&s.media);
             s.document_epoch = s.document_epoch.saturating_add(1);
+            s.project_instance = std::sync::Arc::new(());
             s.project = std::sync::Arc::new(p);
             s.history = Default::default();
             s.history.limit = 200;
@@ -2990,7 +2992,7 @@ fn build() -> Vec<CommandSpec> {
             Ok(Value::Null)
         }),
         // ================= Source monitor =================
-        cmd!("source.open", "Open in Source Monitor", [], None, r#"{"item":id?,"clip":id?}"#, always, |s, p| {
+        cmd!("source.open", "Open in Source Monitor", [], None, r#"{"item":id?,"clip":id?,"focus":bool?}"#, always, |s, p| {
             if let Some(clip) = clip_p(p, "clip") {
                 return crate::source_monitor::open_clip(s, clip);
             }
@@ -3004,7 +3006,9 @@ fn build() -> Vec<CommandSpec> {
             s.state.source_item = Some(id);
             // a subclip opens at its In point
             s.state.source_playhead = crate::clip_ops::source_view(s, id).map(|v| v.start).unwrap_or_default();
-            s.events.push(crate::Event::OpenSource(id));
+            // `focus: false` shows the clip without taking keyboard focus from the panel that asked
+            let event = if p.get("focus").and_then(Value::as_bool) == Some(false) { crate::Event::CueSource(id) } else { crate::Event::OpenSource(id) };
+            s.events.push(event);
             Ok(Value::Null)
         }),
         // Source panel: Close / Close All, for the clip shown and the list of recent clips (#313)
@@ -3823,9 +3827,24 @@ fn build() -> Vec<CommandSpec> {
                     pr.items.remove(i);
                     pr.root.remove_item(*i);
                 }
+                let invalid_take_sources: std::collections::HashSet<ItemId> = pr
+                    .items
+                    .values()
+                    .filter_map(filmcraft_project::ProjectItem::as_script)
+                    .flat_map(|doc| doc.slates.iter().flat_map(|slate| &slate.takes))
+                    .filter_map(|take| take.source)
+                    .filter(|source| {
+                        !pr.item(*source).is_some_and(|item| match &item.kind {
+                            ItemKind::Media(_) => true,
+                            ItemKind::Subclip { .. } => pr.resolve_media(*source).is_some(),
+                            ItemKind::Sequence(sequence) => sequence.multicam.is_some(),
+                            _ => false,
+                        })
+                    })
+                    .collect();
                 for it in pr.items.values_mut() {
                     if let Some(doc) = it.as_script_mut() {
-                        for source in gone.iter().chain(&offlined).chain(&retained_subclips) {
+                        for source in gone.iter().chain(&offlined).chain(&retained_subclips).chain(&invalid_take_sources) {
                             doc.unbind_source(*source);
                         }
                     }
@@ -5224,6 +5243,7 @@ pub(crate) fn install_project(s: &mut Session, mut proj: filmcraft_project::Proj
     // still's unturned size and the anchors baked from it.
     crate::still_migration::migrate_legacy_still_sizes(&mut proj, &s.media, &*s.services);
     s.document_epoch = s.document_epoch.saturating_add(1);
+    s.project_instance = std::sync::Arc::new(());
     s.project = std::sync::Arc::new(proj);
     s.history = Default::default();
     s.history.limit = 200;

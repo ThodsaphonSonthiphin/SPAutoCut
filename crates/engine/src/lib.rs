@@ -639,6 +639,9 @@ pub enum Event {
     },
     OpenSequence(ItemId),
     OpenSource(ItemId),
+    /// Show this item in the Source monitor without moving keyboard focus to it
+    /// (`source.open {focus: false}`, a Script mark cue).
+    CueSource(ItemId),
     /// Show this item in the Project panel (Reveal in Project).
     RevealInProject(ItemId),
 }
@@ -647,6 +650,10 @@ pub struct Session {
     pub project: Arc<Project>,
     /// Changes only when a different document is installed, never on an ordinary edit.
     pub(crate) document_epoch: u64,
+    /// Identity of the installed project: replaced whenever a different project is installed
+    /// (new, demo, open, recover, close), never on an ordinary edit. Frontends compare it with
+    /// `Arc::ptr_eq` to drop per-document state (Script selections, edits and clipboards).
+    pub project_instance: Arc<()>,
     pub history: History,
     pub revision: u64,
     pub saved_revision: u64,
@@ -875,6 +882,7 @@ impl Session {
         Self {
             project: Arc::new(Project::new("Untitled")),
             document_epoch: 0,
+            project_instance: Arc::new(()),
             history: History { limit: 200, ..Default::default() },
             revision: 1,
             saved_revision: 1,

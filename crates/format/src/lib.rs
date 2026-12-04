@@ -589,7 +589,7 @@ mod tests {
 
     #[test]
     fn damaged_script_ids_are_rejected_and_missing_links_are_unbound_on_load() {
-        use filmcraft_project::{ItemId, ItemKind, Label, ScriptDocument, ScriptSlate, ScriptSlateId, ScriptTake, ScriptTakeId};
+        use filmcraft_project::{ItemId, ItemKind, Label, ScriptColor, ScriptDocument, ScriptSlate, ScriptSlateId, ScriptTake, ScriptTakeId};
         use std::sync::Arc;
         let mut p = Project::new("script validation");
         let doc = ScriptDocument::from_text("one\ntwo").unwrap();
@@ -609,13 +609,17 @@ mod tests {
         doc.slates.push(ScriptSlate {
             id: ScriptSlateId(3),
             name: "setup".into(),
+            thumbnail_line: None,
+            thumbnail_x: None,
             takes: vec![ScriptTake {
                 id: ScriptTakeId(4),
                 source: Some(ItemId(999)),
                 source_name: "gone".into(),
                 start_line: first,
                 end_line: second,
-                color: Label::Blue,
+                thumbnail_time: None,
+                color: ScriptColor::Blue,
+                line_colors: vec![],
                 offscreen_lines: vec![],
                 marks: vec![],
                 source_identity: None,

@@ -6,6 +6,17 @@ use filmcraft_time::{FrameRate, Tick, parse_timecode};
 use crate::icons::{self, Icon};
 use crate::theme::Tokens;
 
+/// Give `response` an accessible name when its widget did not set one (a bare text field).
+pub fn accessible_name(response: Response, name: impl Into<String>) -> Response {
+    let name = name.into();
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        if node.label().is_none_or(|label| label.trim().is_empty()) {
+            node.set_label(name);
+        }
+    });
+    response
+}
+
 /// Premiere "hot text": a blue number you drag horizontally to scrub, click to type a number or a
 /// calculation ([`crate::calc`]).
 /// Returns (response, Some(new value) when changed).
