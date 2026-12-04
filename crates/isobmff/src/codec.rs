@@ -263,10 +263,20 @@ pub struct AvcConfig {
 }
 
 impl AvcConfig {
-    /// Build from parameter sets (NAL units without start codes); profile/level taken from the first SPS.
+    /// Build from parameter sets (NAL units without start codes); profile, compatibility and level
+    /// from the first SPS. For every profile but Baseline, Main and Extended (66, 77, 88) the record
+    /// ends with the chroma format and bit depths of that SPS and no SPS extensions (ISO/IEC
+    /// 14496-15 §5.3.3.1), as `filmcraft-h264enc` and ffmpeg write it; without them (an SPS that
+    /// does not read, or a value the record cannot hold) it ends after the PPS list, as before.
     pub fn new(sps: Vec<Vec<u8>>, pps: Vec<Vec<u8>>, length_size: u8) -> Self {
         let (profile, compatibility, level) = sps.first().filter(|s| s.len() >= 4).map(|s| (s[1], s[2], s[3])).unwrap_or((0, 0, 0));
-        AvcConfig { profile, compatibility, level, length_size, sps, pps, ext: Vec::new() }
+        let ext = match sps.first().and_then(|s| avc_sps_format(s)) {
+            Some((chroma, luma, chroma_depth)) if !matches!(profile, 66 | 77 | 88) => {
+                vec![0xFC | chroma, 0xF8 | (luma - 8), 0xF8 | (chroma_depth - 8), 0]
+            }
+            _ => Vec::new(),
+        };
+        AvcConfig { profile, compatibility, level, length_size, sps, pps, ext }
     }
 
     pub fn parse(data: &[u8]) -> Result<Self> {
@@ -311,6 +321,40 @@ impl AvcConfig {
         b.bytes(&self.ext);
         b.buf
     }
+}
+
+/// Whether an H.264 SPS of `profile_idc` carries `chroma_format_idc` and the bit depths (H.264
+/// 7.3.2.1.1; 144 is the High 4:4:4 profile of the 2005 edition, which ISO/IEC 14496-15 lists).
+fn avc_sps_has_chroma_info(profile_idc: u8) -> bool {
+    matches!(profile_idc, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135 | 144)
+}
+
+/// The (chroma_format_idc, bit_depth_luma, bit_depth_chroma) of the H.264 SPS NAL unit `nal` (its
+/// header byte, then its payload with emulation prevention bytes): 4:2:0 at 8 bits for a profile
+/// whose SPS does not say. `None` when `nal` is no SPS, ends early, or names a chroma format or a
+/// bit depth an `avcC` record cannot hold (above 3, outside 8 to 15).
+pub fn avc_sps_format(nal: &[u8]) -> Option<(u8, u8, u8)> {
+    if nal.first()? & 0x1F != 7 {
+        return None;
+    }
+    let rbsp = filmcraft_bitstream::unescape_rbsp(nal.get(1..)?);
+    let mut r = BitReader::new(&rbsp);
+    let profile_idc = r.read_bits(8).ok()? as u8;
+    r.read_bits(16).ok()?; // constraint flags, level_idc
+    r.read_ue().ok()?; // seq_parameter_set_id
+    if !avc_sps_has_chroma_info(profile_idc) {
+        return Some((1, 8, 8));
+    }
+    let chroma = r.read_ue().ok()?;
+    if chroma == 3 {
+        r.read_bit().ok()?; // separate_colour_plane_flag
+    }
+    let luma = r.read_ue_plus(8).ok()?;
+    let chroma_depth = r.read_ue_plus(8).ok()?;
+    if chroma > 3 || !(8..=15).contains(&luma) || !(8..=15).contains(&chroma_depth) {
+        return None;
+    }
+    Some((chroma as u8, luma as u8, chroma_depth as u8))
 }
 
 /// One NAL array of an `hvcC` record.
@@ -1958,6 +2002,72 @@ mod tests {
         b.buf[..4].copy_from_slice(&len);
         let bx = crate::bytes::boxes(&b.buf).next().unwrap().unwrap();
         assert!(parse_sample_entry(bx.kind, bx.payload, FourCc(*b"vide"), true).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod avcc_from_parameter_sets_tests {
+    use super::*;
+    use filmcraft_bitstream::{BitWriter, escape_rbsp};
+
+    /// An SPS NAL unit of `profile_idc` that says `chroma` and the bit depths (when the profile
+    /// carries them), then a few more fields.
+    fn sps(profile_idc: u8, chroma: u32, luma_minus8: u32, chroma_minus8: u32) -> Vec<u8> {
+        let mut w = BitWriter::new();
+        w.write_bits(u32::from(profile_idc), 8);
+        w.write_bits(0, 8); // constraint flags
+        w.write_bits(40, 8); // level_idc
+        w.write_ue(0); // seq_parameter_set_id
+        if avc_sps_has_chroma_info(profile_idc) {
+            w.write_ue(chroma);
+            if chroma == 3 {
+                w.write_bit(false);
+            }
+            w.write_ue(luma_minus8);
+            w.write_ue(chroma_minus8);
+            w.write_bit(false); // qpprime_y_zero_transform_bypass_flag
+            w.write_bit(false); // seq_scaling_matrix_present_flag
+        }
+        w.write_ue(0); // log2_max_frame_num_minus4
+        w.rbsp_trailing();
+        let mut nal = vec![0x67];
+        nal.extend(escape_rbsp(&w.finish()));
+        nal
+    }
+
+    fn ext(profile_idc: u8, chroma: u32, luma_minus8: u32, chroma_minus8: u32) -> Vec<u8> {
+        AvcConfig::new(vec![sps(profile_idc, chroma, luma_minus8, chroma_minus8)], vec![vec![0x68, 0xEB]], 4).ext
+    }
+
+    /// High-family records end with the chroma format and bit depths of their SPS; Baseline, Main
+    /// and Extended records do not; the record reads back unchanged.
+    #[test]
+    fn high_profile_records_carry_chroma_format_and_bit_depths() {
+        assert_eq!(ext(100, 1, 0, 0), [0xFD, 0xF8, 0xF8, 0]);
+        assert_eq!(ext(110, 1, 2, 2), [0xFD, 0xFA, 0xFA, 0]);
+        assert_eq!(ext(122, 2, 2, 2), [0xFE, 0xFA, 0xFA, 0]);
+        assert_eq!(ext(244, 3, 4, 4), [0xFF, 0xFC, 0xFC, 0]);
+        for profile in [66, 77, 88] {
+            assert!(ext(profile, 1, 0, 0).is_empty(), "profile {profile}");
+        }
+        let cfg = AvcConfig::new(vec![sps(110, 1, 2, 2)], vec![vec![0x68, 0xEB]], 4);
+        assert_eq!(AvcConfig::parse(&cfg.to_bytes()).unwrap(), cfg);
+    }
+
+    /// An SPS that does not read, or says what a record cannot hold, leaves the record as it was
+    /// built before: no extension, never a panic.
+    #[test]
+    fn unreadable_or_out_of_range_sps_gives_no_extension() {
+        // chroma format 4, a 17-bit luma depth
+        assert!(ext(100, 4, 0, 0).is_empty());
+        assert!(ext(100, 1, 9, 0).is_empty());
+        let whole = sps(100, 1, 0, 0);
+        for n in 0..whole.len() {
+            let cut = AvcConfig::new(vec![whole[..n].to_vec()], vec![], 4);
+            assert!(cut.ext.is_empty() || n >= 5, "{n} bytes");
+        }
+        assert!(AvcConfig::new(vec![vec![0x68, 100, 0, 40, 0xFF]], vec![], 4).ext.is_empty(), "a PPS is no SPS");
+        assert!(AvcConfig::new(vec![], vec![], 4).ext.is_empty());
     }
 }
 

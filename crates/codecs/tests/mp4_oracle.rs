@@ -538,3 +538,33 @@ fn dolby_vision_entries_play_their_base_layer() {
     let e = s.video_frame(filmcraft_media::FrameRequest::full(filmcraft_time::Tick::ZERO)).map(|_| ()).unwrap_err();
     assert!(e.to_string().contains("Dolby Vision"), "{e}");
 }
+
+/// The `avcC` record the hardware exports build from their encoder's SPS and PPS
+/// (`AvcConfig::new`: VideoToolbox, NVENC) is the record ffmpeg writes for the same parameter
+/// sets, High-profile chroma format and bit depths included (craft-libs b1c4c232a6).
+#[test]
+fn avcc_built_from_parameter_sets_matches_ffmpeg() {
+    let ff = filmcraft_testkit::require_ffmpeg!();
+    let src = "testsrc2=size=64x64:rate=10:duration=0.3";
+    for (name, pix_fmt, profile) in [
+        ("avcc_high.mp4", "yuv420p", 100u8),
+        ("avcc_high10.mp4", "yuv420p10le", 110),
+        ("avcc_high422.mp4", "yuv422p", 122),
+        ("avcc_high444.mp4", "yuv444p", 244),
+        ("avcc_main.mp4", "yuv420p", 77),
+    ] {
+        let mut args = vec!["-f", "lavfi", "-i", src, "-c:v", "libx264", "-pix_fmt", pix_fmt];
+        if profile == 77 {
+            args.extend(["-profile:v", "main"]);
+        }
+        let f = fixture(&ff, name, &args).unwrap_or_else(|| panic!("could not write {name}"));
+        let data = bytes(&f);
+        let file = filmcraft_isobmff::open(&*data).unwrap();
+        let entry = file.tracks.iter().find_map(|t| t.entries.first().filter(|e| matches!(e.codec, filmcraft_isobmff::CodecConfig::Avc(_)))).unwrap();
+        let filmcraft_isobmff::CodecConfig::Avc(written) = &entry.codec else { unreachable!() };
+        assert_eq!(written.profile, profile, "{name}");
+        let built = filmcraft_isobmff::AvcConfig::new(written.sps.clone(), written.pps.clone(), written.length_size);
+        assert_eq!(built.to_bytes(), written.to_bytes(), "{name}");
+        assert_eq!(built.ext.is_empty(), profile == 77, "{name}");
+    }
+}

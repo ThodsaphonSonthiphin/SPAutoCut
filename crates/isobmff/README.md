@@ -53,7 +53,7 @@ Boxes with 64-bit sizes and with size 0 (runs to the end of the file) are suppor
 ### Sample entries → `CodecConfig`
 | Format | Config |
 |---|---|
-| `avc1`/`avc3` + `avcC` | `Avc(AvcConfig)`: profile, level, length size, SPS/PPS, extension bytes |
+| `avc1`/`avc3` + `avcC` | `Avc(AvcConfig)`: profile, level, length size, SPS/PPS, extension bytes (`AvcConfig::new` builds the High-profile chroma format and bit depths from the SPS, as ffmpeg writes them) |
 | `hvc1`/`hev1` + `hvcC` | `Hevc(HevcConfig)`: all header fields plus NAL arrays (`vps()/sps()/pps()`) |
 | `av01` + `av1C` | `Av1(Av1Config)` |
 | Dolby Vision `dvh1`/`dvhe`, `dva1`/`dvav`, `dav1` | the base layer's `Hevc`, `Avc` or `Av1` (the entry keeps its own type) |
