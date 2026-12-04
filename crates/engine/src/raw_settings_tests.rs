@@ -318,11 +318,11 @@ fn saving_current_and_older_projects_preserves_raw_settings() {
     assert_eq!(settings["exposure"], 0.5);
     assert_eq!((settings["temperature"].as_f64(), settings["tint"].as_f64()), (Some(5000.5), Some(-10.25)));
 
-    let older = filmcraft_format::SCHEMA_VERSION - 1;
-    for schema in [older, filmcraft_format::SCHEMA_VERSION] {
+    let older = filmcraft_format::RAW_SCHEMA - 1;
+    for schema in [older, filmcraft_format::RAW_SCHEMA] {
         let path = dir.join(format!("raw-v{schema}.fcproj"));
         source.execute("file.saveCopy", json!({"path": path})).unwrap();
-        if schema < filmcraft_format::SCHEMA_VERSION {
+        if schema < filmcraft_format::RAW_SCHEMA {
             // a document that says it is from the schema before camera raw settings
             let mut document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             document["schema_version"] = json!(schema);
@@ -336,7 +336,7 @@ fn saving_current_and_older_projects_preserves_raw_settings() {
 
         let mut reopened = Session::default();
         let opened = reopened.execute("file.open", json!({"path": path})).unwrap();
-        assert_eq!(opened["schemaVersion"], filmcraft_format::SCHEMA_VERSION);
+        assert_eq!(opened["schemaVersion"], filmcraft_format::RAW_SCHEMA);
         assert_eq!(reopened.execute("media.rawInfo", raw_params.clone()).unwrap()["settings"], settings);
     }
     std::fs::remove_dir_all(dir).unwrap();

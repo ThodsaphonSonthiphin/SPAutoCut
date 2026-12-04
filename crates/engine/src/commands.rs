@@ -2997,7 +2997,10 @@ fn build() -> Vec<CommandSpec> {
             let id = item_p(p, "item")
                 .or(s.state.project_selection.first().copied())
                 .ok_or_else(|| bad("source.open", "need `item` (or a Project panel selection)"))?;
-            s.project.item(id).ok_or_else(|| bad("source.open", "no such item"))?;
+            let source = s.project.item(id).ok_or_else(|| bad("source.open", "no such item"))?;
+            if matches!(source.kind, ItemKind::Script(_)) {
+                return Err(bad("source.open", "Scripts open in the Script panel, not the Source monitor"));
+            }
             s.state.source_item = Some(id);
             // a subclip opens at its In point
             s.state.source_playhead = crate::clip_ops::source_view(s, id).map(|v| v.start).unwrap_or_default();
@@ -3820,6 +3823,13 @@ fn build() -> Vec<CommandSpec> {
                     pr.items.remove(i);
                     pr.root.remove_item(*i);
                 }
+                for it in pr.items.values_mut() {
+                    if let Some(doc) = it.as_script_mut() {
+                        for source in gone.iter().chain(&offlined).chain(&retained_subclips) {
+                            doc.unbind_source(*source);
+                        }
+                    }
+                }
                 let seq_ids: Vec<ItemId> = pr.sequences().map(|q| q.id).collect();
                 for sid in seq_ids {
                     if let Some(q) = pr.sequence_mut(sid) {
@@ -4038,6 +4048,7 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::media_browser::commands());
     v.extend(crate::paste_media::commands());
     v.extend(crate::elements::commands());
+    v.extend(crate::script_commands::commands());
     // Edit ▸ Label ▸ <colour>, Paste Attributes, subclips, Video / Audio Options, Replace With Clip…
     // and their menu order
     crate::clip_ops::apply_layout(&mut v);
@@ -5166,8 +5177,10 @@ fn write_project(s: &mut Session, path: &str, adopt: bool) -> Result<Value> {
     // keeps its own paths
     let stored = crate::doc_path::project_for_document(&s.project, Some(path), |p| s.media.follow(p));
     let bytes = filmcraft_format::encode_with_view(&stored, Some(&view), false);
+    // the schema the file is written in: older builds still open a project without Script items
+    let written = filmcraft_format::schema_for(&stored);
     let mut backup = None;
-    if adopt && s.path.as_deref() == Some(path) && s.loaded_schema < filmcraft_format::SCHEMA_VERSION {
+    if adopt && s.path.as_deref() == Some(path) && s.loaded_schema < written {
         let b = schema_backup_path(path, s.loaded_schema);
         if s.services.read_file(&b).is_err()
             && let Ok(old) = s.services.read_file_bounded(path, filmcraft_format::MAX_PROJECT_BYTES)
@@ -5186,7 +5199,7 @@ fn write_project(s: &mut Session, path: &str, adopt: bool) -> Result<Value> {
         s.previews_follow_path();
         s.note_recent_project();
         s.saved_revision = s.revision;
-        s.loaded_schema = filmcraft_format::SCHEMA_VERSION;
+        s.loaded_schema = written;
     }
     Ok(json!({"path": path, "bytes": bytes.len(), "ms": t0.elapsed().as_secs_f64() * 1000.0, "backup": backup}))
 }
@@ -5235,7 +5248,7 @@ fn open_project(s: &mut Session, path: &str) -> Result<Value> {
     let path = &crate::export_tools::expand_home(path);
     let bytes = s.services.read_file_bounded(path, filmcraft_format::MAX_PROJECT_BYTES).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     let loaded = filmcraft_format::decode(&bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
-    let (from, migrated) = (loaded.schema_version, loaded.migrated());
+    let (from, migrated, to) = (loaded.schema_version, loaded.migrated(), filmcraft_format::schema_for(&loaded.project));
     crate::masks::discard_jobs(s);
     install_project(s, loaded.project, Some(path.to_string()), true);
     s.based_on = Some((path.to_string(), crate::autosave::FileStamp::of_bytes(&bytes)));
@@ -5249,7 +5262,7 @@ fn open_project(s: &mut Session, path: &str) -> Result<Value> {
     s.note_recent_project();
     s.loaded_schema = from;
     if migrated {
-        s.toast(format!("Upgraded project from schema v{from} to v{}; the original is kept as a backup when you save", filmcraft_format::SCHEMA_VERSION));
+        s.toast(format!("Upgraded project from schema v{from} to v{to}; the original is kept as a backup when you save"));
     }
     let missing = crate::relink::on_open(s);
     Ok(json!({"path": path, "schemaVersion": from, "migrated": migrated, "missingMedia": missing}))

@@ -6,8 +6,9 @@
 //! { "format": "filmcraft.project", "schema_version": 2, "generator": "FilmCraft 0.1.0", "project": { … } }
 //! ```
 //!
-//! - **Versioning.** [`SCHEMA_VERSION`] is the version this build writes. Older files are upgraded on
-//!   load by a chain of single-step migrations ([`MIGRATIONS`]: v1→v2, v2→v3, …) operating on the
+//! - **Versioning.** [`SCHEMA_VERSION`] is the newest version this build writes; [`schema_for`]
+//!   picks a project's version (optional steps are left out when it doesn't need them). Older files
+//!   are upgraded on load by a chain of single-step migrations ([`MIGRATIONS`]: v1→v2, v2→v3, …) operating on the
 //!   JSON document, so every historical shape only needs one small function. Newer files are refused
 //!   with [`FormatError::TooNew`] instead of being half-read (and later overwritten with data loss).
 //! - **Atomic saves.** [`atomic_write`] writes a temp file in the destination directory, fsyncs it,
@@ -49,7 +50,12 @@
 //!   read the new interpolations and drop the `ease` numbers when saving.
 //! - **v19**: camera raw Source Settings (`Interpretation::raw`: white balance, exposure,
 //!   highlights, demosaic quality, output colour space of DNG / CinemaDNG footage; upstream
-//!   FilmCraft's v18, #1078). No-op step; older builds would drop them when saving.
+//!   FilmCraft's v18, #1078). Optional no-op step: only projects with camera raw settings are
+//!   written as v19 ([`schema_for`]); older builds refuse those rather than drop the settings.
+//! - **v20**: Lined Script Project items (`ItemKind::Script`: lines, linked takes and marks). No-op
+//!   step; older builds must refuse scripts rather than fail to parse them or drop them on save. A
+//!   project without Script items is written below it ([`schema_for`]), so older builds keep
+//!   opening it.
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
@@ -77,11 +83,56 @@ pub type Migration = fn(Value) -> Result<Value, String>;
 /// edit a shipped one.
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10, v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15,
-    v15_to_v16, v16_to_v17, v17_to_v18, v18_to_v19,
+    v15_to_v16, v16_to_v17, v17_to_v18, v18_to_v19, v19_to_v20,
 ];
 
-/// The schema version this build writes (and the newest it reads).
+/// The newest schema version this build reads, and writes when the project needs it.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32 + 1;
+
+/// The schema that first stores camera raw Source Settings (`Interpretation::raw`).
+pub const RAW_SCHEMA: u32 = 19;
+
+/// The schema that first stores Lined Script Project items (`ItemKind::Script`).
+pub const SCRIPT_SCHEMA: u32 = 20;
+
+/// Schema steps that only some projects need: (version, does this project need it?). A project
+/// that needs none of them is written at the version below them, so builds from before the step
+/// keep opening the projects that hold nothing they would refuse. Optional steps are no-op
+/// migrations at the end of the table: a project that needs any later step is written at that
+/// later version.
+const OPTIONAL_STEPS: &[(u32, fn(&Project) -> bool)] = &[(RAW_SCHEMA, has_raw_settings), (SCRIPT_SCHEMA, has_script_items)];
+
+/// A file at `found` reads straight into the model when every step after it is optional (and so
+/// a no-op).
+fn reads_directly(found: u32) -> bool {
+    let mut version = SCHEMA_VERSION;
+    while version > found && version > OLDEST_SCHEMA && OPTIONAL_STEPS.iter().any(|(step, _)| *step == version) {
+        version -= 1;
+    }
+    found == version
+}
+
+fn has_raw_settings(project: &Project) -> bool {
+    project.items.values().any(|item| item.as_media().is_some_and(|media| media.interpret.raw.is_some()))
+}
+
+fn has_script_items(project: &Project) -> bool {
+    project.items.values().any(|item| matches!(item.kind, filmcraft_project::ItemKind::Script(_)))
+}
+
+/// The schema `project` is written in: [`SCHEMA_VERSION`], or the version below the optional
+/// steps it doesn't need ([`RAW_SCHEMA`] only for projects with camera raw settings,
+/// [`SCRIPT_SCHEMA`] only for projects with Script items).
+pub fn schema_for(project: &Project) -> u32 {
+    let mut version = SCHEMA_VERSION;
+    while version > OLDEST_SCHEMA
+        && let Some((_, needed)) = OPTIONAL_STEPS.iter().find(|(step, _)| *step == version)
+        && !needed(project)
+    {
+        version -= 1;
+    }
+    version
+}
 
 /// Oldest schema this build can still upgrade.
 pub const OLDEST_SCHEMA: u32 = 1;
@@ -116,9 +167,10 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    /// True when the file was written in an older schema and upgraded on load.
+    /// True when the file was written in an older schema than this build writes for its project
+    /// ([`schema_for`]) and was upgraded on load.
     pub fn migrated(&self) -> bool {
-        self.schema_version < SCHEMA_VERSION
+        self.schema_version < schema_for(&self.project)
     }
 }
 
@@ -181,7 +233,7 @@ pub fn encode(project: &Project, pretty: bool) -> Vec<u8> {
 /// outside the schema's promises: builds that do not know it ignore it, and it is dropped rather
 /// than migrated when it cannot be read.
 pub fn encode_with_view(project: &Project, view: Option<&ProjectView>, pretty: bool) -> Vec<u8> {
-    let env = EnvelopeOut { format: FORMAT_ID, schema_version: SCHEMA_VERSION, generator: generator(), project, view };
+    let env = EnvelopeOut { format: FORMAT_ID, schema_version: schema_for(project), generator: generator(), project, view };
     let r = if pretty { serde_json::to_vec_pretty(&env) } else { serde_json::to_vec(&env) };
     // Serializing plain data (string keys, finite numbers or null) cannot fail.
     r.unwrap_or_default()
@@ -223,7 +275,7 @@ pub fn decode(bytes: &[u8]) -> Result<Loaded, FormatError> {
         .map_err(|e| if e.is_syntax() || e.is_eof() { FormatError::Corrupt(e.to_string()) } else { FormatError::NotAProject(e.to_string()) })?;
     let found = probe_version(&probe)?;
     check_supported(found)?;
-    if found == SCHEMA_VERSION {
+    if reads_directly(found) {
         // Fast path: deserialize straight into the model.
         let env: EnvelopeIn = serde_json::from_slice(bytes).map_err(|e| FormatError::Corrupt(e.to_string()))?;
         return validate_loaded(env.loaded(found));
@@ -285,6 +337,37 @@ fn validate_loaded(mut loaded: Loaded) -> Result<Loaded, FormatError> {
     for item in loaded.project.sequences() {
         if let filmcraft_project::ItemKind::Sequence(sequence) = &item.kind {
             sequence.check_bounds().map_err(|e| FormatError::Corrupt(format!("sequence `{}`: {e}", item.name)))?;
+        }
+    }
+    for item in loaded.project.items.values() {
+        if let filmcraft_project::ItemKind::Script(doc) = &item.kind {
+            doc.validate().map_err(|e| FormatError::Corrupt(format!("script `{}`: {e}", item.name)))?;
+        }
+    }
+    // A missing linked clip must not make an otherwise sound project impossible to open.
+    let valid_take_sources: std::collections::HashSet<_> = loaded
+        .project
+        .items
+        .keys()
+        .copied()
+        .filter(|source| {
+            loaded.project.item(*source).is_some_and(|linked| match &linked.kind {
+                filmcraft_project::ItemKind::Media(_) => true,
+                filmcraft_project::ItemKind::Subclip { .. } => loaded.project.resolve_media(*source).is_some(),
+                filmcraft_project::ItemKind::Sequence(sequence) => sequence.multicam.is_some(),
+                _ => false,
+            })
+        })
+        .collect();
+    for item in loaded.project.items.values_mut() {
+        let name = item.name.clone();
+        if let Some(doc) = item.as_script_mut() {
+            for take in doc.slates.iter_mut().flat_map(|slate| &mut slate.takes) {
+                if take.source.is_some_and(|source| !valid_take_sources.contains(&source)) {
+                    log::warn!("script `{name}`: take {} lost its source, unlinked", take.id.0);
+                    take.source = None;
+                }
+            }
         }
     }
     // Every new id is `next_id`, read from the file as is. One that lags behind the ids in it (an
@@ -433,8 +516,13 @@ fn v17_to_v18(doc: Value) -> Result<Value, String> {
 }
 
 /// v18 → v19: camera raw Source Settings on media items (`Interpretation::raw`, absent = as the
-/// file says). Existing data needs no change.
+/// file says). Existing data needs no change (optional, [`RAW_SCHEMA`]).
 fn v18_to_v19(doc: Value) -> Result<Value, String> {
+    Ok(doc)
+}
+
+/// v19 → v20: Lined Script Project items. Existing data needs no change.
+fn v19_to_v20(doc: Value) -> Result<Value, String> {
     Ok(doc)
 }
 
@@ -444,7 +532,7 @@ mod tests {
 
     #[test]
     fn schema_version_matches_table() {
-        assert_eq!(SCHEMA_VERSION, 19);
+        assert_eq!(SCHEMA_VERSION, 20);
     }
 
     #[test]
@@ -493,10 +581,55 @@ mod tests {
             let b = encode(&p, pretty);
             let l = decode(&b).unwrap();
             assert_eq!(l.project, p);
-            assert_eq!(l.schema_version, SCHEMA_VERSION);
+            assert_eq!(l.schema_version, schema_for(&p));
             assert!(!l.migrated());
             assert_eq!(l.generator.as_deref(), Some(generator().as_str()));
         }
+    }
+
+    #[test]
+    fn damaged_script_ids_are_rejected_and_missing_links_are_unbound_on_load() {
+        use filmcraft_project::{ItemId, ItemKind, Label, ScriptDocument, ScriptSlate, ScriptSlateId, ScriptTake, ScriptTakeId};
+        use std::sync::Arc;
+        let mut p = Project::new("script validation");
+        let doc = ScriptDocument::from_text("one\ntwo").unwrap();
+        let first = doc.lines[0].id;
+        let second = doc.lines[1].id;
+        let script = p.add_item("dialogue", Label::Blue, ItemKind::Script(Arc::new(doc)), None);
+        assert!(decode(&encode(&p, false)).is_ok());
+        let doc = p.item_mut(script).unwrap().as_script_mut().unwrap();
+        doc.lines[1].id = first;
+        assert!(matches!(decode(&encode(&p, false)), Err(FormatError::Corrupt(_))));
+        let doc = p.item_mut(script).unwrap().as_script_mut().unwrap();
+        doc.lines[1].id = second;
+        doc.next_id = second.0;
+        assert!(matches!(decode(&encode(&p, false)), Err(FormatError::Corrupt(_))));
+        let doc = p.item_mut(script).unwrap().as_script_mut().unwrap();
+        doc.next_id = 5;
+        doc.slates.push(ScriptSlate {
+            id: ScriptSlateId(3),
+            name: "setup".into(),
+            takes: vec![ScriptTake {
+                id: ScriptTakeId(4),
+                source: Some(ItemId(999)),
+                source_name: "gone".into(),
+                start_line: first,
+                end_line: second,
+                color: Label::Blue,
+                offscreen_lines: vec![],
+                marks: vec![],
+                source_identity: None,
+            }],
+        });
+        // Both load repairs must apply together: stale project IDs and missing Script sources.
+        p.next_id = script.0;
+        let repaired = decode(&encode(&p, false)).unwrap();
+        assert!(repaired.project.next_id > script.0);
+        let take = &repaired.project.item(script).unwrap().as_script().unwrap().slates[0].takes[0];
+        assert_eq!(take.source, None);
+        assert_eq!(take.source_name, "gone");
+        p.item_mut(script).unwrap().as_script_mut().unwrap().slates[0].takes[0].source = None;
+        assert!(decode(&encode(&p, false)).is_ok(), "unlinked take slots remain valid");
     }
 
     #[test]
@@ -580,10 +713,93 @@ mod tests {
     #[test]
     fn envelope_has_explicit_schema_version() {
         let v: Value = serde_json::from_slice(&encode(&Project::new("x"), true)).unwrap();
-        assert_eq!(v["schema_version"], SCHEMA_VERSION);
+        assert_eq!(v["schema_version"], schema_for(&Project::new("x")));
         assert_eq!(v["format"], FORMAT_ID);
         assert!(v["project"]["items"].is_object());
         assert!(v["project"].get("version").is_none());
+    }
+
+    /// A project without Script items is written at the schema below the Script step, so builds
+    /// from before Lined Script (AutoCut 0.15.0 reads up to v18) keep opening it; one with a
+    /// Script item is written at the Script schema, which those builds refuse cleanly.
+    #[test]
+    fn only_projects_with_scripts_need_the_script_schema() {
+        use filmcraft_project::{ItemKind, Label, ScriptDocument};
+        let mut p = Project::new("no script");
+        assert_eq!(SCRIPT_SCHEMA, SCHEMA_VERSION, "the optional Script step is the newest");
+        assert_eq!(schema_for(&p), 18, "neither optional step is needed");
+        let plain = encode(&p, false);
+        let v: Value = serde_json::from_slice(&plain).unwrap();
+        assert_eq!(v["schema_version"], 18);
+        let l = decode(&plain).unwrap();
+        assert_eq!((l.schema_version, l.migrated()), (18, false), "a v18 file without scripts is not an upgrade");
+        assert_eq!(l.project, p);
+        // a file from before the Script step still upgrades (and says so)
+        let mut older = v.clone();
+        older["schema_version"] = Value::from(17);
+        assert!(decode(&serde_json::to_vec(&older).unwrap()).unwrap().migrated());
+        let script = p.add_item("Script", Label::Blue, ItemKind::Script(std::sync::Arc::new(ScriptDocument::from_text("one").unwrap())), None);
+        assert_eq!(schema_for(&p), SCRIPT_SCHEMA);
+        let bytes = encode(&p, false);
+        let v: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["schema_version"], SCRIPT_SCHEMA);
+        let l = decode(&bytes).unwrap();
+        assert!(!l.migrated());
+        assert!(l.project.item(script).and_then(|i| i.as_script()).is_some());
+        // a hand-stamped v18 file holding a script still reads, and is an upgrade
+        let mut stamped = v;
+        stamped["schema_version"] = Value::from(18);
+        let l = decode(&serde_json::to_vec(&stamped).unwrap()).unwrap();
+        assert!(l.migrated());
+        assert_eq!(l.project, p);
+        // what an older build sees: a version it refuses with a clear message, not a parse error
+        let e = migrate_with(&MIGRATIONS[..17], serde_json::from_slice(&bytes).unwrap(), SCRIPT_SCHEMA).unwrap_err();
+        assert!(matches!(e, FormatError::TooNew { found: 20, supported: 18 }));
+        assert!(e.to_string().contains("newer version of FilmCraft"), "{e}");
+        assert!(reads_directly(18) && reads_directly(19) && reads_directly(20) && !reads_directly(17));
+    }
+
+    /// Camera raw Source Settings are an optional step too: only a project with them is written
+    /// at [`RAW_SCHEMA`], and one with a script as well at the Script schema above it.
+    #[test]
+    fn only_projects_with_raw_settings_need_the_raw_schema() {
+        use filmcraft_media::raw::RawSettings;
+        use filmcraft_media::{DemoScene, Generator, MediaSource};
+        use filmcraft_project::{ItemKind, Label, ScriptDocument};
+        use filmcraft_project::{MediaClip, MediaRef};
+        let mut p = Project::new("raw");
+        let info = filmcraft_media::generators::GeneratorSource::demo(DemoScene::OceanSunset).info().clone();
+        let clip = MediaClip {
+            media: MediaRef::Generator(Generator::Demo(DemoScene::OceanSunset)),
+            info,
+            interpret: Default::default(),
+            mark_in: None,
+            mark_out: None,
+            markers: vec![],
+            offline: false,
+            proxy: None,
+            identity: None,
+        };
+        let media = p.add_item("clip", Label::Iris, ItemKind::Media(clip), None);
+        assert_eq!(schema_for(&p), 18);
+        p.item_mut(media).and_then(|i| i.as_media_mut()).unwrap().interpret.raw = Some(RawSettings { exposure: 0.5, ..Default::default() });
+        assert_eq!(schema_for(&p), RAW_SCHEMA);
+        let bytes = encode(&p, false);
+        let v: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["schema_version"], RAW_SCHEMA);
+        let l = decode(&bytes).unwrap();
+        assert_eq!((l.schema_version, l.migrated()), (RAW_SCHEMA, false));
+        assert_eq!(l.project, p);
+        // the same project stamped v18 (an older build's view) reads and is an upgrade
+        let mut stamped = v;
+        stamped["schema_version"] = Value::from(18);
+        let l = decode(&serde_json::to_vec(&stamped).unwrap()).unwrap();
+        assert!(l.migrated());
+        assert_eq!(l.project, p);
+        let e = migrate_with(&MIGRATIONS[..17], serde_json::from_slice(&bytes).unwrap(), RAW_SCHEMA).unwrap_err();
+        assert!(matches!(e, FormatError::TooNew { found: 19, supported: 18 }));
+        p.add_item("Script", Label::Blue, ItemKind::Script(std::sync::Arc::new(ScriptDocument::from_text("one").unwrap())), None);
+        assert_eq!(schema_for(&p), SCRIPT_SCHEMA);
     }
 
     #[test]

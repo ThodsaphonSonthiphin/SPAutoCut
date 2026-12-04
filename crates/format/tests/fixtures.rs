@@ -1,6 +1,6 @@
 //! Old project files keep opening: hand-made fixtures of every past schema are upgraded on load.
 
-use filmcraft_format::{FormatError, SCHEMA_VERSION, decode, encode};
+use filmcraft_format::{FormatError, SCHEMA_VERSION, decode, encode, schema_for};
 use filmcraft_project::{ClipId, ItemId, ItemKind, Project};
 use filmcraft_time::Tick;
 
@@ -149,7 +149,7 @@ fn v8_subclip_loads_with_m3_10_defaults() {
     assert!(clip.time_interpolation.is_default() && !clip.hold_filters && clip.field_options.is_none() && clip.source_channels.is_empty());
     // resaved in the current schema, losslessly
     let again = decode(&encode(p, true)).unwrap();
-    assert_eq!(again.schema_version, SCHEMA_VERSION);
+    assert_eq!(again.schema_version, schema_for(p));
     assert_eq!(&again.project, p);
 }
 
@@ -158,7 +158,7 @@ fn upgraded_file_resaves_in_current_schema_losslessly() {
     let old = decode(&fixture("v1-edit.fcproj")).unwrap().project;
     let bytes = encode(&old, true);
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(v["schema_version"], SCHEMA_VERSION);
+    assert_eq!(v["schema_version"], schema_for(&old));
     let again = decode(&bytes).unwrap();
     assert!(!again.migrated());
     assert_eq!(again.project, old);
@@ -287,7 +287,7 @@ fn v11_minimal_loads_without_graphics_design_data() {
     assert!(p.source_graphics.is_empty());
     assert!(p.root.find_bin(filmcraft_project::BinId(1)).is_some());
     let again = decode(&encode(p, true)).unwrap();
-    assert_eq!(again.schema_version, SCHEMA_VERSION);
+    assert_eq!(again.schema_version, schema_for(p));
     const { assert!(SCHEMA_VERSION >= 12) };
     assert_eq!(&again.project, p);
 }
@@ -333,7 +333,7 @@ fn v17_keyframes_load_and_save_unchanged() {
     // written back: the same project, only the schema number moves
     let again = encode(&l.project, false);
     let (mut old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_slice(&bytes).unwrap(), serde_json::from_slice(&again).unwrap());
-    assert_eq!(new["schema_version"], SCHEMA_VERSION);
+    assert_eq!(new["schema_version"], schema_for(&l.project));
     old["schema_version"] = new["schema_version"].clone();
     old["generator"] = new["generator"].clone();
     assert_eq!(old, new);
@@ -373,7 +373,7 @@ fn v10_minimal_loads_with_m3_11_defaults() {
     assert_eq!(p.settings.scratch, Default::default());
     assert!(p.root.find_bin(filmcraft_project::BinId(1)).is_some());
     let again = decode(&encode(p, true)).unwrap();
-    assert_eq!(again.schema_version, SCHEMA_VERSION);
+    assert_eq!(again.schema_version, schema_for(p));
     assert_eq!(&again.project, p);
 }
 
@@ -640,7 +640,7 @@ fn next_id_is_raised_past_autocut_ids() {
 fn v18_dng_item_loads_without_raw_settings() {
     let l = decode(&fixture("v18-dng.fcproj")).unwrap();
     assert_eq!(l.schema_version, 18);
-    assert!(l.migrated());
+    assert!(!l.migrated(), "no raw settings: a v18 project is current");
     let p = &l.project;
     assert_eq!(p.name, "Before Raw Settings");
     let m = p.item(ItemId(1)).and_then(|i| i.as_media()).unwrap();
@@ -648,7 +648,8 @@ fn v18_dng_item_loads_without_raw_settings() {
     assert_eq!(m.interpret.par, Some((1, 1)));
     assert_eq!(m.info.video.as_ref().unwrap().codec, "DNG sequence");
     let again = decode(&encode(p, true)).unwrap();
-    assert_eq!(again.schema_version, SCHEMA_VERSION);
+    assert_eq!(again.schema_version, schema_for(p));
+    assert_eq!(again.schema_version, 18, "no raw settings: written as v18");
     const { assert!(SCHEMA_VERSION >= 19) };
     assert_eq!(&again.project, p);
     // no settings: nothing new is written
@@ -670,6 +671,7 @@ fn raw_settings_roundtrip() {
     p.item_mut(ItemId(1)).and_then(|i| i.as_media_mut()).unwrap().interpret.raw = Some(s);
     let bytes = encode(&p, false);
     let l = decode(&bytes).unwrap();
+    assert_eq!(l.schema_version, filmcraft_format::RAW_SCHEMA);
     assert_eq!(l.project.item(ItemId(1)).and_then(|i| i.as_media()).unwrap().interpret.raw, Some(s));
     let text = String::from_utf8(bytes).unwrap();
     for (from, to) in [("\"exposure\":-0.75", "\"exposure\":\"dark\""), ("\"demosaic\":\"Fast\"", "\"demosaic\":\"Ultra\""), ("\"Custom\"", "\"Daylight\"")] {

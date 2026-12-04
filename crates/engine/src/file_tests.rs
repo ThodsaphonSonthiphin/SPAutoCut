@@ -24,7 +24,7 @@ fn saved_file_is_versioned_and_save_copy_keeps_state() {
     let mut s = demo();
     s.execute("file.saveAs", json!({"path": path})).unwrap();
     let v: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(v["schema_version"], filmcraft_format::SCHEMA_VERSION);
+    assert_eq!(v["schema_version"], filmcraft_format::schema_for(&s.project));
     assert_eq!(v["format"], "filmcraft.project");
     s.execute("sequence.addEdit", json!({"seconds": 1.0})).unwrap();
     assert!(s.is_dirty());
@@ -64,7 +64,7 @@ fn legacy_project_opens_and_first_save_keeps_a_backup() {
     assert!(backup.ends_with("old (schema v1 backup).fcproj"), "{backup}");
     assert_eq!(std::fs::read(&backup).unwrap(), std::fs::read(&fixture).unwrap());
     let v: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(v["schema_version"], filmcraft_format::SCHEMA_VERSION);
+    assert_eq!(v["schema_version"], filmcraft_format::schema_for(&s.project));
     // Second save: no new backup.
     assert!(s.execute("file.save", json!({})).unwrap()["backup"].is_null());
     // A file from the future is refused clearly.
@@ -263,5 +263,35 @@ fn open_demo_project_clears_saved_path_so_save_does_not_overwrite() {
         reopen.project.root.children.iter().any(|e| matches!(e, filmcraft_project::BinEntry::Bin(b) if b.name == "ORIGINAL")),
         "original.fcproj still has the ORIGINAL bin"
     );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A project without Script items is still written as schema 18, so builds from before Lined
+/// Script (AutoCut 0.15.0) keep opening it, and opening it again is no upgrade. Adding a script
+/// writes the Script schema, and the first such save keeps the schema 18 file as a backup.
+#[test]
+fn only_saves_with_scripts_use_the_script_schema_and_back_up_the_older_file() {
+    let d = temp_dir("script-schema");
+    let path = d.join("p.fcproj").to_string_lossy().to_string();
+    let mut s = demo();
+    s.execute("file.saveAs", json!({"path": path})).unwrap();
+    let read = |p: &str| -> Value { serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap() };
+    assert_eq!(read(&path)["schema_version"], 18, "no raw settings or scripts: written as v18");
+    let mut t = Session::default();
+    let r = t.execute("file.open", json!({"path": path})).unwrap();
+    assert_eq!((r["schemaVersion"].as_u64(), r["migrated"].as_bool()), (Some(18), Some(false)));
+    assert!(!t.drain_events().iter().any(|e| matches!(e, Event::Toast { message, .. } if message.contains("Upgraded"))));
+    assert!(t.execute("file.save", json!({})).unwrap()["backup"].is_null(), "a schema 18 project saves as one, with no backup");
+    t.execute("script.importText", json!({"name": "Scene 1", "text": "INT. HOUSE\nHello."})).unwrap();
+    let r = t.execute("file.save", json!({})).unwrap();
+    let backup = r["backup"].as_str().unwrap().to_string();
+    assert!(backup.ends_with("p (schema v18 backup).fcproj"), "{backup}");
+    assert_eq!(read(&backup)["schema_version"], 18);
+    assert_eq!(read(&path)["schema_version"], filmcraft_format::SCRIPT_SCHEMA);
+    assert!(t.execute("file.save", json!({})).unwrap()["backup"].is_null(), "only the first save makes a backup");
+    let mut u = Session::default();
+    let r = u.execute("file.open", json!({"path": path})).unwrap();
+    assert_eq!((r["schemaVersion"].as_u64(), r["migrated"].as_bool()), (Some(u64::from(filmcraft_format::SCRIPT_SCHEMA)), Some(false)));
+    assert_eq!(*u.project, *t.project);
     let _ = std::fs::remove_dir_all(&d);
 }

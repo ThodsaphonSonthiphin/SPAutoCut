@@ -205,6 +205,7 @@ fn check_fragment(m: &Manifest, p: &Project, is: &mut Issues) {
             ItemKind::Sequence(_) if *id == main => {}
             ItemKind::Sequence(_) => is.push(at, "nested and extra sequences are not supported in templates (format version 1)"),
             ItemKind::Subclip { .. } => is.push(at, "subclips are not supported in templates"),
+            ItemKind::Script(_) => is.push(at, "scripts are not supported in templates"),
             ItemKind::Graphic { width, height, rate } | ItemKind::AdjustmentLayer { width, height, rate, .. } => {
                 if let Err(e) = validate_frame_size(*width, *height) {
                     is.push(at.clone(), e);

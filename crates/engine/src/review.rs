@@ -952,6 +952,7 @@ fn kind_name(project: &Project, item: ItemId) -> &'static str {
         Some(ItemKind::Subclip { .. }) => "subclip",
         Some(ItemKind::AdjustmentLayer { .. }) => "adjustment",
         Some(ItemKind::Graphic { .. }) => "graphic",
+        Some(ItemKind::Script(_)) => "script",
         None => "missing",
     }
 }

@@ -15,8 +15,10 @@ writing them is `crates/format` (`filmcraft-format`); the engine's `file.*` comm
 }
 ```
 
-- `schema_version` is the version of the whole document. This build writes
-  `filmcraft_format::SCHEMA_VERSION` and reads every version from 1 up to it.
+- `schema_version` is the version of the whole document. This build reads every version from 1 up
+  to `filmcraft_format::SCHEMA_VERSION` and writes the version the project needs
+  (`filmcraft_format::schema_for`): v18 for a project without camera raw settings or Lined Script
+  items, v19 with raw settings, v20 with a script (see [Optional steps](#optional-steps)).
 - `project` is the serialized `filmcraft_project::Project` (bins, media clips, sequences, tracks,
   clips, effects, keyframes, markers). Media is referenced by path, never embedded.
 - Files are written compact (no indentation). A 2,000-clip project is about 1.4 MB.
@@ -58,7 +60,8 @@ writing them is `crates/format` (`filmcraft-format`); the engine's `file.*` comm
 | 16 | | motion tracks (`Project::motion_tracks`); no-op step |
 | 17 | | the taste profile (`Project::taste`); no-op step |
 | 18 | PX5.1 | keyframe eases: the `Spring`, `Steps`, `Wiggle` and `Custom` interpolations and a keyframe's optional `ease` (`spring`, `steps`, `wiggle`, `curve`, `perceptual`); older keyframes have no `ease` and load and save unchanged; no-op step |
-| 19 | AV213 | camera raw Source Settings on media items (`Interpretation::raw`: white balance, exposure, highlights, demosaic quality, output colour space; upstream FilmCraft's schema 18); absent = as the file says; no-op step |
+| 19 | AV213 | camera raw Source Settings on media items (`Interpretation::raw`: white balance, exposure, highlights, demosaic quality, output colour space; upstream FilmCraft's schema 18); absent = as the file says; an optional no-op step: only projects with raw settings are written as v19 |
+| 20 | AV215 | Script Project items (`ItemKind::Script`: lines with scene, page and screenplay element, setups with thumbnails and outline colours, linked takes with coverage, row colours, offscreen passages and source-frame marks); an optional no-op step: only projects with a Script item are written as v20 |
 
 ### Migrations
 
@@ -77,6 +80,19 @@ But when new data would make the file unreadable to an older build (a new enum v
 `ItemKind::Graphic`, a new required shape), bump the schema with a no-op step so older builds refuse
 the file with the message below instead of failing with a parse error. Do the same when an older
 build would load the file but silently drop new fields on its next save.
+
+### Optional steps
+
+A step can be optional: only projects holding the new data need it. A project that doesn't is
+written at the version below the step, so older builds keep opening it. v19 (camera raw Source
+Settings) and v20 (Lined Script) are optional: a project with neither is written as v18, which
+AutoCut 0.15.0 still opens; one with raw settings is written as v19, and one with a Script item as
+v20, which older builds refuse with the message under [Newer files](#newer-files) instead of
+failing to parse it or dropping the new data on save. Optional steps are no-op migrations at the
+end of the table (`filmcraft_format::OPTIONAL_STEPS`): a project that needs any later step is
+written at that later version. A v18 file opened by this build is not an upgrade unless it holds
+raw settings or a script; the first save that writes a newer schema over a v18 file keeps the v18
+file as a backup, as below.
 
 When you open an older file FilmCraft says so ("Upgraded project from schema v1 to v2"). The file
 on disk is unchanged until you save. The **first save over it** keeps the original next to it as
