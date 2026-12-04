@@ -246,6 +246,16 @@ impl F5 {
         Ok(audio)
     }
 
+    /// `audio` (mono 24 kHz) through the mel and the vocoder alone, no generation: what the
+    /// vocoder does to real speech (a measurement: its share of a reading's artefacts).
+    pub fn revocode(&self, audio: &[f32]) -> R<Vec<f32>> {
+        if audio.len() < HOP * 4 || audio.len() > RATE as usize * 60 || audio.iter().any(|v| !v.is_finite()) {
+            return Err(TtsError::Invalid("the vocoder takes up to a minute of finite audio".into()));
+        }
+        let (mel, frames) = mel::mel(audio, &self.fb);
+        self.vocos.decode(&mel, frames)
+    }
+
     /// Flow-matching sampling of `duration` frames from `noise` (`[duration][MELS]`): the whole
     /// mel, the reference's frames put back. `trace(step, y)` sees the state after each step.
     #[allow(clippy::too_many_arguments)]

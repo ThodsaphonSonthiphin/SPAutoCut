@@ -68,8 +68,14 @@ pub fn voice_identity(id: &str, models_dir: Option<&Path>) -> Option<String> {
 /// Version of the Malayalam front end (`crate::malayalam`) and voice: bumped when either reads
 /// the same script differently, so old Malayalam entries miss. 3 (2026-10-20): the reference's
 /// Malayalam words reach IndicF5 intact (they lost every virama before, which garbled the start
-/// of every utterance) and the sentence-start fixes of `crate::clone::Reading`.
-pub const MALAYALAM_VERSION: u32 = 3;
+/// of every utterance) and the sentence-start fixes of `crate::clone::Reading`. 4 (2026-12-04):
+/// long silences shortened, the edges trimmed and the pitch steadied (`Reading::default`); the
+/// reading before it (`Reading::before_steady`, chosen with `FILMCRAFT_ML_READING=old`) keeps
+/// [`MALAYALAM_OLD_VERSION`], so its cached readings are found again, and a named reading
+/// (`natural`) has its name in the key.
+pub const MALAYALAM_VERSION: u32 = 4;
+/// The version the readings before 2026-12-04 were cached under.
+pub const MALAYALAM_OLD_VERSION: u32 = 3;
 
 /// [`voice_identity`] of the voice `id` speaking `language`: English is exactly
 /// [`voice_identity`] (so English entries keep their keys); Malayalam is the cloned voice's
@@ -106,6 +112,17 @@ fn malayalam_reading(_id: &str, _models_dir: &Path, _text: &str, _params: &Param
     None
 }
 
+/// The cache version of Malayalam read as `reading`: the reading before 2026-12-04 keeps the
+/// version its entries were written under, another named reading adds its name.
+#[cfg(feature = "kokoro")]
+pub(crate) fn malayalam_version(reading: &crate::clone::Reading) -> String {
+    match reading.name() {
+        Some("old") => MALAYALAM_OLD_VERSION.to_string(),
+        Some(name) => format!("{MALAYALAM_VERSION} {name}"),
+        None => MALAYALAM_VERSION.to_string(),
+    }
+}
+
 #[cfg(feature = "kokoro")]
 fn malayalam_identity(id: &str, models_dir: &Path) -> Option<String> {
     let voices = crate::clone::voices_dir(models_dir);
@@ -113,8 +130,9 @@ fn malayalam_identity(id: &str, models_dir: &Path) -> Option<String> {
     let r = crate::clone::cross_reference(models_dir, id).ok()??;
     let mut h = Sha256::new();
     h.update(r.transcript.as_bytes());
+    let version = malayalam_version(&crate::clone::Reading::in_use());
     Some(format!(
-        "{}|clone v{}|created {}|sample {}|indicf5 ref {} {}|{}|{} v{MALAYALAM_VERSION}",
+        "{}|clone v{}|created {}|sample {}|indicf5 ref {} {}|{}|{} v{version}",
         p.id,
         p.version,
         p.created,

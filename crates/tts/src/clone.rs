@@ -1402,7 +1402,41 @@ pub struct Reading {
     /// ([`crate::styles::gap_ms`]); else 250 ms after every utterance, a pause marker too (how the
     /// voice read before 2026-10-28).
     pub natural_pauses: bool,
+    /// The speaking rate the duration IndicF5 is asked for is held within, syllables a second
+    /// ([`crate::malayalam::syllables`] of the utterance over the seconds the reference's own
+    /// formula gives it — the pace of the clip it continues). [`BRISK_RATE`] is the default;
+    /// [`NATURAL_RATE`] ([`Reading::natural`]) follows the speaker's own pace and only guards
+    /// against an estimate that is far off (a reference in another language, a transcript with
+    /// words that were never said).
+    pub rate: (f64, f64),
+    /// A silence inside an utterance longer than this is shortened to it, ms, and the silence
+    /// IndicF5 leaves before the first word and after the last is cut to [`EDGE_MS`] (0: all
+    /// left as read). IndicF5 now and then waits a second or two between words or before it
+    /// starts; a speaker's own pauses are 0.2–0.5 s.
+    pub max_pause_ms: u32,
+    /// The wobble of each utterance's pitch about its own trend is brought down to the wobble of
+    /// the speaker's own speech in the reference clip (`filmcraft_audio_dsp::prosody::steadying`;
+    /// an utterance that wobbles no more than he does is left exactly as read). The vocoder adds
+    /// about a quarter to a low voice's wobble.
+    pub steady: bool,
 }
+
+/// The speaking rates a Malayalam utterance's duration is held within by default, syllables a
+/// second ("Malayalam read aloud runs about 5–6").
+pub const BRISK_RATE: (f64, f64) = (4.6, 6.0);
+/// The speaker's own pace ([`Reading::natural`]): IndicF5 is given the time the reference's
+/// speaker takes (the measured owner: 3.5 syllables a second with his pauses), within a guard
+/// against estimates that are far off. Measured (`docs/malayalam-narration.md`, "Steadiness,
+/// pronunciation and naturalness"): his pauses and a wider pitch range, and on the readings'
+/// usual seed fewer swallowed words — but on another seed more lost sentence starts, so it is
+/// offered, not the default.
+pub const NATURAL_RATE: (f64, f64) = (3.0, 6.0);
+/// The longest silence left inside an utterance by default, ms.
+pub const MAX_PAUSE_MS: u32 = 500;
+/// The silence left before an utterance's first word and after its last, ms.
+pub const EDGE_MS: u32 = 60;
+/// The environment variable that names the reading in use ([`Reading::in_use`]).
+pub const READING_ENV: &str = "FILMCRAFT_ML_READING";
 
 /// The neutral lead-in measured as `Reading::lead_in` ("ശരി." — "right."): IndicF5 runs it into
 /// the sentence without a pause, so the cut leaves it heard ("ശരി ഇതാണ്…": 11 of 11 first
@@ -1421,11 +1455,55 @@ impl Default for Reading {
             lead_in: None,
             english_transcript: false,
             natural_pauses: true,
+            rate: BRISK_RATE,
+            max_pause_ms: MAX_PAUSE_MS,
+            steady: true,
         }
     }
 }
 
 impl Reading {
+    /// How the voice read from 2026-10-28 until 2026-12-04: silences left as read and the pitch
+    /// not steadied. Kept to measure against, and to go back to.
+    pub fn before_steady() -> Reading {
+        Reading { max_pause_ms: 0, steady: false, ..Reading::default() }
+    }
+
+    /// The default at the speaker's own pace ([`NATURAL_RATE`]).
+    pub fn natural() -> Reading {
+        Reading { rate: NATURAL_RATE, ..Reading::default() }
+    }
+
+    /// The reading by its name: `"old"` is [`Reading::before_steady`], `"natural"`
+    /// [`Reading::natural`], anything else (and nothing) the default.
+    pub fn named(name: Option<&str>) -> Reading {
+        match name.map(|n| n.trim().to_ascii_lowercase()).as_deref() {
+            Some("old") => Reading::before_steady(),
+            Some("natural") => Reading::natural(),
+            _ => Reading::default(),
+        }
+    }
+
+    /// The name [`Reading::named`] knows this reading by (`None`: the default, or one of the
+    /// lab's own).
+    pub fn name(&self) -> Option<&'static str> {
+        if *self == Reading::before_steady() {
+            Some("old")
+        } else if *self == Reading::natural() {
+            Some("natural")
+        } else {
+            None
+        }
+    }
+
+    /// How cloned voices read Malayalam in this process: the default, or as [`READING_ENV`]
+    /// names it — `old`, the reading before 2026-12-04 (the way back; its readings keep the
+    /// narration-cache keys they had), or `natural`, the speaker's own pace (cached under its
+    /// own keys).
+    pub fn in_use() -> Reading {
+        Reading::named(std::env::var(READING_ENV).ok().as_deref())
+    }
+
     /// How the voice read before the sentence-start fix (2026-10-20): before/after comparisons.
     pub fn before_fix() -> Reading {
         Reading {
@@ -1438,6 +1516,9 @@ impl Reading {
             lead_in: None,
             english_transcript: true,
             natural_pauses: false,
+            rate: BRISK_RATE,
+            max_pause_ms: 0,
+            steady: false,
         }
     }
 
@@ -1468,6 +1549,13 @@ impl Reading {
         }
         if self.lead_in.as_ref().is_some_and(|l| l.chars().count() > 80) {
             return Err(TtsError::Invalid("a lead-in is a few words".into()));
+        }
+        let (lo, hi) = self.rate;
+        if !(lo.is_finite() && hi.is_finite() && lo >= 0.5 && lo <= hi && hi <= 30.0) {
+            return Err(TtsError::Invalid("the speaking rate held is 0.5–30 syllables a second, the lowest first".into()));
+        }
+        if self.max_pause_ms != 0 && !(100..=5000).contains(&self.max_pause_ms) {
+            return Err(TtsError::Invalid("the longest pause left is 100–5000 ms (0: as read)".into()));
         }
         Ok(())
     }
@@ -1527,17 +1615,19 @@ mod malayalam_voice {
     /// duration comes from the transcript's characters per second; across languages, and with a
     /// transcript the speech model got wrong, that can be far off (measured on the test lines:
     /// 4.0–4.2 after a 7.6 s clip, 7.3–7.5 when Whisper added a phrase that was never said).
-    pub(crate) const SYLLABLE_RATE: (f64, f64) = (4.6, 6.0);
-
-    /// The speed that brings `text`, at `seconds` by the reference's formula, within
-    /// [`SYLLABLE_RATE`] (1 when it is).
-    pub(crate) fn rate_correction(text: &str, seconds: f64) -> f64 {
+    /// The speed that brings `text`, at `seconds` by the reference's formula, within `held`
+    /// syllables a second (1 when it is, and for a range that is not one).
+    pub(crate) fn rate_correction(text: &str, seconds: f64, held: (f64, f64)) -> f64 {
         let syl = crate::malayalam::syllables(text) as f64;
         if syl < 4.0 || !(seconds.is_finite() && seconds > 0.05) {
             return 1.0;
         }
         let rate = syl / seconds;
-        (rate.clamp(SYLLABLE_RATE.0, SYLLABLE_RATE.1) / rate).clamp(0.5, 2.0)
+        let (lo, hi) = held;
+        if !(lo.is_finite() && hi.is_finite() && lo > 0.0 && lo <= hi) {
+            return 1.0;
+        }
+        (rate.clamp(lo, hi) / rate).clamp(0.5, 2.0)
     }
 
     /// The release in `models_dir`, loaded once and shared.
@@ -1576,6 +1666,91 @@ mod malayalam_voice {
         }
         let n = crate::malayalam::normalize(transcript);
         Ok(n.text.split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
+    /// `x` (an utterance, mono at `rate`) with every silence between its words that is longer than
+    /// `max_ms` shortened to it: the middle of the silence is taken out and the two sides are
+    /// cross-faded over 8 ms, so each word keeps its own start and end. The silence before the
+    /// first word and after the last is cut to [`EDGE_MS`] (faded over 5 ms): IndicF5 leaves up
+    /// to a second or two there, too quiet for a listener and too loud for the silence trim
+    /// (the vocoder's floor). Silence is what the strict check's signal scan calls it (20 ms
+    /// frames more than 35 dB under the loud speech). Audio it cannot judge (empty, silent, not
+    /// finite) comes back as it is.
+    pub(crate) fn cap_pauses(x: &[f32], rate: u32, max_ms: u32) -> Vec<f32> {
+        const FRAME_S: f64 = 0.02;
+        const SILENCE_DB: f64 = 35.0;
+        let n = ((f64::from(rate) * FRAME_S) as usize).max(1);
+        if max_ms == 0 || rate == 0 || x.len() < 4 * n || x.iter().any(|v| !v.is_finite()) {
+            return x.to_vec();
+        }
+        let levels: Vec<f64> =
+            x.chunks(n).map(|c| 10.0 * (c.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>() / c.len().max(1) as f64 + 1e-12).log10()).collect();
+        let mut sorted = levels.clone();
+        sorted.sort_by(f64::total_cmp);
+        let loud = sorted.get(sorted.len() * 95 / 100).copied().unwrap_or(-120.0);
+        if loud < -60.0 {
+            return x.to_vec();
+        }
+        let speech = |l: &f64| *l > loud - SILENCE_DB;
+        let (Some(first), Some(last)) = (levels.iter().position(speech), levels.iter().rposition(speech)) else { return x.to_vec() };
+        let keep = ((u64::from(max_ms) * u64::from(rate) / 1000) as usize).max(2 * n);
+        let fade = ((rate as usize * 8) / 1000).max(1);
+        // the silences to shorten: sample ranges to take out (the middle of each)
+        let mut cuts: Vec<(usize, usize)> = Vec::new();
+        let mut start: Option<usize> = None;
+        for i in first..=last {
+            let quiet = levels.get(i).is_some_and(|l| !speech(l));
+            match (quiet, start) {
+                (true, None) => start = Some(i),
+                (false, Some(s)) => {
+                    let (a, b) = (s * n, (i * n).min(x.len()));
+                    if b - a > keep + 2 * fade {
+                        cuts.push((a + keep / 2, b - (keep - keep / 2)));
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        // the edges: what is kept of the silence before the first word and after the last
+        let edge = (u64::from(EDGE_MS) * u64::from(rate) / 1000) as usize;
+        let from = (first * n).saturating_sub(edge);
+        let to = (((last + 1) * n).saturating_add(edge)).min(x.len());
+        if cuts.is_empty() && from == 0 && to == x.len() {
+            return x.to_vec();
+        }
+        let mut out: Vec<f32> = Vec::with_capacity(to - from);
+        let mut at = from;
+        for (a, b) in cuts {
+            // up to the cut, its last `fade` samples blended into the samples before `b`
+            out.extend_from_slice(x.get(at..a).unwrap_or(&[]));
+            let len = out.len();
+            for k in 0..fade.min(len).min(b - a) {
+                let g = (k + 1) as f32 / (fade + 1) as f32;
+                if let (Some(o), Some(v)) = (out.get_mut(len - fade.min(len) + k), x.get(b - fade.min(len) + k)) {
+                    *o = *o * (1.0 - g) + *v * g;
+                }
+            }
+            at = b;
+        }
+        out.extend_from_slice(x.get(at..to).unwrap_or(&[]));
+        // an edge that was cut starts (or ends) from silence
+        let ramp = ((rate as usize * 5) / 1000).max(1).min(out.len() / 2);
+        let len = out.len();
+        for k in 0..ramp {
+            let g = k as f32 / ramp as f32;
+            if from > 0
+                && let Some(v) = out.get_mut(k)
+            {
+                *v *= g;
+            }
+            if to < x.len()
+                && let Some(v) = out.get_mut(len - 1 - k)
+            {
+                *v *= g;
+            }
+        }
+        out
     }
 
     /// The quietest `secs` of `x` (20 ms frames): the clip's room tone.
@@ -1623,13 +1798,46 @@ mod malayalam_voice {
     /// semitones over its last voiced half second, its stressed syllables lifted `emphasis_db`.
     /// Audio the reshaping cannot take (too short, no voicing) is left as read: a reading is never
     /// lost to it.
+    #[cfg(test)]
     pub(crate) fn reshape(x: &[f32], rate: u32, range: f64, question_rise: f64, emphasis_db: f64) -> Vec<f32> {
+        reshape_steadied(x, rate, range, question_rise, emphasis_db, None)
+    }
+
+    /// The wobble of a speaker's pitch when it cannot be measured, cents (the measured owner's
+    /// clips: 25–29), and the range a measured one is kept within.
+    pub(crate) const OWN_WOBBLE_CENTS: f64 = 27.0;
+    const OWN_WOBBLE_RANGE: (f64, f64) = (18.0, 40.0);
+
+    /// The wobble of the pitch in `clip` (the speaker's own speech), cents: what the voice's
+    /// readings are steadied to.
+    pub(crate) fn own_wobble(clip: &[f32], rate: u32) -> f64 {
         use filmcraft_audio_dsp::prosody;
-        let shape = prosody::Shape { range, question_rise, emphasis_db, ..Default::default() };
-        prosody::reshape(x, rate, &shape, &prosody::PitchSettings::default())
+        prosody::track(clip, rate, &prosody::PitchSettings::default())
             .ok()
-            .filter(|y| y.len() == x.len() && y.iter().all(|v| v.is_finite()))
-            .unwrap_or_else(|| x.to_vec())
+            .map(|t| prosody::wobble_cents(&t))
+            .filter(|w| w.is_finite() && *w > 0.0)
+            .map_or(OWN_WOBBLE_CENTS, |w| w.clamp(OWN_WOBBLE_RANGE.0, OWN_WOBBLE_RANGE.1))
+    }
+
+    /// [`reshape`], and with `steady_to` the wobble of the pitch brought down to that many cents
+    /// in the same pass (an utterance under it, with nothing else to reshape, comes back bit for
+    /// bit).
+    pub(crate) fn reshape_steadied(x: &[f32], rate: u32, range: f64, question_rise: f64, emphasis_db: f64, steady_to: Option<f64>) -> Vec<f32> {
+        use filmcraft_audio_dsp::prosody;
+        let settings = prosody::PitchSettings::default();
+        let Ok(t) = prosody::track(x, rate, &settings) else { return x.to_vec() };
+        let steady = steady_to.map_or(0.0, |target| prosody::steadying(prosody::wobble_cents(&t), target));
+        let shape = prosody::Shape { range, question_rise, steady, ..Default::default() };
+        if shape.check().is_err() || (shape.is_neutral() && emphasis_db <= 0.0) {
+            return x.to_vec();
+        }
+        // the emphasis is the reshaper's own second step: only when there is one to make
+        let shaped = if emphasis_db > 0.0 {
+            prosody::reshape(x, rate, &prosody::Shape { emphasis_db, ..shape }, &settings)
+        } else {
+            prosody::psola(x, rate, &t, &prosody::shape_ratios(&t, &shape))
+        };
+        shaped.ok().filter(|y| y.len() == x.len() && y.iter().all(|v| v.is_finite())).unwrap_or_else(|| x.to_vec())
     }
 
     /// The main reference's clip at IndicF5's rate.
@@ -1660,20 +1868,21 @@ mod malayalam_voice {
     }
 
     pub(super) fn load(profile: Profile, models_dir: &Path) -> Result<Box<dyn Voice>, TtsError> {
-        Ok(Box::new(load_with(profile, models_dir, Reading::default())?))
+        Ok(Box::new(load_with(profile, models_dir, Reading::in_use())?))
     }
 
     /// A Malayalam voice from a clip and its words (the voice lab's audition), read as
-    /// [`Reading::default`].
+    /// [`Reading::in_use`].
     pub(super) fn from_clip(models_dir: &Path, clip: &[f32], rate: u32, words: &str, gender: Gender) -> Result<Box<dyn Voice>, TtsError> {
-        let reading = Reading::default();
+        let reading = Reading::in_use();
         let m = model(models_dir)?;
         let mut x = filmcraft_audio_dsp::resample::resample_sinc(clip, rate, f5::RATE);
         let pause = tail(&x, f5::RATE, reading.tail_ms, reading.room_tone);
         x.extend(pause);
         let room = room_tone(&x, f5::RATE, ROOM_SECONDS);
+        let own_wobble = own_wobble(&x, f5::RATE);
         let reference = Arc::new(m.reference(&x, &reference_words(words, reading.english_transcript)?)?);
-        Ok(Box::new(MalayalamVoice { gender, model: m, reference, reading, styles: Vec::new(), room }))
+        Ok(Box::new(MalayalamVoice { gender, model: m, reference, reading, styles: Vec::new(), room, own_wobble }))
     }
 
     pub(super) fn load_with(profile: Profile, models_dir: &Path, reading: Reading) -> Result<MalayalamVoice, TtsError> {
@@ -1687,8 +1896,9 @@ mod malayalam_voice {
         for (style, sr) in style_references(models_dir, &profile.id)? {
             styles.push((style, reference(&profile, &sr, &m, models_dir, &reading)?));
         }
-        let room = room_tone(&clip_audio(models_dir, &r)?, f5::RATE, ROOM_SECONDS);
-        Ok(MalayalamVoice { gender: gender(&profile), model: m, reference: main, reading, styles, room })
+        let clip = clip_audio(models_dir, &r)?;
+        let room = room_tone(&clip, f5::RATE, ROOM_SECONDS);
+        Ok(MalayalamVoice { gender: gender(&profile), model: m, reference: main, reading, styles, room, own_wobble: own_wobble(&clip, f5::RATE) })
     }
 
     /// The references a reading of `script` in `params` reads after, and how its utterances are
@@ -1697,7 +1907,7 @@ mod malayalam_voice {
     /// plans it, without the model.
     pub(super) fn reading_identity(models_dir: &Path, id: &str, script: &str, params: &Params) -> Result<String, TtsError> {
         params.check()?;
-        let reading = Reading::default();
+        let reading = Reading::in_use();
         let Some(main) = cross_reference(models_dir, id)? else { return Ok(String::new()) };
         let styles = style_references(models_dir, id)?;
         // what one generation after each reference holds (as `Reference::max_chars`)
@@ -1758,6 +1968,8 @@ mod malayalam_voice {
         styles: Vec<(&'static str, Arc<Reference>)>,
         /// The main clip's room tone, for `[breath]` (empty: silence).
         room: Vec<f32>,
+        /// The wobble of the speaker's own pitch in the main clip, cents ([`own_wobble`]).
+        own_wobble: f64,
     }
 
     /// Frames of the lead-in cut, seconds.
@@ -1803,6 +2015,12 @@ mod malayalam_voice {
     impl MalayalamVoice {
         pub fn reading(&self) -> &Reading {
             &self.reading
+        }
+
+        /// `audio` (mono 24 kHz) through IndicF5's mel and vocoder alone ([`F5::revocode`]): the
+        /// vocoder's share of what a reading sounds like, measured on real speech.
+        pub fn revocode(&self, audio: &[f32]) -> Result<Vec<f32>, TtsError> {
+            self.model.revocode(audio)
         }
 
         /// The reference's words as IndicF5 is given them.
@@ -1890,7 +2108,8 @@ mod malayalam_voice {
                 Some(s) => pace * f64::from(s.speed),
                 None => pace,
             };
-            let speed = (pace * rate_correction(&said, self.model.natural_seconds(reference, &said))).clamp(0.25, 4.0);
+            let held = rate_correction(&said, self.model.natural_seconds(reference, &said), reading.rate);
+            let speed = (pace * held).clamp(0.25, 4.0);
             let (cfg, temperature) = sampler.map_or((reading.cfg, 1.0), |s| (s.emphasis, s.temperature));
             let s = f5::Settings { steps: reading.steps, cfg, sway: reading.sway, speed: speed as f32, seed, temperature };
             let a = self.model.speak(reference, &said, &s, &mut |_, _| true)?;
@@ -1899,9 +2118,13 @@ mod malayalam_voice {
                 None => a,
             };
             let a = super::natural::trim_silence(&a, rate).to_vec();
-            // the intonation widened (or narrowed) after synthesis; at 1 the audio is as read
+            let a = if reading.max_pause_ms > 0 { cap_pauses(&a, rate, reading.max_pause_ms) } else { a };
+            // the intonation widened (or narrowed) after synthesis, and the pitch steadied to the
+            // speaker's own wobble, in one pass; with neither to do the audio is as read
+            let steady_to = reading.steady.then_some(self.own_wobble);
             match sampler.and_then(|s| styles::reshaping(s.expressiveness, styles::boundary_after(text) == Boundary::Question)) {
-                Some((range, question_rise, emphasis_db)) => Ok(reshape(&a, rate, range, question_rise, emphasis_db)),
+                Some((range, question_rise, emphasis_db)) => Ok(reshape_steadied(&a, rate, range, question_rise, emphasis_db, steady_to)),
+                None if steady_to.is_some() => Ok(reshape_steadied(&a, rate, 1.0, 0.0, 0.0, steady_to)),
                 None => Ok(a),
             }
         }
@@ -2008,7 +2231,7 @@ mod malayalam_voice {
     #[cfg(test)]
     impl MalayalamVoice {
         pub(crate) fn new(gender: Gender, model: Arc<F5>, reference: Arc<Reference>, reading: Reading) -> MalayalamVoice {
-            MalayalamVoice { gender, model, reference, reading, styles: Vec::new(), room: Vec::new() }
+            MalayalamVoice { gender, model, reference, reading, styles: Vec::new(), room: Vec::new(), own_wobble: OWN_WOBBLE_CENTS }
         }
 
         /// The voice with these style references and room tone.
@@ -3037,7 +3260,9 @@ pub(crate) mod tests {
     #[cfg(feature = "indicf5")]
     #[test]
     fn the_malayalam_speaking_rate_is_held() {
-        use malayalam_voice::{SYLLABLE_RATE, rate_correction};
+        use malayalam_voice::rate_correction;
+        const SYLLABLE_RATE: (f64, f64) = BRISK_RATE;
+        let rate_correction = |text: &str, seconds: f64| rate_correction(text, seconds, SYLLABLE_RATE);
         let line = "ദുബായിൽ നടന്ന ജൈടെക്സിൽ ഈ ആൻഡ്രോയിഡ് ഒരു മനുഷ്യനെപ്പോലെ തന്നെ തോന്നി."; // 26 syllables
         assert_eq!(rate_correction(line, 4.63), 1.0, "5.6 a second is natural");
         assert!((rate_correction(line, 3.48) - SYLLABLE_RATE.1 / (26.0 / 3.48)).abs() < 1e-9, "too fast: slowed");
@@ -3376,6 +3601,122 @@ pub(crate) mod tests {
         assert!(malayalam_voice::tail(&clip, rate, 0, true).is_empty());
         // a clip shorter than the room tone wanted
         assert_eq!(malayalam_voice::room_tone(&[0.1; 10], rate, 0.2).len(), 4800);
+    }
+
+    /// A silence between words longer than the cap is shortened to it; shorter ones, the edges
+    /// and the words themselves are left as read.
+    #[cfg(feature = "indicf5")]
+    #[test]
+    fn long_pauses_inside_an_utterance_are_shortened() {
+        let rate = 24_000u32;
+        let word = |secs: f32, f: f32| -> Vec<f32> { (0..(secs * rate as f32) as usize).map(|i| 0.3 * (i as f32 * f).sin()).collect() };
+        let hiss = |secs: f32| -> Vec<f32> { (0..(secs * rate as f32) as usize).map(|i| 0.0005 * ((i * 7919 % 101) as f32 / 50.0 - 1.0)).collect() };
+        // lead-in silence, a word, a 0.3 s pause, a word, a 1.8 s pause, a word, a trailing silence
+        let mut x = hiss(0.2);
+        x.extend(word(0.5, 0.05));
+        x.extend(hiss(0.3));
+        x.extend(word(0.4, 0.07));
+        x.extend(hiss(1.8));
+        x.extend(word(0.6, 0.06));
+        x.extend(hiss(0.25));
+        let y = malayalam_voice::cap_pauses(&x, rate, 500);
+        let took = (x.len() - y.len()) as f64 / f64::from(rate);
+        // the long pause is 0.5 s now, and of the 0.2 s and 0.25 s at the edges 60 ms each are left
+        assert!((took - (1.3 + 0.14 + 0.19)).abs() < 0.08, "{took}");
+        assert!(y.iter().all(|v| v.is_finite()));
+        // the words are as they were: everything from the first word up to the long pause, and
+        // the last word
+        let lead = (0.14 * rate as f32) as usize;
+        let (a, b) = ((0.22 * rate as f32) as usize, (1.4 * rate as f32) as usize);
+        let found = (lead.saturating_sub(600)..lead + 600).find(|d| x[a..b] == y[a - d..b - d]);
+        assert!(found.is_some(), "the first words moved earlier by the lead cut, sample for sample");
+        let tail = (0.3 * rate as f32) as usize;
+        let d = x.len() - y.len() - (0.19 * rate as f32) as usize;
+        let w = x.len() - (0.25 * rate as f32) as usize - tail;
+        assert!((d.saturating_sub(600)..d + 600).any(|d| x[w..w + tail - 400] == y[w - d..w - d + tail - 400]));
+        // it starts and ends from silence
+        assert!(y[0].abs() < 1e-6 && y[y.len() - 1].abs() < 1e-3);
+        // no click at the join: no step larger than the words' own
+        let step = |v: &[f32]| v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0f32, f32::max);
+        assert!(step(&y) <= step(&x) + 1e-6);
+        // the strict check's scan no longer finds a dropout
+        assert!(crate::heard::signal(&x, rate).iter().any(|s| s.contains("silence")));
+        assert!(crate::heard::signal(&y, rate).is_empty(), "{:?}", crate::heard::signal(&y, rate));
+        // nothing to shorten: unchanged, bit for bit
+        assert_eq!(malayalam_voice::cap_pauses(&y, rate, 500), y);
+        assert_eq!(malayalam_voice::cap_pauses(&x, rate, 0), x);
+        // a higher cap leaves the pauses and still trims the edges
+        let edges = malayalam_voice::cap_pauses(&x, rate, 2000);
+        assert!(((x.len() - edges.len()) as f64 / f64::from(rate) - 0.33).abs() < 0.08);
+        // hostile audio comes back as it is
+        for odd in [vec![], vec![0.0; 50_000], vec![f32::NAN; 30_000], vec![1.0; 7], word(0.5, 0.05)] {
+            let z = malayalam_voice::cap_pauses(&odd, rate, 500);
+            assert_eq!(z.len(), odd.len());
+        }
+        assert_eq!(malayalam_voice::cap_pauses(&x, 0, 500).len(), x.len());
+        // the readings before 2026-12-04 are still there, and the new ranges are checked
+        let old = Reading::before_steady();
+        assert_eq!((old.rate, old.max_pause_ms, old.steady), (BRISK_RATE, 0, false));
+        assert_eq!((Reading::default().rate, Reading::default().max_pause_ms), (BRISK_RATE, MAX_PAUSE_MS));
+        assert_eq!(Reading { max_pause_ms: MAX_PAUSE_MS, steady: true, ..old.clone() }, Reading::default(), "nothing else changed");
+        assert_eq!(Reading::natural(), Reading { rate: NATURAL_RATE, ..Reading::default() });
+        // the readings by name, and the names back
+        assert_eq!(Reading::named(Some(" Old ")), old);
+        assert_eq!(Reading::named(Some("natural")), Reading::natural());
+        assert_eq!(Reading::named(Some("anything")), Reading::default());
+        assert_eq!(Reading::named(None), Reading::default());
+        assert_eq!((old.name(), Reading::natural().name(), Reading::default().name()), (Some("old"), Some("natural"), None));
+        assert!(Reading { rate: (5.0, 4.0), ..Default::default() }.check().is_err());
+        assert!(Reading { rate: (f64::NAN, 4.0), ..Default::default() }.check().is_err());
+        assert!(Reading { rate: (0.0, 4.0), ..Default::default() }.check().is_err());
+        assert!(Reading { max_pause_ms: 20, ..Default::default() }.check().is_err());
+        assert!(Reading { rate: NATURAL_RATE, max_pause_ms: MAX_PAUSE_MS, ..Default::default() }.check().is_ok());
+    }
+
+    /// A reading whose pitch wobbles more than the speaker's own is steadied to it; one that
+    /// does not is left exactly as read.
+    #[cfg(feature = "indicf5")]
+    #[test]
+    fn the_pitch_is_steadied_to_the_speakers_own_wobble() {
+        use filmcraft_audio_dsp::prosody;
+        let rate = 24_000u32;
+        // a voice at 110 Hz whose pitch flutters 9 times a second by `cents`
+        let voice = |cents: f64| -> Vec<f32> {
+            let mut phase = 0.0f64;
+            (0..2 * rate)
+                .map(|i| {
+                    let t = f64::from(i) / f64::from(rate);
+                    let f = 110.0 * (cents / 1200.0 * (2.0 * std::f64::consts::PI * 9.0 * t).sin()).exp2();
+                    phase += 2.0 * std::f64::consts::PI * f / f64::from(rate);
+                    (0.3 * (1..=20).map(|h| (f64::from(h) * phase).sin() / f64::from(h)).sum::<f64>()) as f32
+                })
+                .collect()
+        };
+        let wobble = |x: &[f32]| prosody::wobble_cents(&prosody::track(x, rate, &prosody::PitchSettings::default()).unwrap());
+        let shaky = voice(70.0);
+        let before = wobble(&shaky);
+        assert!(before > 30.0, "{before}");
+        let steadied = malayalam_voice::reshape_steadied(&shaky, rate, 1.0, 0.0, 0.0, Some(20.0));
+        assert_eq!(steadied.len(), shaky.len());
+        assert!(wobble(&steadied) < 0.75 * before, "{before} → {}", wobble(&steadied));
+        // a reading as steady as the speaker is not touched, bit for bit
+        assert_eq!(malayalam_voice::reshape_steadied(&shaky, rate, 1.0, 0.0, 0.0, Some(before + 5.0)), shaky);
+        assert_eq!(malayalam_voice::reshape_steadied(&shaky, rate, 1.0, 0.0, 0.0, None), shaky);
+        // a style's intonation and the steadying are one pass: the range widens, the wobble does not
+        let both = malayalam_voice::reshape_steadied(&shaky, rate, 1.3, 0.0, 0.9, Some(20.0));
+        assert!(both.len() == shaky.len() && both.iter().all(|v| v.is_finite()));
+        // the speaker's own wobble: measured from his clip, within sane bounds, a default without one
+        let own = malayalam_voice::own_wobble(&voice(30.0), rate);
+        assert!((18.0..=40.0).contains(&own), "{own}");
+        assert_eq!(malayalam_voice::own_wobble(&[0.0; 24_000], rate), malayalam_voice::OWN_WOBBLE_CENTS);
+        assert_eq!(malayalam_voice::own_wobble(&[], rate), malayalam_voice::OWN_WOBBLE_CENTS);
+        assert_eq!(malayalam_voice::own_wobble(&voice(400.0), rate), 40.0, "bounded");
+        // hostile audio comes back as it is
+        for odd in [vec![], vec![0.0; 9000], vec![f32::NAN; 9000], vec![1.0; 3]] {
+            let y = malayalam_voice::reshape_steadied(&odd, rate, 1.0, 0.0, 0.0, Some(20.0));
+            assert_eq!(y.len(), odd.len());
+        }
+        assert!(Reading::default().steady && !Reading::before_steady().steady);
     }
 
     /// A lead-in is cut at the pause after it, wherever the syllables put the boundary.
