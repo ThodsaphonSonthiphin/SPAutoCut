@@ -173,3 +173,11 @@ session is the existing `videotoolbox_encode` wrapper, which gained a forced-key
 and one more call, `sysctlbyname("machdep.cpu.brand_string")` to read the chip's name (how many
 engines it has), both with `// SAFETY:` comments. Each session runs on a thread of its own under
 `catch_unwind`; a session that fails stops the export with its error, as before.
+
+## Addendum (2026-12-05): host RAM for the decoded-frame budget
+
+`filmcraft_platform::register` raises the decoded-frame (GOP cache) budget on machines with more
+RAM: 1 GiB below 14 GiB, 1.5 GiB from 14 GiB, 2.5 GiB from 30 GiB (`memory`, ported from upstream
+FilmCraft #1181). It added no `unsafe`: Linux reads `/proc/meminfo`, macOS runs
+`/usr/sbin/sysctl -n hw.memsize` once at startup (upstream asks Linux only), and other systems keep
+the 1 GiB base budget.

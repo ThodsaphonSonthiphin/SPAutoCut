@@ -41,6 +41,7 @@ pub mod hardware_encode;
 pub mod hybrid;
 #[cfg(target_os = "windows")]
 pub mod media_foundation;
+pub mod memory;
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 pub mod nvdec;
 #[cfg(any(target_os = "windows", all(target_os = "linux", target_pointer_width = "64")))]
@@ -59,6 +60,7 @@ pub mod videotoolbox;
 pub mod videotoolbox_encode;
 
 pub use hybrid::HybridDecoder;
+pub use memory::total_physical_memory;
 
 /// What [`register`] made available.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,10 +71,18 @@ pub enum Availability {
     Unavailable(&'static str),
 }
 
-/// Register the platform's hardware video decoders (call once at startup; repeated calls are
-/// harmless). Streams they do not take, and every stream while hardware decoding is Off, keep
-/// using FilmCraft's own decoders.
+/// Register the platform's hardware video decoders and scale the decoded-frame budget with the
+/// host's RAM (call once at startup; repeated calls are harmless). Streams they do not take, and
+/// every stream while hardware decoding is Off, keep using FilmCraft's own decoders.
 pub fn register() -> Availability {
+    static MEMORY_BUDGET: std::sync::Once = std::sync::Once::new();
+    MEMORY_BUDGET.call_once(|| {
+        if let Some(total) = memory::total_physical_memory() {
+            let budget = memory::default_frame_budget_for_ram(total);
+            log::info!("system RAM {:.1} GiB: decoded-frame budget {} MiB", total as f64 / f64::from(1u32 << 30), budget >> 20);
+            filmcraft_codecs::set_frame_budget(budget);
+        }
+    });
     #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
     filmcraft_export::register_encoder(nvenc::export::factory);
     #[cfg(target_os = "macos")]

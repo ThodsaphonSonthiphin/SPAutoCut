@@ -274,7 +274,7 @@ const MAX_LIVE_DECODERS: usize = 4;
 /// A cache asked for a frame this recently may be needed again soon (the next clip being
 /// prefetched, a clip the user scrubs back to): it keeps its decoder up to [`HARD_DECODERS`], and
 /// beyond [`MAX_LIVE_DECODERS`] only until it has been idle this long. Its frames are only kept
-/// within [`FRAME_BUDGET`] once it has been idle for [`RECENT`]: going back to a clip left (or
+/// within [`active_frame_budget`] once it has been idle for [`RECENT`]: going back to a clip left (or
 /// paused) more than that long ago may cost a re-decode from its keyframe when other clips have
 /// filled the budget meanwhile. Frames go least recently used cache first, earliest frames first.
 const IDLE: Duration = Duration::from_secs(3);
@@ -283,7 +283,7 @@ const IDLE: Duration = Duration::from_secs(3);
 /// keeps its decoder and frames whatever the count. Caches idle for less than [`IDLE`] but longer
 /// than this are a burst of navigation (thumbnails of every clip, the playhead jumping from clip
 /// to clip) that the playhead has already left: they give up decoders beyond [`HARD_DECODERS`]
-/// and frames beyond [`FRAME_BUDGET`]. Without this, everything touched within [`IDLE`] counted
+/// and frames beyond [`active_frame_budget`]. Without this, everything touched within [`IDLE`] counted
 /// as in use, so a burst held every clip's decoder (42 live hardware sessions, 6.5 GB of VRAM)
 /// and hundreds of MB of frames per clip.
 const RECENT: Duration = Duration::from_millis(500);
@@ -292,10 +292,43 @@ const RECENT: Duration = Duration::from_millis(500);
 /// layers plus the clips just left behind).
 const HARD_DECODERS: usize = 8;
 
-/// Decoded frames all caches may hold together before idle ones give theirs up. Each cache also
-/// has its own budget, which alone let every clip on a timeline keep hundreds of MB of frames
-/// nobody was looking at.
+/// The base budget of decoded frames all caches may hold together before idle ones give theirs
+/// up ([`set_frame_budget`] scales it with the host's RAM). Each cache also has its own budget,
+/// which alone let every clip on a timeline keep hundreds of MB of frames nobody was looking at.
 pub const FRAME_BUDGET: usize = 1 << 30;
+
+static GLOBAL_BUDGET: AtomicUsize = AtomicUsize::new(FRAME_BUDGET);
+static CACHE_BUDGET: AtomicUsize = AtomicUsize::new(FRAME_CACHE_CEILING);
+static BUDGET_UPDATE: Mutex<()> = Mutex::new(());
+
+/// Clamp a candidate pool frame budget (bytes) to 256 MiB–4 GiB and work out the matching
+/// per-cache budget: 3/8 of the pool, between 96 MiB and [`FRAME_CACHE_CEILING`] (384 MiB, which
+/// every pool of 1 GiB or more gets). 64-bit arithmetic, so 32-bit targets cannot overflow.
+pub fn clamp_frame_budgets(bytes: usize) -> (usize, usize) {
+    let min_pool = 256 << 20;
+    let max_pool = usize::try_from(4u64 << 30).unwrap_or(usize::MAX);
+    let pool = bytes.clamp(min_pool, max_pool);
+    let per_cache = usize::try_from((pool as u64).saturating_mul(3) / 8).unwrap_or(usize::MAX);
+    (pool, per_cache.clamp(96 << 20, FRAME_CACHE_CEILING))
+}
+
+/// Set the process-wide budget of decoded frames (bytes), clamped by [`clamp_frame_budgets`]: the
+/// platform layer raises it on hosts with more RAM. Caches that were not given a budget of their
+/// own follow the matching per-cache budget.
+pub fn set_frame_budget(bytes: usize) {
+    let (pool, per_cache) = clamp_frame_budgets(bytes);
+    let _guard = BUDGET_UPDATE.lock().unwrap_or_else(PoisonError::into_inner);
+    GLOBAL_BUDGET.store(pool, Ordering::Relaxed);
+    CACHE_BUDGET.store(per_cache, Ordering::Relaxed);
+    let global = Pool::global();
+    global.budget.store(pool, Ordering::Relaxed);
+    global.cache_budget.store(per_cache, Ordering::Relaxed);
+}
+
+/// The process-wide budget of decoded frames in bytes (`perf.stats`).
+pub fn active_frame_budget() -> usize {
+    GLOBAL_BUDGET.load(Ordering::Relaxed)
+}
 
 /// What the caches of a process share: the cap on live decoders and the frame budget.
 struct Pool {
@@ -310,7 +343,10 @@ struct Pool {
     hard_decoders: usize,
     /// Bytes of the frames the caches hold.
     bytes: AtomicUsize,
-    budget: usize,
+    /// Bytes idle caches are trimmed down to.
+    budget: AtomicUsize,
+    /// The budget of each cache that has none of its own.
+    cache_budget: AtomicUsize,
 }
 
 /// The part of a [`GopCache`] its pool reaches.
@@ -346,7 +382,8 @@ impl Pool {
             recent: idle,
             hard_decoders: max_decoders,
             bytes: AtomicUsize::new(0),
-            budget,
+            budget: AtomicUsize::new(budget),
+            cache_budget: AtomicUsize::new(FRAME_CACHE_CEILING),
         }
     }
 
@@ -360,7 +397,12 @@ impl Pool {
     /// The pool of every cache in the process.
     fn global() -> Arc<Pool> {
         static POOL: std::sync::OnceLock<Arc<Pool>> = std::sync::OnceLock::new();
-        POOL.get_or_init(|| Arc::new(Pool::new(MAX_LIVE_DECODERS, IDLE, FRAME_BUDGET).tiered(RECENT, HARD_DECODERS))).clone()
+        POOL.get_or_init(|| {
+            let p = Pool::new(MAX_LIVE_DECODERS, IDLE, active_frame_budget()).tiered(RECENT, HARD_DECODERS);
+            p.cache_budget.store(CACHE_BUDGET.load(Ordering::Relaxed), Ordering::Relaxed);
+            Arc::new(p)
+        })
+        .clone()
     }
 
     fn register(&self, c: &Arc<Shared>) {
@@ -433,7 +475,8 @@ impl Pool {
     /// budget. Caches in use keep theirs (each within its own budget): a frame evicted before it is shown costs a
     /// re-decode from the keyframe.
     fn trim_frames(&self, me: &Shared) {
-        let over = || self.bytes.load(Ordering::Relaxed) > self.budget;
+        let limit = self.budget.load(Ordering::Relaxed);
+        let over = || self.bytes.load(Ordering::Relaxed) > limit;
         if !over() {
             return;
         }
@@ -467,7 +510,10 @@ pub struct GopCache {
     rotation: u8,
     /// The container's clean aperture, cut from every frame before the rotation.
     crop: Option<Region>,
+    /// This cache's frame budget; while it is still the pool's (`inherited_budget`), the pool's
+    /// current per-cache budget applies, so a budget raised later reaches caches made before.
     budget: usize,
+    inherited_budget: usize,
 }
 
 /// The cache reserves room for this many small frames: a frame-threaded decoder runs up to ~2x
@@ -602,7 +648,8 @@ impl GopCache {
             pool: pool.clone(),
         });
         pool.register(&shared);
-        Self { shared, explicit_color, rotation: 0, crop: None, budget: FRAME_CACHE_CEILING }
+        let inherited = pool.cache_budget.load(Ordering::Relaxed);
+        Self { shared, explicit_color, rotation: 0, crop: None, budget: inherited, inherited_budget: inherited }
     }
 
     /// Turn every decoded frame clockwise by `quarter_turns` × 90° (the container's display
@@ -640,9 +687,11 @@ impl GopCache {
     }
 
     /// The small-frame reserve may use the configured cache budget, but may never enlarge it.
+    /// A cache without a budget of its own (0) keeps the reserve.
     fn cache_budget(&self, frame_bytes: usize) -> usize {
         let reserve = MIN_FRAMES.saturating_mul(frame_bytes).min(FRAME_CACHE_CEILING);
-        self.budget.min(FRAME_CACHE_CEILING).max(reserve)
+        let limit = if self.budget == self.inherited_budget { self.shared.pool.cache_budget.load(Ordering::Relaxed) } else { self.budget };
+        if limit == 0 { reserve } else { limit.min(FRAME_CACHE_CEILING) }
     }
 
     /// Cache a frame [`Self::finish`] has been applied to. Returns the stored picture, which the
@@ -1508,6 +1557,57 @@ mod tests {
         assert!(held() <= 40 + 4 * 3, "{} bytes held", held());
         drop((ca, cb));
         assert_eq!(held(), 0);
+    }
+
+    #[test]
+    fn frame_budget_clamping_logic() {
+        let (pool, per_cache) = clamp_frame_budgets(FRAME_BUDGET);
+        assert_eq!(pool, 1 << 30);
+        assert_eq!(per_cache, 384 << 20, "3/8 of 1 GiB is the ceiling");
+        let (small_pool, small_cache) = clamp_frame_budgets(100);
+        assert_eq!(small_pool, 256 << 20);
+        assert_eq!(small_cache, (256 << 20) * 3 / 8);
+        let (large_pool, large_cache) = clamp_frame_budgets(usize::MAX);
+        assert_eq!(large_pool, usize::try_from(4u64 << 30).unwrap_or(usize::MAX));
+        assert_eq!(large_cache, FRAME_CACHE_CEILING);
+        assert!(active_frame_budget() >= 256 << 20);
+    }
+
+    #[test]
+    fn pool_with_updated_budget_trims_at_new_budget_not_at_base() {
+        // 1×1 RGBA pictures (4 bytes): 44 bytes held are well within the first budget
+        let pool = Arc::new(Pool::new(usize::MAX, Duration::ZERO, 1 << 30));
+        let (a, b) = (samples(300, 250, 0, false), samples(300, 250, 0, false));
+        let (ca, cb) = (GopCache::in_pool(None, pool.clone()), GopCache::in_pool(None, pool.clone()));
+        assert_eq!(index_of(&ca.frame(&a, 10_000).expect("frame")), 10);
+        assert_eq!(pool.bytes.load(Ordering::Relaxed), 44);
+        pool.budget.store(40, Ordering::Relaxed);
+        // the next request trims the idle cache down to the new budget
+        assert_eq!(index_of(&cb.frame(&b, 5_000).expect("frame")), 5);
+        assert_eq!(pool.bytes.load(Ordering::Relaxed), 40);
+    }
+
+    #[test]
+    fn low_configured_budget_is_not_enlarged_by_large_frame_reserve() {
+        let mut c = GopCache::new(None);
+        c.budget = 32 << 20;
+        assert_eq!(c.cache_budget(8 << 20), 32 << 20);
+    }
+
+    #[test]
+    fn inherited_budget_tracks_global_updates_while_explicit_limit_is_preserved() {
+        let pool = Arc::new(Pool::new(MAX_LIVE_DECODERS, IDLE, FRAME_BUDGET));
+        pool.cache_budget.store(64 << 20, Ordering::Relaxed);
+        let inherited = GopCache::in_pool(None, pool.clone());
+        let mut explicit = GopCache::in_pool(None, pool.clone());
+        explicit.budget = 32 << 20;
+        pool.cache_budget.store(128 << 20, Ordering::Relaxed);
+        assert_eq!(inherited.cache_budget(4 << 20), 128 << 20);
+        assert_eq!(explicit.cache_budget(4 << 20), 32 << 20);
+        // above the ceiling the inherited budget is still capped
+        pool.cache_budget.store(FRAME_CACHE_CEILING * 2, Ordering::Relaxed);
+        assert_eq!(inherited.cache_budget(4 << 20), FRAME_CACHE_CEILING);
+        assert_eq!(explicit.cache_budget(4 << 20), 32 << 20);
     }
 
     #[test]
