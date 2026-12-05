@@ -231,13 +231,35 @@ pub struct Applied {
 /// `text` with the words of the lexicon respelled for a voice speaking `language` (`ml` or `en`;
 /// any other language: unchanged). See the module docs for how entries match.
 pub fn apply(text: &str, language: &str, user: &Lexicon) -> Applied {
+    apply_with(text, language, user, None)
+}
+
+/// A run of ASCII letters and digits is an English word a transliterator may write in another
+/// script: letters only, 2 to [`MAX_LATIN_WORD`] of them, and not an acronym (all capitals, at
+/// most eight: the voices' front ends spell those letter by letter; a run with a digit is a
+/// code, spelled too).
+pub fn latin_word(run: &str) -> bool {
+    let n = run.chars().count();
+    let acronym = n <= 8 && run.chars().all(|c| c.is_ascii_uppercase());
+    run.chars().all(|c| c.is_ascii_alphabetic()) && (2..=MAX_LATIN_WORD).contains(&n) && !acronym
+}
+
+/// Longest Latin word handed to a transliterator, letters.
+pub const MAX_LATIN_WORD: usize = 40;
+
+/// [`apply`], and for a Malayalam voice every Latin word the lexicon does not know
+/// ([`latin_word`]) written as `other` writes it (a transliterator: `crate::xlit`), its
+/// Malayalam suffix joined as a lexicon word's is. A word `other` returns nothing for, or
+/// anything but Malayalam script, is left as it is. The words `other` wrote are in `used` too.
+pub fn apply_with(text: &str, language: &str, user: &Lexicon, other: Option<&dyn Fn(&str) -> Option<String>>) -> Applied {
+    let other = other.filter(|_| language == "ml");
     let Some(table) = user.table(language) else { return Applied { text: text.to_string(), used: Vec::new() } };
     // the entries by their first character, longest first (the user's over the built-in)
     let mut entries: Vec<(Vec<char>, &str)> = table.iter().map(|(w, s)| (w.chars().collect(), s.as_str())).collect();
     if language == "ml" {
         entries.extend(builtin().iter().filter(|(w, _)| !table.contains_key(*w)).map(|(w, s)| (w.chars().collect(), *s)));
     }
-    if entries.is_empty() {
+    if entries.is_empty() && other.is_none() {
         return Applied { text: text.to_string(), used: Vec::new() };
     }
     entries.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
@@ -274,23 +296,43 @@ pub fn apply(text: &str, language: &str, user: &Lexicon) -> Applied {
                 (matches && !(latin && next.is_some_and(|n| n.is_ascii_alphanumeric()))).then_some((word, *say, end, latin))
             })
         });
-        let Some((word, say, mut end, latin)) = found else {
-            out.push(c);
-            i += 1;
-            continue;
+        // a Latin word the lexicon does not know, as the transliterator writes it
+        let written = match (&found, other) {
+            (None, Some(write)) if starts_word && c.is_ascii_alphabetic() => {
+                let run: String = chars.iter().skip(i).take_while(|x| x.is_ascii_alphanumeric()).collect();
+                Some(run).filter(|r| latin_word(r)).and_then(|r| {
+                    let say = write(&r).filter(|s| {
+                        !s.is_empty() && s.chars().count() <= MAX_SAY && s.chars().all(|x| is_malayalam(x) || x == '\u{200c}' || x == '\u{200d}')
+                    })?;
+                    Some((r, say))
+                })
+            }
+            _ => None,
         };
-        let mut said = say.to_string();
+        let (word, say, mut end, latin): (String, String, usize, bool) = match (found, written) {
+            (Some((word, say, end, latin)), _) => (word.iter().collect(), say.to_string(), end, latin),
+            (None, Some((run, say))) => {
+                let end = i + run.chars().count();
+                (run.to_ascii_lowercase(), say, end, true)
+            }
+            (None, None) => {
+                out.push(c);
+                i += 1;
+                continue;
+            }
+        };
+        let mut said = say.clone();
         if latin && language == "ml" {
             // a Malayalam suffix written after the word, with or without a hyphen
             let hyphen = usize::from(chars.get(end).is_some_and(|h| matches!(h, '-' | '\u{2010}' | '\u{2011}')));
             let suffix: String = chars.iter().skip(end + hyphen).take_while(|x| is_malayalam(**x)).collect();
             if !suffix.is_empty() {
-                said = crate::malayalam::attach_word(say, &suffix);
+                said = crate::malayalam::attach_word(&say, &suffix);
                 end += hyphen + suffix.chars().count();
             }
         }
         out.push_str(&said);
-        let entry = (word.iter().collect::<String>(), say.to_string());
+        let entry = (word, say);
         if !used.contains(&entry) {
             used.push(entry);
         }
@@ -322,6 +364,37 @@ mod tests {
         assert_eq!(a.used, vec![("neolix".to_string(), "നിയോലിക്സ്".to_string())]);
         // inside another word it is left alone
         assert_eq!(apply("preneolix", "ml", &l).text, "preneolix");
+    }
+
+    /// A transliterator writes the Latin words the lexicon does not know, and only those.
+    #[test]
+    fn unknown_latin_words_go_to_the_transliterator() {
+        let l = lex(&[("Neolix", "നിയോലിക്സ്")], &[]);
+        let asked = std::cell::RefCell::new(Vec::new());
+        let write = |w: &str| {
+            asked.borrow_mut().push(w.to_string());
+            match w.to_ascii_lowercase().as_str() {
+                "nozzle" => Some("നോസിൽ".to_string()),
+                "sensor" => Some("സെൻസർ".to_string()),
+                "latin" => Some("latin".to_string()),
+                "long" => Some("ക".repeat(MAX_SAY + 1)),
+                _ => None,
+            }
+        };
+        let text = "ഈ Nozzle, Neolix-ന്റെ sensor-ൽ AI K1 printer [pause 1s] latin long zzz a nozzle";
+        let a = apply_with(text, "ml", &l, Some(&write));
+        // the lexicon's words (the user's and the built-in "printer") are the lexicon's; the
+        // suffix joins the transliterated word; acronyms, codes, markers and one letter are left;
+        // an answer that is not Malayalam script, or too long, is not used
+        assert_eq!(a.text, "ഈ നോസിൽ, നിയോലിക്സിന്റെ സെൻസറിൽ AI K1 പ്രിന്റർ [pause 1s] latin long zzz a നോസിൽ");
+        assert_eq!(*asked.borrow(), ["Nozzle", "sensor", "latin", "long", "zzz", "nozzle"]);
+        assert!(a.used.contains(&("nozzle".to_string(), "നോസിൽ".to_string())) && a.used.contains(&("sensor".to_string(), "സെൻസർ".to_string())));
+        assert_eq!(a.used.iter().filter(|(w, _)| w == "nozzle").count(), 1);
+        // without one, and for English, nothing changes
+        assert_eq!(apply_with(text, "ml", &l, None), apply(text, "ml", &l));
+        assert_eq!(apply_with("a nozzle", "en", &l, Some(&write)).text, "a nozzle");
+        assert!(latin_word("nozzle") && latin_word("iPhone") && !latin_word("AI") && !latin_word("K1") && !latin_word("a"));
+        assert!(!latin_word(&"a".repeat(MAX_LATIN_WORD + 1)));
     }
 
     #[test]

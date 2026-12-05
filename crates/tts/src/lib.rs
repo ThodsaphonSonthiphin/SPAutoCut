@@ -49,6 +49,8 @@ pub mod voice_lab;
 #[cfg(feature = "voxcpm")]
 pub mod voxcpm;
 pub mod wav;
+#[cfg(feature = "kokoro")]
+pub mod xlit;
 
 use serde::Serialize;
 

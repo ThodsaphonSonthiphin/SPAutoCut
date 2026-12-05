@@ -3351,6 +3351,7 @@ dependencies = [
  "filmcraft-locks",
  "filmcraft-speech",
  "filmcraft-tts-text",
+ "miniz_oxide 0.8.9",
  "rayon",
  "serde",
  "serde_json",

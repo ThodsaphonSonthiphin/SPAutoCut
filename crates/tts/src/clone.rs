@@ -1427,6 +1427,95 @@ pub struct Reading {
     /// an utterance that wobbles no more than the speaker does is left exactly as read). The vocoder adds
     /// about a quarter to a low voice's wobble.
     pub steady: bool,
+    /// What turns IndicF5's mel into sound ([`VocoderChoice`]).
+    pub vocoder: VocoderChoice,
+    /// The F5-TTS release that reads ([`ModelChoice`]).
+    pub model: ModelChoice,
+}
+
+/// The F5-TTS release a Malayalam reading is made with.
+///
+/// Measured 2026-12-05 (`docs/malayalam-narration.md`, "BigVGAN, IndicXlit and SPRING_F5"):
+/// SPRING_F5 says more of the words (10 of 263 wrong on first readings against 15, a character
+/// error rate of 0.06 against 0.10), reads English words left in Latin letters, and moves its
+/// pitch more (3.1 against 2.65 semitones), but its voice is rougher cycle by cycle (at the
+/// level of the speaker's own recordings, where IndicF5 through Vocos is smoother than they
+/// are) and it is a 5.4 GB download. So IndicF5 stays the default and SPRING_F5 is a choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModelChoice {
+    /// IndicF5.
+    #[default]
+    IndicF5,
+    /// SPRING_F5 when it is installed ([`crate::catalog::SPRING_F5`], converted on first use),
+    /// else IndicF5.
+    SpringF5,
+}
+
+/// The environment variable that names the F5-TTS release Malayalam readings are made with
+/// ([`Reading::in_use`]): `indicf5` or `spring-f5` ([`ModelChoice`]; unset: the reading's own).
+pub const MODEL_ENV: &str = "FILMCRAFT_ML_MODEL";
+
+/// The folder of the SPRING_F5 package `reading` reads with (`None`: IndicF5): its files are
+/// downloaded and IndicF5, whose vocoder it borrows, is installed.
+pub fn spring_for(models_dir: &Path, reading: &Reading) -> Option<PathBuf> {
+    let installed = cfg!(feature = "indicf5")
+        && reading.model == ModelChoice::SpringF5
+        && catalog::voxcpm_installed(models_dir, &catalog::SPRING_F5)
+        && catalog::voxcpm_installed(models_dir, &catalog::INDICF5);
+    installed.then(|| catalog::voxcpm_dir(models_dir, &catalog::SPRING_F5))
+}
+
+/// The vocoder a Malayalam reading goes through.
+///
+/// Measured 2026-12-05 (`docs/malayalam-narration.md`, "BigVGAN, IndicXlit and SPRING_F5"):
+/// BigVGAN is the truer of the two to a mel — the speaker's own recordings come back with
+/// their own pitch wobble where Vocos adds a quarter — and its readings are heard a little
+/// better, but on IndicF5's mels its voice is rougher cycle by cycle than Vocos' (at the level
+/// of the speaker's own recordings; Vocos is smoother than they are). Not clearly better, so
+/// Vocos stays the default and BigVGAN is a choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VocoderChoice {
+    /// Vocos, which IndicF5 ships.
+    #[default]
+    Vocos,
+    /// BigVGAN when its release is installed ([`crate::catalog::BIGVGAN`]), else Vocos.
+    BigVgan,
+}
+
+/// The environment variable that names the vocoder Malayalam readings go through
+/// ([`Reading::in_use`]): `vocos` or `bigvgan` ([`VocoderChoice`]; unset: the reading's own).
+pub const VOCODER_ENV: &str = "FILMCRAFT_ML_VOCODER";
+
+/// The folder of the BigVGAN release `reading` goes through (`None`: Vocos).
+pub fn bigvgan_for(models_dir: &Path, reading: &Reading) -> Option<PathBuf> {
+    #[cfg(feature = "indicf5")]
+    {
+        match reading.vocoder {
+            VocoderChoice::Vocos => None,
+            VocoderChoice::BigVgan => catalog::bigvgan_dir(models_dir),
+        }
+    }
+    #[cfg(not(feature = "indicf5"))]
+    {
+        let _ = (models_dir, reading);
+        None
+    }
+}
+
+/// What of the model and the vocoder goes into the narration cache's key for Malayalam read as
+/// `reading`: nothing for IndicF5 through Vocos (its readings keep their keys), the pinned
+/// files of SPRING_F5 and of BigVGAN otherwise.
+pub(crate) fn vocoder_identity(models_dir: &Path, reading: &Reading) -> String {
+    let pins = |p: &catalog::VoxcpmPackage| p.files.iter().map(|f| f.sha256.get(..16).unwrap_or(f.sha256)).collect::<Vec<_>>().join(" ");
+    let mut id = String::new();
+    // (the release that reads is keyed with the vocoder: both decide the samples)
+    if spring_for(models_dir, reading).is_some() {
+        id.push_str(&format!(" spring-f5 {}", pins(&catalog::SPRING_F5)));
+    }
+    if bigvgan_for(models_dir, reading).is_some() {
+        id.push_str(&format!(" bigvgan {}", pins(&catalog::BIGVGAN)));
+    }
+    id
 }
 
 /// The speaking rates a Malayalam utterance's duration is held within by default, syllables a
@@ -1466,6 +1555,8 @@ impl Default for Reading {
             rate: BRISK_RATE,
             max_pause_ms: MAX_PAUSE_MS,
             steady: true,
+            vocoder: VocoderChoice::Vocos,
+            model: ModelChoice::IndicF5,
         }
     }
 }
@@ -1495,9 +1586,11 @@ impl Reading {
     /// The name [`Reading::named`] knows this reading by (`None`: the default, or one of the
     /// lab's own).
     pub fn name(&self) -> Option<&'static str> {
-        if *self == Reading::before_steady() {
+        // whatever its vocoder and model (the cache keys those on their own)
+        let as_named = |named: Reading| Reading { vocoder: self.vocoder, model: self.model, ..named };
+        if *self == as_named(Reading::before_steady()) {
             Some("old")
-        } else if *self == Reading::natural() {
+        } else if *self == as_named(Reading::natural()) {
             Some("natural")
         } else {
             None
@@ -1509,7 +1602,18 @@ impl Reading {
     /// narration-cache keys they had), or `natural`, the speaker's own pace (cached under its
     /// own keys).
     pub fn in_use() -> Reading {
-        Reading::named(std::env::var(READING_ENV).ok().as_deref())
+        let mut r = Reading::named(std::env::var(READING_ENV).ok().as_deref());
+        match std::env::var(VOCODER_ENV).ok().map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("vocos") => r.vocoder = VocoderChoice::Vocos,
+            Some("bigvgan") => r.vocoder = VocoderChoice::BigVgan,
+            _ => {}
+        }
+        match std::env::var(MODEL_ENV).ok().map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("indicf5") => r.model = ModelChoice::IndicF5,
+            Some("spring-f5" | "spring_f5" | "spring") => r.model = ModelChoice::SpringF5,
+            _ => {}
+        }
+        r
     }
 
     /// How the voice read before the sentence-start fix (2026-10-20): before/after comparisons.
@@ -1527,6 +1631,8 @@ impl Reading {
             rate: BRISK_RATE,
             max_pause_ms: 0,
             steady: false,
+            vocoder: VocoderChoice::Vocos,
+            model: ModelChoice::IndicF5,
         }
     }
 
@@ -1606,6 +1712,9 @@ mod malayalam_voice {
     use crate::malayalam::Part;
     use crate::styles::{self, Asked, Boundary, Sampler};
 
+    /// The environment variable that names another F5-TTS release to speak with in IndicF5's
+    /// place (measurements only).
+    pub const F5_RELEASE_ENV: &str = "FILMCRAFT_F5_RELEASE_DIR";
     /// Seeds between takes.
     const TAKE_SEEDS: u64 = 7919;
     /// Seeds between the strict check's readings of one utterance (apart from the takes' and the
@@ -1638,13 +1747,21 @@ mod malayalam_voice {
         (rate.clamp(lo, hi) / rate).clamp(0.5, 2.0)
     }
 
-    /// The release in `models_dir`, loaded once and shared.
-    fn model(models_dir: &Path) -> Result<Arc<F5>, TtsError> {
+    /// The release `reading` reads with, loaded once and shared (one at a time: they are
+    /// large): IndicF5, or SPRING_F5 when it is chosen and installed ([`super::spring_for`];
+    /// converted from its checkpoint on first use, and IndicF5 instead when that fails).
+    fn model(models_dir: &Path, reading: &Reading) -> Result<Arc<F5>, TtsError> {
         static M: OnceLock<Mutex<Option<(PathBuf, Arc<F5>)>>> = OnceLock::new();
-        if !catalog::voxcpm_installed(models_dir, &catalog::INDICF5) {
+        // measurements: another F5-TTS release in IndicF5's place (`examples/f5_convert.rs`
+        // makes one from a training checkpoint). The narration cache does not know it: only
+        // for a lab's own data directory.
+        let other = std::env::var_os(F5_RELEASE_ENV).map(PathBuf::from).filter(|d| f5::complete(d));
+        if other.is_none() && !catalog::voxcpm_installed(models_dir, &catalog::INDICF5) {
             return Err(TtsError::NotInstalled);
         }
-        let dir = catalog::voxcpm_dir(models_dir, &catalog::INDICF5);
+        let indicf5 = catalog::voxcpm_dir(models_dir, &catalog::INDICF5);
+        let spring = super::spring_for(models_dir, reading).filter(|d| f5::convert::spring(d, &indicf5).is_ok());
+        let dir = other.or(spring).unwrap_or(indicf5);
         let mut g = M.get_or_init(Default::default).lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((d, m)) = g.as_ref()
             && *d == dir
@@ -1879,25 +1996,33 @@ mod malayalam_voice {
         Ok(Box::new(load_with(profile, models_dir, Reading::in_use())?))
     }
 
+    /// The BigVGAN release `reading` goes through ([`super::bigvgan_for`]). It is not loaded
+    /// here: a release that will not load makes each reading fall back to Vocos
+    /// ([`F5::speak_through`]).
+    fn usable_bigvgan(_m: &F5, models_dir: &Path, reading: &Reading) -> Option<PathBuf> {
+        super::bigvgan_for(models_dir, reading)
+    }
+
     /// A Malayalam voice from a clip and its words (the voice lab's audition), read as
     /// [`Reading::in_use`].
     pub(super) fn from_clip(models_dir: &Path, clip: &[f32], rate: u32, words: &str, gender: Gender) -> Result<Box<dyn Voice>, TtsError> {
         let reading = Reading::in_use();
-        let m = model(models_dir)?;
+        let m = model(models_dir, &reading)?;
         let mut x = filmcraft_audio_dsp::resample::resample_sinc(clip, rate, f5::RATE);
         let pause = tail(&x, f5::RATE, reading.tail_ms, reading.room_tone);
         x.extend(pause);
         let room = room_tone(&x, f5::RATE, ROOM_SECONDS);
         let own_wobble = own_wobble(&x, f5::RATE);
         let reference = Arc::new(m.reference(&x, &reference_words(words, reading.english_transcript)?)?);
-        Ok(Box::new(MalayalamVoice { gender, model: m, reference, reading, styles: Vec::new(), room, own_wobble }))
+        let bigvgan = usable_bigvgan(&m, models_dir, &reading);
+        Ok(Box::new(MalayalamVoice { gender, model: m, reference, reading, styles: Vec::new(), room, own_wobble, bigvgan }))
     }
 
     pub(super) fn load_with(profile: Profile, models_dir: &Path, reading: Reading) -> Result<MalayalamVoice, TtsError> {
         reading.check()?;
         let r = cross_reference(models_dir, &profile.id)?
             .ok_or_else(|| TtsError::Invalid(format!("{} has no Malayalam reference yet: make it with tts.voiceReference", profile.id)))?;
-        let m = model(models_dir)?;
+        let m = model(models_dir, &reading)?;
         let main = reference(&profile, &r, &m, models_dir, &reading)?;
         // its voice styles, each after its own clip
         let mut styles = Vec::new();
@@ -1906,7 +2031,8 @@ mod malayalam_voice {
         }
         let clip = clip_audio(models_dir, &r)?;
         let room = room_tone(&clip, f5::RATE, ROOM_SECONDS);
-        Ok(MalayalamVoice { gender: gender(&profile), model: m, reference: main, reading, styles, room, own_wobble: own_wobble(&clip, f5::RATE) })
+        let bigvgan = usable_bigvgan(&m, models_dir, &reading);
+        Ok(MalayalamVoice { gender: gender(&profile), model: m, reference: main, reading, styles, room, own_wobble: own_wobble(&clip, f5::RATE), bigvgan })
     }
 
     /// The references a reading of `script` in `params` reads after, and how its utterances are
@@ -1978,6 +2104,8 @@ mod malayalam_voice {
         room: Vec<f32>,
         /// The wobble of the speaker's own pitch in the main clip, cents ([`own_wobble`]).
         own_wobble: f64,
+        /// The BigVGAN release the readings go through (`None`: Vocos).
+        bigvgan: Option<PathBuf>,
     }
 
     /// Frames of the lead-in cut, seconds.
@@ -2029,6 +2157,17 @@ mod malayalam_voice {
         /// vocoder's share of what a reading sounds like, measured on real speech.
         pub fn revocode(&self, audio: &[f32]) -> Result<Vec<f32>, TtsError> {
             self.model.revocode(audio)
+        }
+
+        /// [`MalayalamVoice::revocode`] through `vocoder` (BigVGAN from `bigvgan`, its release's
+        /// folder), the mel clamped at `floor` ([`f5::mel::mel_floored`]).
+        pub fn revocode_through(&self, audio: &[f32], vocoder: f5::Vocoder, bigvgan: Option<&Path>, floor: f32) -> Result<Vec<f32>, TtsError> {
+            self.model.revocode_through(audio, vocoder, bigvgan, floor)
+        }
+
+        /// The vocoder this voice's readings go through.
+        pub fn vocoder(&self) -> f5::Vocoder {
+            if self.bigvgan.is_some() { f5::Vocoder::BigVgan } else { f5::Vocoder::Vocos }
         }
 
         /// The reference's words as IndicF5 is given them.
@@ -2120,7 +2259,7 @@ mod malayalam_voice {
             let speed = (pace * held).clamp(0.25, 4.0);
             let (cfg, temperature) = sampler.map_or((reading.cfg, 1.0), |s| (s.emphasis, s.temperature));
             let s = f5::Settings { steps: reading.steps, cfg, sway: reading.sway, speed: speed as f32, seed, temperature };
-            let a = self.model.speak(reference, &said, &s, &mut |_, _| true)?;
+            let a = self.model.speak_through(reference, &said, &s, self.bigvgan.as_deref(), &mut |_, _| true)?;
             let a = match lead {
                 Some(l) => a.get(lead_in_cut(&a, rate, l, text)..).unwrap_or(&[]).to_vec(),
                 None => a,
@@ -2239,7 +2378,7 @@ mod malayalam_voice {
     #[cfg(test)]
     impl MalayalamVoice {
         pub(crate) fn new(gender: Gender, model: Arc<F5>, reference: Arc<Reference>, reading: Reading) -> MalayalamVoice {
-            MalayalamVoice { gender, model, reference, reading, styles: Vec::new(), room: Vec::new(), own_wobble: OWN_WOBBLE_CENTS }
+            MalayalamVoice { gender, model, reference, reading, styles: Vec::new(), room: Vec::new(), own_wobble: OWN_WOBBLE_CENTS, bigvgan: None }
         }
 
         /// The voice with these style references and room tone.
@@ -3668,6 +3807,29 @@ pub(crate) mod tests {
         assert_eq!((old.rate, old.max_pause_ms, old.steady), (BRISK_RATE, 0, false));
         assert_eq!((Reading::default().rate, Reading::default().max_pause_ms), (BRISK_RATE, MAX_PAUSE_MS));
         assert_eq!(Reading { max_pause_ms: MAX_PAUSE_MS, steady: true, ..old.clone() }, Reading::default(), "nothing else changed");
+        // a reading keeps its name whatever its vocoder; Vocos is every reading's own
+        assert_eq!((old.vocoder, Reading::default().vocoder, Reading::natural().vocoder), (VocoderChoice::Vocos, VocoderChoice::Vocos, VocoderChoice::Vocos));
+        assert_eq!(Reading { vocoder: VocoderChoice::BigVgan, ..old.clone() }.name(), Some("old"));
+        assert_eq!(Reading { vocoder: VocoderChoice::BigVgan, ..Reading::natural() }.name(), Some("natural"));
+        assert_eq!(Reading { vocoder: VocoderChoice::BigVgan, ..Reading::default() }.name(), None);
+        // Vocos adds nothing to the cache's key (its readings keep theirs); BigVGAN does when
+        // its release is there, and without it reads through Vocos under Vocos' keys
+        let nowhere = std::env::temp_dir().join("filmcraft-no-models-here");
+        let big = Reading { vocoder: VocoderChoice::BigVgan, ..Reading::default() };
+        assert_eq!(vocoder_identity(&nowhere, &Reading::default()), "");
+        assert_eq!(vocoder_identity(&nowhere, &old), "");
+        // the model: IndicF5 is every reading's own; SPRING_F5 keeps a reading's name, and
+        // without its files reads with IndicF5 under IndicF5's keys
+        let spring = Reading { model: ModelChoice::SpringF5, ..Reading::default() };
+        assert_eq!((old.model, Reading::default().model), (ModelChoice::IndicF5, ModelChoice::IndicF5));
+        assert_eq!(Reading { model: ModelChoice::SpringF5, ..old.clone() }.name(), Some("old"));
+        assert_eq!(spring.name(), None);
+        assert_eq!(spring_for(&nowhere, &spring), None);
+        assert_eq!(vocoder_identity(&nowhere, &spring), "");
+        if std::env::var_os("FILMCRAFT_BIGVGAN_DIR").is_none() {
+            assert_eq!(bigvgan_for(&nowhere, &big), None);
+            assert_eq!(vocoder_identity(&nowhere, &big), "");
+        }
         assert_eq!(Reading::natural(), Reading { rate: NATURAL_RATE, ..Reading::default() });
         // the readings by name, and the names back
         assert_eq!(Reading::named(Some(" Old ")), old);

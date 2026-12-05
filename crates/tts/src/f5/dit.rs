@@ -181,8 +181,15 @@ impl Dit {
     }
 
     /// The text embedding of `ids` (vocabulary ids + 1, the filler 0 after them) over `n`
-    /// frames: `[1, n, text_dim]`.
-    fn text(&self, ids: &[u32], n: usize) -> R<Tensor> {
+    /// frames: `[1, n, text_dim]`. `text_len`: the frames that hold text; with the masking
+    /// flavor the rows past them are zero going into and coming out of every block.
+    fn text(&self, ids: &[u32], n: usize, text_len: usize) -> R<Tensor> {
+        let mask = if self.cfg.flavor.text_mask && text_len < n {
+            let m: Vec<f32> = (0..n).map(|i| if i < text_len { 1.0 } else { 0.0 }).collect();
+            Some(Tensor::from_vec(m, (1, n, 1), &self.dev).map_err(err)?)
+        } else {
+            None
+        };
         let ids = Tensor::from_vec(ids.to_vec(), ids.len(), &self.dev).map_err(err)?;
         let mut x = self.text_table.index_select(&ids, 0).map_err(err)?;
         // positions past the table repeat its last row, as the reference clamps them
@@ -193,8 +200,14 @@ impl Dit {
             pos = Tensor::cat(&[&pos, &last], 0).map_err(err)?;
         }
         x = x.add(&pos).map_err(err)?.unsqueeze(0).map_err(err)?;
+        if let Some(m) = &mask {
+            x = x.broadcast_mul(m).map_err(err)?;
+        }
         for b in &self.text_blocks {
             x = b.fwd(&x)?;
+            if let Some(m) = &mask {
+                x = x.broadcast_mul(m).map_err(err)?;
+            }
         }
         Ok(x)
     }
@@ -203,8 +216,11 @@ impl Dit {
     /// reference) and the text tokens (vocabulary ids, cut or padded to `n`).
     pub(crate) fn context(&self, cond: &[f32], tokens: &[u32], n: usize) -> R<Context> {
         let ids: Vec<u32> = (0..n).map(|i| tokens.get(i).map_or(0, |t| t.saturating_add(1))).collect();
-        let text = self.text(&ids, n)?;
-        let null_text = self.text(&vec![0; n], n)?;
+        // the mask is the text's own in both branches (the reference takes it before it drops
+        // the text for the unconditioned one)
+        let text_len = tokens.len().min(n);
+        let text = self.text(&ids, n, text_len)?;
+        let null_text = self.text(&vec![0; n], n, text_len)?;
         let cond = Tensor::from_vec(cond.to_vec(), (1, n, super::MELS), &self.dev).map_err(err)?;
         let a = Tensor::cat(&[&cond, &text], 2).map_err(err)?;
         let b = Tensor::cat(&[&cond.zeros_like().map_err(err)?, &null_text], 2).map_err(err)?;
@@ -217,7 +233,7 @@ impl Dit {
         for bh in 0..2 * heads {
             for t in 0..n {
                 for f in &self.inv_freq {
-                    if bh % heads == 0 {
+                    if self.cfg.flavor.rotary_all_heads || bh % heads == 0 {
                         let a = f64::from(t as f32 * f);
                         cos.push(a.cos() as f32);
                         sin.push(a.sin() as f32);

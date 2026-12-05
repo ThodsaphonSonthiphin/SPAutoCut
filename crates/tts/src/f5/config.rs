@@ -42,6 +42,53 @@ pub struct Config {
     pub voc_dim: usize,
     pub voc_ff: usize,
     pub voc_blocks: usize,
+    /// How the release's F5-TTS code runs the same tensors ([`Flavor`]).
+    pub flavor: Flavor,
+}
+
+/// What two generations of F5-TTS do differently with identical tensors. The shapes cannot
+/// tell them apart, so a release made by `examples/f5_convert.rs` says it in a `flavor.json`
+/// beside its weights (`{"rotaryHeads": "all", "textMask": true}`); without one a release is
+/// IndicF5's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Flavor {
+    /// The rotary position embedding turns every attention head (F5-TTS since `pe_attn_head`,
+    /// left unset); else only the first (the earlier code, IndicF5).
+    pub rotary_all_heads: bool,
+    /// The text embedding's rows past the text are zero, before and after every ConvNeXt block
+    /// (`text_mask_padding`); else the filler token is embedded and convolved like any other.
+    pub text_mask: bool,
+}
+
+impl Flavor {
+    /// The flavor named by `dir`'s `flavor.json`; the default without one. A file that is not
+    /// one is an error: the release would speak noise.
+    pub fn read(dir: &std::path::Path) -> R<Flavor> {
+        let path = dir.join("flavor.json");
+        let meta = match std::fs::metadata(&path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Flavor::default()),
+            Err(e) => return Err(err(format!("{}: {e}", path.display()))),
+        };
+        if meta.len() > 4096 {
+            return Err(err("flavor.json is too large"));
+        }
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).map_err(|e| err(format!("{}: {e}", path.display())))?).map_err(err)?;
+        let rotary_all_heads = match v.get("rotaryHeads").map(|r| r.as_str()) {
+            Some(Some("all")) => true,
+            Some(Some("first")) | None => false,
+            Some(_) => return Err(err("flavor.json: rotaryHeads is \"all\" or \"first\"")),
+        };
+        if !v.is_object() {
+            return Err(err("flavor.json is not an object"));
+        }
+        let text_mask = match v.get("textMask") {
+            Some(serde_json::Value::Bool(b)) => *b,
+            None => false,
+            Some(_) => return Err(err("flavor.json: textMask is true or false")),
+        };
+        Ok(Flavor { rotary_all_heads, text_mask })
+    }
 }
 
 fn shape<'a>(st: &'a SafeTensors, name: &str) -> R<&'a [usize]> {
@@ -110,6 +157,7 @@ impl Config {
             text_dim,
             text_blocks,
             text_ff,
+            flavor: Flavor::default(),
             pos_kernel,
             pos_groups: pos_out.checked_div(pos_in).unwrap_or(0),
             voc_dim,

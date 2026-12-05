@@ -130,7 +130,9 @@ fn malayalam_identity(id: &str, models_dir: &Path) -> Option<String> {
     let r = crate::clone::cross_reference(models_dir, id).ok()??;
     let mut h = Sha256::new();
     h.update(r.transcript.as_bytes());
-    let version = malayalam_version(&crate::clone::Reading::in_use());
+    let reading = crate::clone::Reading::in_use();
+    // the vocoder the readings go through: nothing for Vocos, so its entries keep their keys
+    let version = format!("{}{}", malayalam_version(&reading), crate::clone::vocoder_identity(models_dir, &reading));
     Some(format!(
         "{}|clone v{}|created {}|sample {}|indicf5 ref {} {}|{}|{} v{version}",
         p.id,

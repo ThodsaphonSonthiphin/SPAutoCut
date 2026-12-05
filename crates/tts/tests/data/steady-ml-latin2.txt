@@ -1,0 +1,12 @@
+# Malayalam lines whose English words are left in Latin letters and are NOT in the built-in
+# pronunciation lexicon: what the steadiness lab reads through the lexicon alone and through
+# the lexicon with IndicXlit (examples/steady_lab.rs, configurations `aslexx`, `lex`, `lexx`).
+# Original lines.
+ഈ nozzle വളരെ പെട്ടെന്ന് heat ആകും.
+ഞാൻ ഒരു tripod കൂടി order ചെയ്തു.
+അതിന്റെ sensor വളരെ sharp ആണ്.
+ഈ project finish ചെയ്യാൻ രണ്ട് ദിവസം എടുത്തു.
+പുതിയ firmware install ചെയ്തപ്പോൾ problem മാറി.
+ഈ gimbal-ന്റെ balance വളരെ നല്ലതാണ്.
+ഒരു simple bracket ആണ് ഞാൻ ആദ്യം design ചെയ്തത്.
+ആ review കണ്ടിട്ടാണ് ഞാൻ ഈ monitor വാങ്ങിയത്.

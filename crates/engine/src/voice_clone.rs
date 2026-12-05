@@ -6,7 +6,7 @@
 //! | `tts.cloneVoice` | take speech from project items / clips (whole, or `segments`) and save the profile `clone:<name>` — a background job; `consent: true` is required. `engine`: `voxcpm` (natural: the model speaks in the speaker's own voice, accent and rhythm included; the default when a VoxCPM release is installed) or `openvoice` (timbre only: the closest Kokoro voice re-voiced). Natural clones keep the best 10–25 s of speech as a voice sample, transcribed with the speech model when the mode needs it (`transcript` gives it instead); `model`, `mode`, `cfg` and `steps` tune them |
 //! | `tts.clonedVoices` | the saved cloned voices, and the cloning models with their download state |
 //! | `tts.deleteClonedVoice` | remove one (and its voice sample) |
-//! | `tts.downloadCloneModel` | download a cloning model as a background job, every file SHA-256 checked: `openvoice-v2` (131 MB, MIT; the default), `voxcpm-1.5` (1.95 GB) or `voxcpm-2` (4.96 GB), both Apache-2.0, or `indicf5` (1.40 GB, MIT: cloned voices speaking Malayalam) |
+//! | `tts.downloadCloneModel` | download a cloning model as a background job, every file SHA-256 checked: `openvoice-v2` (131 MB, MIT; the default), `voxcpm-1.5` (1.95 GB) or `voxcpm-2` (4.96 GB), both Apache-2.0, or `indicf5` (1.40 GB, MIT: cloned voices speaking Malayalam); and the optional helpers `tts.clonedVoices` lists under `helpers`: `indicxlit-en-indic` (127 MB, MIT: English words written in the narration's script), `bigvgan-v2-24khz` (450 MB, MIT: another vocoder for Malayalam) and `spring-f5` (5.4 GB, Apache-2.0: another model for Malayalam) |
 //! | `tts.voiceReference` | a natural clone's Malayalam reference: the 10–15 s of its voice sample IndicF5 speaks from and their words (heard by the speech model once, or given in `transcript`); `redo` makes it again; `start` / `end` / `trimToSentence` cut the clip already made — `trimToSentence` ends it at the quietest point near the last sentence end its words imply (at least 8 s; a clip that stops mid-sentence garbles the first words of every line), the words cut to match unless `transcript` gives them; the clip before the first trim is kept as `<name>.indicf5.untrimmed.wav` |
 //!
 //! Profiles live in `<data>/voices/<name>.json` (natural ones with `<name>.wav`), next to the
@@ -48,7 +48,7 @@ pub fn commands() -> Vec<CommandSpec> {
         spec(
             "tts.downloadCloneModel",
             "Download Voice Cloning Model",
-            r#"{"model":"openvoice-v2"|"voxcpm-1.5"|"voxcpm-2"|"indicf5"?,"wait":bool?}"#,
+            r#"{"model":"openvoice-v2"|"voxcpm-1.5"|"voxcpm-2"|"indicf5"|"bigvgan-v2-24khz"|"indicxlit-en-indic"|"spring-f5"?,"wait":bool?}"#,
             download_clone_model,
             false,
         ),
@@ -309,6 +309,8 @@ fn cloned_voices(_s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({
         "voices": cloned_json(),
         "models": models_json(),
+        // optional downloads cloned voices read better with (tts.downloadCloneModel)
+        "helpers": helpers_json(),
         "defaultEngine": default_engine(),
         "defaultModel": default_natural_model(),
         // the timbre-only model, as before natural cloning existed
@@ -591,13 +593,39 @@ fn model_files(model: &str) -> Option<(&'static str, &'static [filmcraft_tts::ca
     if model == OPENVOICE {
         return Some((filmcraft_tts::catalog::CLONE_PACKAGE_NAME, filmcraft_tts::catalog::CLONE_FILES));
     }
-    filmcraft_tts::catalog::cloning_model(model).map(|m| (m.name, m.files))
+    filmcraft_tts::catalog::cloning_model(model).or_else(|| filmcraft_tts::catalog::helper(model)).map(|m| (m.name, m.files))
+}
+
+/// The models cloned voices read better with (`filmcraft_tts::catalog::HELPERS`: the BigVGAN
+/// vocoder, IndicXlit): id, name, what it does, download state, size, licence and source.
+pub fn helpers_json() -> Value {
+    let dir = crate::transcript::models_dir();
+    json!(
+        filmcraft_tts::catalog::HELPERS
+            .iter()
+            .map(|m| {
+                json!({
+                    "id": m.id,
+                    "name": m.name,
+                    "description": m.description,
+                    "installed": dir.as_deref().is_some_and(|d| filmcraft_tts::catalog::voxcpm_installed(d, m)),
+                    "size": filmcraft_tts::catalog::voxcpm_size(m),
+                    "missingBytes": dir.as_deref().map_or(filmcraft_tts::catalog::voxcpm_size(m), |d| filmcraft_tts::catalog::voxcpm_missing_bytes(d, m)),
+                    "license": m.license,
+                    "source": m.source,
+                    "available": cfg!(feature = "neural-voices"),
+                })
+            })
+            .collect::<Vec<_>>()
+    )
 }
 
 fn download_clone_model(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "tts.downloadCloneModel";
     let model = str_p(p, "model").unwrap_or(OPENVOICE).to_string();
-    let (name, files) = model_files(&model).ok_or_else(|| bad(cmd, format!("unknown model `{model}` (openvoice-v2, voxcpm-1.5, voxcpm-2, indicf5)")))?;
+    let (name, files) = model_files(&model).ok_or_else(|| {
+        bad(cmd, format!("unknown model `{model}` (openvoice-v2, voxcpm-1.5, voxcpm-2, indicf5, bigvgan-v2-24khz, indicxlit-en-indic, spring-f5)"))
+    })?;
     let dir = crate::transcript::models_dir().ok_or_else(|| bad(cmd, "no data directory for voice models"))?;
     let package = if model == OPENVOICE { filmcraft_tts::catalog::clone_package_dir(&dir) } else { dir.join(&model) };
     let missing: u64 = files.iter().filter(|f| !std::fs::metadata(package.join(f.name)).is_ok_and(|m| m.len() == f.size)).map(|f| f.size).sum();
@@ -614,7 +642,8 @@ fn download_clone_model(s: &mut Session, p: &Value) -> Result<Value> {
     let done = format!("{name} installed");
     let id = crate::narration::spawn(s, job, wait, "filmcraft-clone-download", move || {
         let t0 = web_time::Instant::now();
-        let r = download(&package, files, &prog);
+        let r = download(&package, files, &prog).and_then(|()| unpack(&package, files));
+        // readings kept in memory were made without the model
         crate::narration::finish(&prog, &res, r.map(|()| done), t0);
     })?;
     Ok(json!({"job": id, "installed": false, "model": model}))
@@ -641,6 +670,23 @@ fn download(
 #[cfg(not(feature = "neural-voices"))]
 fn download(_: &std::path::Path, _: &'static [filmcraft_tts::catalog::ModelFile], _: &filmcraft_export::Progress) -> std::result::Result<(), String> {
     Err("voice cloning is not available in this build".into())
+}
+
+/// A release that comes as an archive (IndicXlit) is unpacked once it is downloaded, each
+/// file checked against its pinned SHA-256; the others need nothing.
+#[cfg(feature = "neural-voices")]
+fn unpack(package: &std::path::Path, files: &'static [filmcraft_tts::catalog::ModelFile]) -> std::result::Result<(), String> {
+    match files {
+        [zip] if std::ptr::eq(files, filmcraft_tts::catalog::INDICXLIT.files) => {
+            filmcraft_tts::xlit::unpack(&package.join(zip.name), package).map_err(|e| e.to_string())
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(feature = "neural-voices"))]
+fn unpack(_: &std::path::Path, _: &'static [filmcraft_tts::catalog::ModelFile]) -> std::result::Result<(), String> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -682,6 +728,9 @@ mod tests {
             assert!(!e.to_string().is_empty(), "{p}");
         }
         assert!(s.execute("tts.downloadCloneModel", json!({"model": "voxcpm-9"})).is_err());
+        assert!(model_files("bigvgan-v2-24khz").is_some_and(|(_, f)| f.len() == 2));
+        assert!(model_files("indicxlit-en-indic").is_some_and(|(_, f)| f.len() == 1));
+        assert!(model_files("spring-f5").is_some_and(|(_, f)| f.len() == 2));
     }
 
     #[test]
@@ -723,6 +772,14 @@ mod tests {
             assert!(m["size"].as_u64().is_some_and(|b| b > 0), "{m}");
         }
         assert!(matches!(r["defaultEngine"].as_str(), Some("voxcpm" | "openvoice")));
+        // the optional helpers: listed apart from the cloning models, with size, source and licence
+        let helpers = r["helpers"].as_array().unwrap();
+        assert_eq!(helpers.iter().map(|h| h["id"].as_str().unwrap()).collect::<Vec<_>>(), ["bigvgan-v2-24khz", "indicxlit-en-indic", "spring-f5"]);
+        for h in helpers {
+            assert!(h["license"].as_str().is_some_and(|l| l.starts_with("MIT") || l.starts_with("Apache-2.0")), "{h}");
+            assert!(h["source"].as_str().is_some_and(|u| u.starts_with("https://")), "{h}");
+            assert!(h["size"].as_u64().is_some_and(|b| b > 100_000_000), "{h}");
+        }
         assert!(s.execute("tts.deleteClonedVoice", json!({})).is_err());
     }
 

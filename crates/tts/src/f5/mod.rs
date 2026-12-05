@@ -16,12 +16,18 @@
 //! - [`vocab`]: the character vocabulary and the reference's tokenization.
 //! - [`mel`]: the mel front end (STFT, HTK filterbank, log) and the vocoder's inverse STFT.
 //! - `dit`: the diffusion transformer.
-//! - `vocos`: the vocoder.
+//! - `vocos`: the vocoder the release ships.
+//! - `bigvgan`: the BigVGAN v2 vocoder (an optional download, [`crate::catalog::BIGVGAN`]):
+//!   steadier on a low voice ([`Vocoder`]).
 //! - `model`: references, durations and the sampler.
+//! - [`convert`]: an F5-TTS training checkpoint (SPRING_F5) made into a release this port
+//!   loads; [`config::Flavor`] is how such a release says which F5-TTS code its tensors run as.
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
+mod bigvgan;
 pub mod config;
+pub mod convert;
 mod dit;
 pub mod mel;
 pub(crate) mod model;
@@ -42,6 +48,33 @@ pub const N_FFT: usize = 1024;
 pub const MELS: usize = 100;
 /// Files of a release this code reads.
 pub const FILES: [&str; 2] = ["model.safetensors", "vocab.txt"];
+
+/// What turns the generated mel into sound.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Vocoder {
+    /// Vocos, which the IndicF5 release ships (an inverse-STFT head: fast on any device).
+    #[default]
+    Vocos,
+    /// BigVGAN v2 trained on the same mel ([`crate::catalog::BIGVGAN`], a download of its own).
+    BigVgan,
+}
+
+impl Vocoder {
+    pub fn name(self) -> &'static str {
+        match self {
+            Vocoder::Vocos => "vocos",
+            Vocoder::BigVgan => "bigvgan",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Vocoder> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "vocos" => Some(Vocoder::Vocos),
+            "bigvgan" => Some(Vocoder::BigVgan),
+            _ => None,
+        }
+    }
+}
 
 /// How one utterance is generated (the reference's defaults).
 #[derive(Clone, Copy, Debug, PartialEq)]

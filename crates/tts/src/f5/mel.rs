@@ -120,6 +120,20 @@ fn reflect(i: isize, n: usize) -> usize {
 /// Log-mel frames of `x` (mono at 24 kHz), `[frames][MELS]` row-major, with the filterbank
 /// `fb` ([`filterbank`]). Returns the frame count too.
 pub fn mel(x: &[f32], fb: &[f32]) -> (Vec<f32>, usize) {
+    mel_floored(x, fb, FLOOR)
+}
+
+/// The floor Vocos' own feature extractor clamps at before the log (`safe_log`, 1e-7): the
+/// mel both vocoders were trained on. F5-TTS clamps at 1e-5 ([`mel`]), so the mels the DiT
+/// writes never go under ln 1e-5; real speech can be analysed either way
+/// ([`mel_floored`]) to measure what the difference costs a vocoder.
+pub const VOCODER_FLOOR: f32 = 1e-7;
+/// A silent band of a mel the DiT writes: `ln 1e-5` ([`mel`]'s floor).
+pub const SILENCE: f32 = -11.512_925;
+
+/// [`mel`] with the magnitudes clamped at `floor` instead of F5-TTS's 1e-5.
+pub fn mel_floored(x: &[f32], fb: &[f32], floor: f32) -> (Vec<f32>, usize) {
+    let floor = if floor.is_finite() && floor > 0.0 { floor } else { FLOOR };
     let n = x.len();
     let frames = n / HOP + 1;
     let w = hann();
@@ -145,7 +159,7 @@ pub fn mel(x: &[f32], fb: &[f32]) -> (Vec<f32>, usize) {
                 s += f64::from(fb.get(b * MELS + m).copied().unwrap_or(0.0)) * v;
             }
             if let Some(o) = out.get_mut(f * MELS + m) {
-                *o = (s as f32).max(FLOOR).ln();
+                *o = (s as f32).max(floor).ln();
             }
         }
     }

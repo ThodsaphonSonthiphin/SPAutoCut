@@ -18,15 +18,17 @@
 //!   unconditioned pass dropping both the reference audio and the text; the reference frames
 //!   are put back over the result, the rest is decoded by Vocos.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use candle_core::{DType, Device, Tensor};
 
+use super::bigvgan::BigVgan;
 use super::config::Config;
 use super::dit::{Dit, TEXT_POSITIONS};
 use super::vocab::Vocab;
 use super::vocos::Vocos;
-use super::{HOP, MELS, RATE, Settings, mel};
+use super::{HOP, MELS, RATE, Settings, Vocoder, mel};
 use crate::TtsError;
 use crate::voxcpm::weights::SafeTensors;
 use crate::voxcpm::{Loader, Noise, R, err};
@@ -131,7 +133,15 @@ pub struct F5 {
     vocab: Vocab,
     fb: Vec<f32>,
     dev: Device,
+    /// The BigVGAN vocoder, loaded when first asked for, and the folder it came from.
+    big: Mutex<Option<(PathBuf, Arc<BigVgan>)>>,
 }
+
+/// Mel frames of the reference decoded in front of the generated ones and cut away again, so
+/// BigVGAN starts an utterance from speech, as it was trained, not from nothing.
+const VOCODER_LEAD: usize = 48;
+/// Silent mel frames decoded behind the generated ones and cut away again.
+const VOCODER_TAIL: usize = 16;
 
 impl F5 {
     /// Load the release in `dir` on the default device ([`super::device`]).
@@ -142,7 +152,8 @@ impl F5 {
     pub fn load_on(dir: &Path, dev: &Device) -> R<F5> {
         let vocab = Vocab::read(&dir.join("vocab.txt"))?;
         let mut st = SafeTensors::open(&dir.join("model.safetensors"))?;
-        let cfg = Config::read(&st)?;
+        let mut cfg = Config::read(&st)?;
+        cfg.flavor = super::config::Flavor::read(dir)?;
         if vocab.len() + 1 != cfg.text_rows {
             return Err(err(format!("vocab.txt has {} tokens; the model expects {}", vocab.len(), cfg.text_rows.saturating_sub(1))));
         }
@@ -154,7 +165,7 @@ impl F5 {
         let mut ld = Loader { st: &mut st, dev, wdtype };
         let dit = Dit::load(&mut ld, &cfg)?;
         let vocos = Vocos::load(&mut ld, &cfg)?;
-        Ok(F5 { cfg, dit, vocos, vocab, fb: mel::filterbank(), dev: dev.clone() })
+        Ok(F5 { cfg, dit, vocos, vocab, fb: mel::filterbank(), dev: dev.clone(), big: Mutex::new(None) })
     }
 
     pub fn config(&self) -> &Config {
@@ -219,6 +230,42 @@ impl F5 {
     /// Speak `text` in the voice of `r`: mono 24 kHz. `progress(step, steps)` is called after
     /// each sampling step; returning `false` stops with an error.
     pub fn speak(&self, r: &Reference, text: &str, s: &Settings, progress: &mut dyn FnMut(usize, usize) -> bool) -> R<Vec<f32>> {
+        self.speak_through(r, text, s, None, progress)
+    }
+
+    /// The BigVGAN release in `dir` ([`crate::catalog::BIGVGAN`]'s files) on this model's
+    /// device, loaded once (again when `dir` changes).
+    fn bigvgan(&self, dir: &Path) -> R<Arc<BigVgan>> {
+        let mut g = self.big.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((d, v)) = g.as_ref()
+            && d == dir
+        {
+            return Ok(v.clone());
+        }
+        *g = None;
+        let pin =
+            crate::catalog::BIGVGAN.files.iter().find(|f| f.name == super::bigvgan::WEIGHTS).ok_or_else(|| err("the vocoder is missing from the catalogue"))?;
+        let v = Arc::new(BigVgan::load(dir, pin, &self.dev)?);
+        *g = Some((dir.to_path_buf(), v.clone()));
+        Ok(v)
+    }
+
+    /// Whether the BigVGAN release in `dir` loads (its files are the pinned ones and its
+    /// tensors fit): loads it.
+    pub fn has_bigvgan(&self, dir: &Path) -> R<()> {
+        self.bigvgan(dir).map(|_| ())
+    }
+
+    /// [`F5::speak`] through BigVGAN when `bigvgan` names its release's folder (`None`: Vocos).
+    /// A reading BigVGAN cannot decode is decoded by Vocos: a line is never lost to it.
+    pub fn speak_through(
+        &self,
+        r: &Reference,
+        text: &str,
+        s: &Settings,
+        bigvgan: Option<&Path>,
+        progress: &mut dyn FnMut(usize, usize) -> bool,
+    ) -> R<Vec<f32>> {
         s.check()?;
         if !text.chars().any(char::is_alphanumeric) {
             return Err(TtsError::Empty);
@@ -230,7 +277,35 @@ impl F5 {
             noise.iter_mut().for_each(|v| *v *= s.temperature);
         }
         let mel = self.sample(r, &tokens, duration, &noise, s, None, progress)?;
+        if let Some(dir) = bigvgan
+            && let Ok(audio) = self.vocode_big(r, &mel, duration, dir)
+        {
+            return Ok(audio);
+        }
         self.vocode(r, &mel, duration)
+    }
+
+    /// [`F5::vocode`] with BigVGAN: the generated frames with up to [`VOCODER_LEAD`] frames of
+    /// the reference in front, whose samples are cut away. About `256 · frames` samples.
+    pub(crate) fn vocode_big(&self, r: &Reference, mel: &[f32], duration: usize, dir: &Path) -> R<Vec<f32>> {
+        let v = self.bigvgan(dir)?;
+        let from = r.audio_len.min(duration);
+        let lead = from.min(VOCODER_LEAD);
+        let out = mel.get((from - lead) * MELS..duration * MELS).ok_or_else(|| err("the generated mel is short"))?;
+        // silence behind the last frame, cut away again: where the mel stops the generator's
+        // convolutions see zeros (a full-scale frame to it) and click (a sample 50 dB under the
+        // peak after a silent ending kept the silence trim from seeing the ending)
+        let mut padded = out.to_vec();
+        padded.resize(out.len() + VOCODER_TAIL * MELS, mel::SILENCE);
+        let frames = duration - from + lead;
+        let mut audio = v.decode(&padded, frames + VOCODER_TAIL)?;
+        audio.truncate(frames * HOP);
+        audio.drain(..(lead * HOP).min(audio.len()));
+        if r.rms < TARGET_RMS {
+            let g = r.rms / TARGET_RMS;
+            audio.iter_mut().for_each(|v| *v *= g);
+        }
+        Ok(audio)
     }
 
     /// The mel after the reference (from its last whole hop), decoded, scaled back to the
@@ -254,6 +329,24 @@ impl F5 {
         }
         let (mel, frames) = mel::mel(audio, &self.fb);
         self.vocos.decode(&mel, frames)
+    }
+
+    /// [`F5::revocode`] through `vocoder` (BigVGAN from the release in `bigvgan`), the mel
+    /// clamped at `floor` before the log ([`mel::mel_floored`]: F5-TTS's 1e-5, or the 1e-7 the
+    /// vocoders were trained with).
+    pub fn revocode_through(&self, audio: &[f32], vocoder: Vocoder, bigvgan: Option<&Path>, floor: f32) -> R<Vec<f32>> {
+        if audio.len() < HOP * 4 || audio.len() > RATE as usize * 60 || audio.iter().any(|v| !v.is_finite()) {
+            return Err(TtsError::Invalid("the vocoder takes up to a minute of finite audio".into()));
+        }
+        let (mel, frames) = mel::mel_floored(audio, &self.fb, floor);
+        match vocoder {
+            Vocoder::Vocos => self.vocos.decode(&mel, frames),
+            Vocoder::BigVgan => {
+                let dir = bigvgan.ok_or(TtsError::NotInstalled)?;
+                let frames = frames.min(4096);
+                self.bigvgan(dir)?.decode(mel.get(..frames * MELS).ok_or_else(|| err("the mel is short"))?, frames)
+            }
+        }
     }
 
     /// Flow-matching sampling of `duration` frames from `noise` (`[duration][MELS]`): the whole
@@ -423,6 +516,47 @@ pub(crate) mod tests {
     /// A clip with some "speech": a few seconds of two tones.
     pub(crate) fn tone(secs: f32) -> Vec<f32> {
         (0..(secs * RATE as f32) as usize).map(|i| ((i as f32 * 0.031).sin() + (i as f32 * 0.0071).sin()) * 0.2).collect()
+    }
+
+    /// A release's `flavor.json` changes how the same tensors run: each switch reads another
+    /// way, a release without the file is IndicF5's, and a file that is not one is refused.
+    #[test]
+    fn a_release_says_which_f5_it_is() {
+        use crate::f5::config::Flavor;
+        let d = tmp("flavor");
+        fake_release(&d);
+        let s = Settings { steps: 3, ..Settings::default() };
+        let read = |d: &Path| {
+            let m = F5::load_on(d, &Device::Cpu).unwrap();
+            let r = m.reference(&tone(2.0), "hello there").unwrap();
+            (m.config().flavor, m.speak(&r, "ഇത് ശരിയാണ്.", &s, &mut |_, _| true).unwrap())
+        };
+        let (plain_flavor, plain) = read(&d);
+        assert_eq!(plain_flavor, Flavor::default());
+        assert_eq!(Flavor::default(), Flavor { rotary_all_heads: false, text_mask: false });
+        let mut seen = vec![plain.clone()];
+        for (json, want) in [
+            (r#"{"rotaryHeads": "all"}"#, Flavor { rotary_all_heads: true, text_mask: false }),
+            (r#"{"textMask": true}"#, Flavor { rotary_all_heads: false, text_mask: true }),
+            (r#"{"rotaryHeads": "all", "textMask": true}"#, Flavor { rotary_all_heads: true, text_mask: true }),
+        ] {
+            std::fs::write(d.join("flavor.json"), json).unwrap();
+            let (flavor, audio) = read(&d);
+            assert_eq!(flavor, want, "{json}");
+            assert_eq!(audio.len(), plain.len());
+            assert!(audio.iter().all(|v| v.is_finite()));
+            assert!(!seen.contains(&audio), "{json} reads another way");
+            seen.push(audio);
+        }
+        std::fs::write(d.join("flavor.json"), r#"{"rotaryHeads": "first", "textMask": false}"#).unwrap();
+        assert_eq!(read(&d).1, plain, "the default, spelled out");
+        for junk in ["", "{", "[]", r#"{"rotaryHeads": "some"}"#, r#"{"textMask": "yes"}"#, r#"{"rotaryHeads": 3}"#] {
+            std::fs::write(d.join("flavor.json"), junk).unwrap();
+            assert!(F5::load_on(&d, &Device::Cpu).is_err(), "{junk}");
+        }
+        std::fs::write(d.join("flavor.json"), vec![b' '; 5000]).unwrap();
+        assert!(F5::load_on(&d, &Device::Cpu).is_err(), "oversized");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

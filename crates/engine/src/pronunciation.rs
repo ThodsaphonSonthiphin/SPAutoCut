@@ -94,8 +94,46 @@ fn current() -> (Arc<Lexicon>, Option<String>) {
 /// of the lexicon respelled. Other languages, and texts with no such word, come back unchanged.
 pub(crate) fn respelled(text: &str, language: &str) -> String {
     match lexicon::language_of(language) {
-        Some(l) => lexicon::apply(text, l, &current().0).text,
+        Some(l) => applied(text, l, &current().0).text,
         None => text.to_string(),
+    }
+}
+
+/// [`lexicon::apply`], and for Malayalam the Latin words the lexicon does not know written by
+/// IndicXlit when it is installed (`tts.downloadCloneModel {"model": "indicxlit-en-indic"}`):
+/// IndicF5 cannot read Latin letters. Only looked for when a word is left to write.
+fn applied(text: &str, language: &str, lex: &Lexicon) -> lexicon::Applied {
+    let a = lexicon::apply(text, language, lex);
+    if language != "ml" || !a.text.chars().any(|c| c.is_ascii_alphabetic()) {
+        return a;
+    }
+    match transliterator() {
+        Some(write) => lexicon::apply_with(text, language, lex, Some(&*write)),
+        None => a,
+    }
+}
+
+/// How IndicXlit writes an English word in Malayalam script, when the model is installed.
+#[cfg(feature = "neural-voices")]
+fn transliterator() -> Option<Box<dyn Fn(&str) -> Option<String>>> {
+    let x = filmcraft_tts::xlit::installed(&crate::transcript::models_dir()?)?;
+    Some(Box::new(move |word: &str| x.word(word, "ml").ok()))
+}
+
+#[cfg(not(feature = "neural-voices"))]
+fn transliterator() -> Option<Box<dyn Fn(&str) -> Option<String>>> {
+    None
+}
+
+/// Whether IndicXlit is installed (without loading it).
+fn transliteration_installed() -> bool {
+    #[cfg(feature = "neural-voices")]
+    {
+        crate::transcript::models_dir().is_some_and(|d| filmcraft_tts::xlit::present(&d))
+    }
+    #[cfg(not(feature = "neural-voices"))]
+    {
+        false
     }
 }
 
@@ -177,6 +215,8 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
         "en": lex.en,
         "builtIn": {"ml": lexicon::builtin().len()},
         "limits": {"words": lexicon::MAX_ENTRIES, "wordChars": lexicon::MAX_WORD, "sayChars": lexicon::MAX_SAY},
+        // Latin words neither table knows are written by IndicXlit when it is installed
+        "transliteration": {"model": filmcraft_tts::catalog::INDICXLIT.id, "installed": transliteration_installed()},
     });
     if let Some(why) = problem {
         out["problem"] = json!(why);
@@ -185,7 +225,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
         out["changed"] = changed;
     }
     if let Some(t) = text {
-        let a = lexicon::apply(t, language, &lex);
+        let a = applied(t, language, &lex);
         out["read"] = json!({"language": language, "text": a.text, "respelled": a.used.iter().map(|(w, s)| json!({"word": w, "say": s})).collect::<Vec<_>>()});
     }
     Ok(out)

@@ -7,12 +7,18 @@
 //! steady_lab measure <clip.wav>…
 //! # read the test lines in configurations, hear them with every recogniser, measure
 //! steady_lab gen <models dir> <voice> <lines.txt> <out dir> <config>[,<config>…] \
-//!     [--lang ml|en] [--takes N] [--first-take K] [--lines A-B] [--only I,J,…] [--asr <dir>]… [--strict | --words]
+//!     [--lang ml|en] [--takes N] [--first-take K] [--lines A-B] [--only I,J,…] [--asr <dir>]… [--strict | --words] [--f5]
+//! # (`--f5` with `--lang en`: English read by the F5 voice instead of the English one;
+//! # `FILMCRAFT_F5_RELEASE_DIR` names another F5-TTS release to read with in IndicF5's place)
 //! # (`--strict`: read under the strict check, as the app does; `--words`: with its word check)
 //! # tables from `gen` runs: one row per configuration, and the words that fail
 //! steady_lab table <results.jsonl>… [--words]
-//! # real speech through IndicF5's mel and vocoder alone (the vocoder's share)
+//! # real speech through IndicF5's mel and each vocoder alone (the vocoder's share): Vocos and,
+//! # when its release is there, BigVGAN; each also with the mel floored at 1e-7 (`….f7.wav`)
 //! steady_lab vocode <models dir> <voice> <out dir> <clip.wav>…
+//! # English words as IndicXlit writes them (the release in FILMCRAFT_INDICXLIT_DIR, or the
+//! # models directory's `indicxlit-en-indic`)
+//! steady_lab xlit <models dir> <language> <word>…
 //! # a recording with its intonation reshaped (the styles' expressiveness), to measure
 //! steady_lab reshape <range> <in.wav> <out.wav>
 //! # a share of a recording's pitch wobble taken out; a recording through one audio effect
@@ -21,6 +27,12 @@
 //! # IndicF5's own output before any trimming; what recognisers hear in clips
 //! steady_lab raw <models dir> <voice> <out dir> <speed>[,…] <lines.txt> [A-B]
 //! steady_lab hear <lang> <asr dir>[,<asr dir>…] <clip.wav>…
+//! # how like the speaker readings sound: the cosine of their ECAPA speaker embeddings with a
+//! # recording's (the models directory's `ecapa-voxceleb`; run on the CPU), per folder of clips
+//! steady_lab similar <models dir> <reference.wav> <folder or clip.wav>…
+//! # lines of any language the F5 release writes, read as written after the voice's reference
+//! # (no front end) and heard in that language by one recogniser: can the release speak it?
+//! steady_lab say <models dir> <voice> <out dir> <lang> <asr dir> <lines.txt>
 //! ```
 //!
 //! `<models dir>` is a FilmCraft data directory's `models` (its `voices` beside it); use a copy
@@ -32,8 +44,12 @@
 //! pace with long silences shortened, not steadied), `sent` (a
 //! sentence an utterance), `tail<ms>`, `room<ms>`, `temp<x>`, `emph<x>`, `speed<x>`,
 //! `expr<x>`, `pitch<semitones>`, `pace<x>`, `lex` (the lines through the built-in pronunciation
-//! lexicon), `aslex` (read as written, scored against the lexicon's words) and a delivery (`conversational`, `excited`, …). The voice takes the
-//! GPU lock itself.
+//! lexicon), `aslex` (read as written, scored against the lexicon's words), `lexx` (through the
+//! lexicon, and IndicXlit for the Latin words it does not know: the app's path), `aslexx` (as
+//! written, scored against those words), `vocos` / `bigvgan` (the vocoder; Vocos unless asked), `spring` (SPRING_F5 in IndicF5's place, when the models
+//! directory has it)
+//! and a delivery (`conversational`, `excited`, …). The voice takes the GPU
+//! lock itself.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -247,7 +263,10 @@ fn config(name: &str) -> Res<(Reading, Params)> {
         match part {
             // the lab's own: `lex` reads the lines through the pronunciation lexicon, `aslex`
             // reads them as written and scores them against the lexicon's words
-            "default" | "lex" | "aslex" => {}
+            "default" | "lex" | "aslex" | "lexx" | "aslexx" => {}
+            "vocos" => r.vocoder = filmcraft_tts::clone::VocoderChoice::Vocos,
+            "bigvgan" => r.vocoder = filmcraft_tts::clone::VocoderChoice::BigVgan,
+            "spring" => r.model = filmcraft_tts::clone::ModelChoice::SpringF5,
             "norate" => r.rate = (0.5, 30.0),
             "old" => r = Reading::before_steady(),
             "new" => r = Reading::default(),
@@ -292,10 +311,13 @@ struct Flags {
     asr: Vec<PathBuf>,
     strict: bool,
     words: bool,
+    /// Read with the Malayalam voice (IndicF5, or the release in `FILMCRAFT_F5_RELEASE_DIR`)
+    /// whatever `lang` the lines are heard and scored in.
+    f5: bool,
 }
 
 fn flags(rest: &[String], models: &Path) -> Res<Flags> {
-    let mut f = Flags { lang: "ml".into(), takes: 1, first_take: 0, lines: None, only: None, asr: Vec::new(), strict: false, words: false };
+    let mut f = Flags { lang: "ml".into(), takes: 1, first_take: 0, lines: None, only: None, asr: Vec::new(), strict: false, words: false, f5: false };
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| format!("{a} needs a value"));
@@ -311,6 +333,7 @@ fn flags(rest: &[String], models: &Path) -> Res<Flags> {
             "--only" => f.only = Some(val()?.split(',').map(str::parse).collect::<Result<_, _>>()?),
             "--asr" => f.asr.push(PathBuf::from(val()?)),
             "--strict" => f.strict = true,
+            "--f5" => f.f5 = true,
             "--words" => {
                 f.strict = true;
                 f.words = true;
@@ -359,7 +382,10 @@ fn generate(args: &[String]) -> Res<()> {
         let dir = out.join(name);
         std::fs::create_dir_all(&dir)?;
         // the voice, and the words it says for a line (after its front end)
-        let (voice_box, mal): (Box<dyn Voice>, Option<filmcraft_tts::clone::MalayalamVoice>) = if ml {
+        let (voice_box, mal): (Box<dyn Voice>, Option<filmcraft_tts::clone::MalayalamVoice>) = if f.f5 && !ml {
+            // English through the F5 voice: read by it, heard and scored as English
+            (Box::new(filmcraft_tts::clone::malayalam_voice(voice, models, reading.clone())?), None)
+        } else if ml {
             (
                 Box::new(filmcraft_tts::clone::malayalam_voice(voice, models, reading.clone())?),
                 Some(filmcraft_tts::clone::malayalam_voice(voice, models, reading)?),
@@ -369,10 +395,18 @@ fn generate(args: &[String]) -> Res<()> {
         };
         let parts: Vec<&str> = name.split('+').collect();
         let lexicon = filmcraft_tts::lexicon::Lexicon::default();
+        // IndicXlit for the Latin words the lexicon does not know (`lexx`, `aslexx`)
+        let xlit = if parts.contains(&"lexx") || parts.contains(&"aslexx") { Some(load_xlit(models)?) } else { None };
         for (li, line) in lines.iter().enumerate().filter(|(i, _)| (lo..=hi).contains(i) && f.only.as_ref().is_none_or(|o| o.contains(i))) {
-            let respelled = filmcraft_tts::lexicon::apply(line, &f.lang, &lexicon).text;
-            let line = if parts.contains(&"lex") { &respelled } else { line };
-            let scored = if parts.contains(&"aslex") { &respelled } else { line };
+            let respelled = match &xlit {
+                Some(x) => {
+                    let write = |w: &str| x.word(w, &f.lang).ok();
+                    filmcraft_tts::lexicon::apply_with(line, &f.lang, &lexicon, Some(&write)).text
+                }
+                None => filmcraft_tts::lexicon::apply(line, &f.lang, &lexicon).text,
+            };
+            let line = if parts.contains(&"lex") || parts.contains(&"lexx") { &respelled } else { line };
+            let scored = if parts.contains(&"aslex") || parts.contains(&"aslexx") { &respelled } else { line };
             let said = match &mal {
                 Some(v) => v.pieces(scored)?.into_iter().filter_map(|p| if let Piece::Say(u) = p { Some(u) } else { None }).collect::<Vec<_>>().join(" "),
                 None => heard::english_words(scored),
@@ -608,6 +642,85 @@ fn raw(args: &[String]) -> Res<()> {
     Ok(())
 }
 
+/// The median speaker similarity of each folder's clips (or each clip) to a recording.
+fn similar(args: &[String]) -> Res<()> {
+    let [models, reference, rest @ ..] = args else { return Err("usage: similar <models dir> <reference.wav> <folder or clip.wav>…".into()) };
+    let e = filmcraft_speech::ecapa::Ecapa::load(&Path::new(models).join("ecapa-voxceleb").join("embedding_model.ckpt"), false)?;
+    let embed = |p: &Path| -> Res<Vec<f32>> {
+        let (x, rate) = filmcraft_tts::wav::read(p)?;
+        Ok(e.embed(&to16k(&x, rate))?)
+    };
+    let r = embed(Path::new(reference))?;
+    for a in rest {
+        let p = Path::new(a);
+        let mut clips: Vec<PathBuf> = if p.is_dir() {
+            std::fs::read_dir(p)?.filter_map(|d| d.ok().map(|d| d.path())).filter(|f| f.extension().is_some_and(|x| x == "wav")).collect()
+        } else {
+            vec![p.to_path_buf()]
+        };
+        clips.sort();
+        let mut sims: Vec<f64> = Vec::new();
+        for c in &clips {
+            // a clip too short to embed is left out
+            if let Ok(v) = embed(c) {
+                sims.push(f64::from(filmcraft_speech::ecapa::cosine(&r, &v)));
+            }
+        }
+        let worst = sims.iter().copied().fold(f64::MAX, f64::min);
+        println!("| {a} | {} clips | similarity median {:.3}, lowest {worst:.3} |", sims.len(), median(&mut sims));
+    }
+    Ok(())
+}
+
+/// Lines read as written by the F5 release (IndicF5, or `FILMCRAFT_F5_RELEASE_DIR`) after the
+/// voice's Malayalam reference, through BigVGAN when it is there, and heard in `lang`.
+fn say(args: &[String]) -> Res<()> {
+    use filmcraft_tts::f5::{F5, RATE, Settings};
+    let [models, voice, out, lang, asr, lines] = args else {
+        return Err("usage: say <models dir> <voice> <out dir> <lang> <asr dir> <lines.txt>".into());
+    };
+    let models = Path::new(models);
+    let v = filmcraft_tts::clone::malayalam_voice(voice, models, Reading::default())?;
+    let r = filmcraft_tts::clone::cross_reference(models, voice)?.ok_or("no Malayalam reference")?;
+    let mut clip =
+        filmcraft_audio_dsp::resample::resample_sinc(&filmcraft_tts::clone::cross_audio(models, &r)?, filmcraft_tts::clone::CROSS_REFERENCE_RATE, RATE);
+    clip.resize(clip.len() + RATE as usize / 20, 0.0);
+    let dir = std::env::var_os("FILMCRAFT_F5_RELEASE_DIR").map(PathBuf::from).unwrap_or_else(|| models.join("indicf5"));
+    let m = F5::load(&dir)?;
+    let reference = m.reference(&clip, v.reference_text())?;
+    let big = filmcraft_tts::catalog::bigvgan_dir(models);
+    let a = load_asr(Path::new(asr))?;
+    std::fs::create_dir_all(out)?;
+    let lines: Vec<String> =
+        std::fs::read_to_string(lines)?.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_string).collect();
+    let _gpu = filmcraft_locks::acquire(filmcraft_locks::Resource::Gpu, "voice lab: another language", std::time::Duration::from_secs(30 * 60), &mut |e| {
+        eprintln!("waiting: {e}")
+    })
+    .map_err(|e| e.to_string())?;
+    let mut total = 0.0;
+    for (li, line) in lines.iter().enumerate() {
+        let unknown = m.vocab().encode(line).unknown;
+        let x = m.speak_through(
+            &reference,
+            line,
+            &Settings { seed: filmcraft_tts::clone::MalayalamVoice::seed(0, li, 0), ..Default::default() },
+            big.as_deref(),
+            &mut |_, _| true,
+        )?;
+        filmcraft_tts::wav::write(&Path::new(out).join(format!("{lang}-line{li:02}.wav")), &x, RATE)?;
+        let got = hear(&a, &x, RATE, lang)?;
+        let s = heard::score(line, &got);
+        total += s.cer;
+        println!(
+            "{lang} line {li}: {:.1} s, CER {:.3}, not in the vocabulary {unknown:?}\n  said  {line}\n  heard {got}",
+            x.len() as f64 / f64::from(RATE),
+            s.cer
+        );
+    }
+    println!("{lang}: mean CER {:.3} over {} lines", total / lines.len().max(1) as f64, lines.len());
+    Ok(())
+}
+
 /// A recording through one audio effect at 48 kHz: `fx <in.wav> <out.wav> <effect id>
 /// [<param>=<value>…] [--level <dBFS>]` (`--level`: the speech brought to that RMS first, as a
 /// mix would meet it). Measurement only: what the mix's chain does to a voice.
@@ -666,17 +779,80 @@ fn dewobble(args: &[String]) -> Res<()> {
     Ok(())
 }
 
+/// The IndicXlit release: `FILMCRAFT_INDICXLIT_DIR`, else the models directory's package (its
+/// archive unpacked when that is all there is).
+fn load_xlit(models: &Path) -> Res<std::sync::Arc<filmcraft_tts::xlit::Xlit>> {
+    let pkg = &filmcraft_tts::catalog::INDICXLIT;
+    let dir = std::env::var_os("FILMCRAFT_INDICXLIT_DIR").map(PathBuf::from).unwrap_or_else(|| filmcraft_tts::catalog::voxcpm_dir(models, pkg));
+    let zip = pkg.files.first().map(|f| dir.join(f.name));
+    filmcraft_tts::xlit::shared(&dir, zip.as_deref()).ok_or_else(|| format!("no IndicXlit release in {}", dir.display()).into())
+}
+
+fn xlit(args: &[String]) -> Res<()> {
+    let [models, lang, words @ ..] = args else { return Err("usage: xlit <models dir> <language> <word>…".into()) };
+    let x = load_xlit(Path::new(models))?;
+    let lang = filmcraft_tts::xlit::language_of(lang).ok_or("a language IndicXlit writes (ml, hi, ta, …)")?;
+    for w in words {
+        let t = std::time::Instant::now();
+        let c = x.candidates(w, lang, 5)?;
+        println!("{w}\t{}\t({:.0} ms)", c.iter().map(|c| format!("{} {:.3}", c.text, c.score)).collect::<Vec<_>>().join("  "), t.elapsed().as_secs_f64() * 1e3);
+    }
+    Ok(())
+}
+
 fn vocode(args: &[String]) -> Res<()> {
+    use filmcraft_tts::f5::Vocoder;
     let [models, voice, out, clips @ ..] = args else { return Err("usage: vocode <models dir> <voice> <out dir> <clip.wav>…".into()) };
     let v = filmcraft_tts::clone::malayalam_voice(voice, Path::new(models), Reading::default())?;
+    let big = filmcraft_tts::catalog::bigvgan_dir(Path::new(models));
     std::fs::create_dir_all(out)?;
+    // the vocoders run on the GPU: in turn with the narrations and the other jobs that use it
+    let _gpu = filmcraft_locks::acquire(filmcraft_locks::Resource::Gpu, "voice lab: vocoders", std::time::Duration::from_secs(30 * 60), &mut |e| {
+        eprintln!("waiting: {e}")
+    })
+    .map_err(|e| e.to_string())?;
     for c in clips {
         let (x, rate) = filmcraft_tts::wav::read(Path::new(c))?;
         let x = filmcraft_audio_dsp::resample::resample_sinc(&x, rate, 24_000);
-        let y = v.revocode(&x)?;
         let name = Path::new(c).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         filmcraft_tts::wav::write(&Path::new(out).join(format!("{name}.orig.wav")), &x, 24_000)?;
-        filmcraft_tts::wav::write(&Path::new(out).join(format!("{name}.vocos.wav")), &y, 24_000)?;
+        for (vocoder, tag) in [(Vocoder::Vocos, "vocos"), (Vocoder::BigVgan, "bigvgan")] {
+            if vocoder == Vocoder::BigVgan && big.is_none() {
+                continue;
+            }
+            for (floor, suffix) in [(1e-5f32, ""), (filmcraft_tts::f5::mel::VOCODER_FLOOR, ".f7")] {
+                let t = std::time::Instant::now();
+                let y = v.revocode_through(&x, vocoder, big.as_deref(), floor)?;
+                let secs = t.elapsed().as_secs_f64();
+                // how far the resynthesis is from the recording: the mean difference of their log
+                // mels (nepers; over the frames both have, bands above the floor in the
+                // recording), with the resynthesis moved by up to a hop either way (a vocoder
+                // may place its frames half a hop from where the mel's are): the least, and where
+                let fb = filmcraft_tts::f5::mel::filterbank();
+                let (a, fa) = filmcraft_tts::f5::mel::mel(&x, &fb);
+                let distance = |shift: isize| {
+                    let moved: Vec<f32> =
+                        (0..y.len()).map(|i| y.get((i as isize + shift).clamp(0, y.len() as isize - 1) as usize).copied().unwrap_or(0.0)).collect();
+                    let (b, frames) = filmcraft_tts::f5::mel::mel(&moved, &fb);
+                    let n = fa.min(frames) * filmcraft_tts::f5::MELS;
+                    let (mut sum, mut count) = (0f64, 0usize);
+                    for (p, q) in a.iter().zip(&b).take(n) {
+                        if *p > -11.0 {
+                            sum += f64::from((p - q).abs());
+                            count += 1;
+                        }
+                    }
+                    sum / count.max(1) as f64
+                };
+                let (best, at) = (-4..=4).map(|k| (distance(k * 64), k * 64)).fold((f64::MAX, 0), |m, d| if d.0 < m.0 { d } else { m });
+                eprintln!(
+                    "{name} {tag}{suffix}: {:.1} s in {secs:.2} s; mel distance {:.3} (least {best:.3} with the audio {at} samples later)",
+                    x.len() as f64 / 24_000.0,
+                    distance(0)
+                );
+                filmcraft_tts::wav::write(&Path::new(out).join(format!("{name}.{tag}{suffix}.wav")), &y, 24_000)?;
+            }
+        }
     }
     Ok(())
 }
@@ -698,6 +874,9 @@ fn main() -> Res<()> {
         Some("gen") => generate(rest),
         Some("table") => table(rest),
         Some("vocode") => vocode(rest),
+        Some("xlit") => xlit(rest),
+        Some("say") => say(rest),
+        Some("similar") => similar(rest),
         Some("dewobble") => dewobble(rest),
         Some("fx") => fx(rest),
         Some("raw") => raw(rest),

@@ -268,6 +268,127 @@ pub fn cloning_model(id: &str) -> Option<&'static VoxcpmPackage> {
     voxcpm(id).or(Some(&INDICF5).filter(|p| p.id == id))
 }
 
+/// The BigVGAN v2 vocoder for IndicF5's mel (feature `indicf5`, [`crate::f5`]): NVIDIA's
+/// `bigvgan_v2_24khz_100band_256x` generator (MIT) trained on by a community release with the
+/// mel Vocos and F5-TTS use, so it reads IndicF5's mel directly. 112 M parameters. Pinned to
+/// the commit and SHA-256 the files were measured with (2026-12-05, `shasum -a 256`); the
+/// repository's discriminator and optimizer state (1.45 GB) is not downloaded.
+pub static BIGVGAN: VoxcpmPackage = VoxcpmPackage {
+    id: "bigvgan-v2-24khz",
+    name: "Another vocoder for Malayalam (BigVGAN v2)",
+    description: "Turns IndicF5's spectrogram into sound in place of Vocos: an anti-aliased generator that keeps a voice's own pitch steadiness and texture (Vocos adds wobble and smooths the voice). 112 M parameters, 24 kHz; about 0.5 GB of memory and a quarter more time a reading. A choice, not the default: cloned voices speaking Malayalam use it when FILMCRAFT_ML_VOCODER=bigvgan.",
+    license: "MIT (BigVGAN by NVIDIA; trained on by cckm/bigvgan_melspec)",
+    source: "https://huggingface.co/cckm/bigvgan_melspec",
+    files: &[
+        ModelFile {
+            name: "g_00400000",
+            url: "https://huggingface.co/cckm/bigvgan_melspec/resolve/1ce7776842cdac58b5caaba3ff2419dbd89e55ba/g_00400000",
+            sha256: "96868a118e8ee8ac16963a91e34bf2e856d642c3b55da8d38a815e5d0b93ec53",
+            size: 450_080_461,
+        },
+        ModelFile {
+            name: "config.json",
+            url: "https://huggingface.co/cckm/bigvgan_melspec/resolve/1ce7776842cdac58b5caaba3ff2419dbd89e55ba/config.json",
+            sha256: "aaae4138a67877667487433ea42197087d632b62404ce31e9c7bce14039e1144",
+            size: 1388,
+        },
+    ],
+};
+
+/// IndicXlit (feature `kokoro`, [`crate::xlit`]): AI4Bharat's English → Indic transliteration
+/// model (MIT, code and models), the v1.0 release archive of the project's repository. An
+/// 11 M-parameter character transformer for 21 Indian languages. Pinned to the release asset's
+/// SHA-256 (2026-12-05); the files read from it are checked again when unpacked
+/// ([`crate::xlit::FILES`]). The 850 MB of word lists for rescoring are not downloaded.
+pub static INDICXLIT: VoxcpmPackage = VoxcpmPackage {
+    id: "indicxlit-en-indic",
+    name: "English words in Indian scripts (IndicXlit)",
+    description: "Writes English words left in Latin letters in the script of the narration (Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Marathi and 14 more), so a cloned voice can read them. Used for words the pronunciation lexicon does not know. 11 M parameters, runs on the CPU.",
+    license: "MIT (IndicXlit by AI4Bharat)",
+    source: "https://github.com/AI4Bharat/IndicXlit",
+    files: &[ModelFile {
+        name: "indicxlit-en-indic-v1.0.zip",
+        url: "https://github.com/AI4Bharat/IndicXlit/releases/download/v1.0/indicxlit-en-indic-v1.0.zip",
+        sha256: "31dabc448c14dfac03015763d35cc4c895d8ee2b831fe23c64a5c5aea4f169ca",
+        size: 126_832_968,
+    }],
+};
+
+/// SPRING_F5 (feature `indicf5`, [`crate::f5::convert`]): F5-TTS Base trained by SPRING Lab
+/// (IIT Madras) on about 3 220 hours of 23 Indian languages and English, code-mixed speech
+/// among it (Apache-2.0, model card). It speaks in IndicF5's place when chosen
+/// (`FILMCRAFT_ML_MODEL=spring-f5`) and needs IndicF5 installed: the release is a training
+/// checkpoint without a vocoder, converted on first use with IndicF5's Vocos. Pinned to the
+/// commit and SHA-256 the files were measured with (2026-12-05; the checkpoint's is the
+/// repository's LFS id).
+pub static SPRING_F5: VoxcpmPackage = VoxcpmPackage {
+    id: "spring-f5",
+    name: "Indian languages and English words (SPRING_F5)",
+    description: "Another model for cloned voices speaking Malayalam, in IndicF5's place: it says more of the words (a third fewer wrong on the test lines), reads English words written in Latin letters, and moves its pitch more; its voice is a little rougher. Also Hindi, Tamil, Telugu, Kannada, Bengali, Marathi, Nepali and 15 more, and English. A 5.4 GB download (a training checkpoint; 1.4 GB is used), and it needs IndicF5. A choice, not the default: FILMCRAFT_ML_MODEL=spring-f5.",
+    license: "Apache-2.0 (SPRING_F5 by SPRING Lab, IIT Madras; F5-TTS by SWivid)",
+    source: "https://huggingface.co/SPRINGLab/SPRING_F5",
+    files: &[
+        ModelFile {
+            name: "model_170000.pt",
+            url: "https://huggingface.co/SPRINGLab/SPRING_F5/resolve/7c9a18e697184658a34b2e30be81cdac33349067/checkpoints/model_170000.pt",
+            sha256: "6824673c8b5e570b2f5ef231e19be2f9e756cfccddee63650ed96f77510092ba",
+            size: 5_401_308_398,
+        },
+        ModelFile {
+            name: "vocab.txt",
+            url: "https://huggingface.co/SPRINGLab/SPRING_F5/resolve/7c9a18e697184658a34b2e30be81cdac33349067/checkpoints/vocab.txt",
+            sha256: "880361520170a77a0936f7e3fd81a38dc1a6faf139d6daede781d67d63cc5a0d",
+            size: 14_649,
+        },
+    ],
+};
+
+/// The languages SPRING_F5's model card lists (BCP 47 primary tags), English last.
+pub const SPRING_F5_LANGUAGES: [&str; 24] =
+    ["as", "bn", "brx", "gu", "hi", "kn", "ks", "kok", "mai", "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur", "doi", "raj", "en"];
+
+/// The models cloned voices read better with, beside their cloning model: downloaded like one
+/// (`tts.downloadCloneModel`), each optional.
+pub static HELPERS: [&VoxcpmPackage; 3] = [&BIGVGAN, &INDICXLIT, &SPRING_F5];
+
+/// A helper model by id ([`HELPERS`]).
+pub fn helper(id: &str) -> Option<&'static VoxcpmPackage> {
+    HELPERS.iter().copied().find(|p| p.id == id)
+}
+
+/// Where the BigVGAN release is: `FILMCRAFT_BIGVGAN_DIR` when it names a folder holding it (the
+/// files as downloaded: tests and measurements), else its package under `models_dir`. `None`
+/// when it is not installed.
+pub fn bigvgan_dir(models_dir: &Path) -> Option<PathBuf> {
+    let has = |d: &Path| BIGVGAN.files.iter().all(|f| std::fs::metadata(d.join(f.name)).is_ok_and(|m| m.len() == f.size));
+    std::env::var_os("FILMCRAFT_BIGVGAN_DIR").map(PathBuf::from).filter(|d| has(d)).or_else(|| Some(voxcpm_dir(models_dir, &BIGVGAN)).filter(|d| has(d)))
+}
+
+/// `path` is the catalogued file: its size, then its SHA-256. Checked before a pickle is read.
+pub fn verify(path: &Path, file: &ModelFile) -> Result<(), crate::TtsError> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let bad = |what: &str| crate::TtsError::Model(format!("{}: {what}", path.display()));
+    let meta = std::fs::metadata(path).map_err(|e| bad(&e.to_string()))?;
+    if meta.len() != file.size {
+        return Err(bad("its size is not the released file's"));
+    }
+    let mut reader = std::fs::File::open(path).map_err(|e| bad(&e.to_string()))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| bad(&e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(buf.get(..n).unwrap_or(&[]));
+    }
+    if format!("{:x}", hasher.finalize()) != file.sha256 {
+        return Err(bad("its SHA-256 is not the released file's"));
+    }
+    Ok(())
+}
+
 /// A neural voice: catalogue entry and its voice-pack file.
 #[derive(Clone, Copy, Debug)]
 pub struct NeuralVoice {
@@ -385,6 +506,20 @@ mod tests {
             assert_eq!(rev.len(), 40, "pinned to a commit: {}", f.url);
         }
         assert!(INDICF5.license.starts_with("MIT"));
+        // the helpers: pinned to a commit or a release, MIT, found by id, never a cloning model
+        for p in HELPERS {
+            assert!(p.license.starts_with("MIT") || p.license.starts_with("Apache-2.0"), "{}", p.id);
+            assert!(helper(p.id).is_some() && cloning_model(p.id).is_none());
+            for f in p.files {
+                assert_eq!(f.sha256.len(), 64, "{}", f.name);
+                assert!(f.url.starts_with("https://") && f.size > 0, "{}", f.name);
+                let pinned =
+                    ["/resolve/1ce7776842cdac58b5caaba3ff2419dbd89e55ba/", "/releases/download/v1.0/", "/resolve/7c9a18e697184658a34b2e30be81cdac33349067/"];
+                assert!(pinned.iter().any(|p| f.url.contains(p)), "{}", f.url);
+            }
+        }
+        assert!(helper("indicf5").is_none());
+        assert!(bigvgan_dir(Path::new("/nonexistent-models")).is_none() || std::env::var_os("FILMCRAFT_BIGVGAN_DIR").is_some());
         assert_eq!(cloning_model("indicf5").map(|p| p.id), Some("indicf5"));
         assert_eq!(cloning_model("voxcpm-2").map(|p| p.id), Some("voxcpm-2"));
         assert!(cloning_model("nope").is_none());
