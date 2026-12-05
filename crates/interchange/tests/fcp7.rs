@@ -847,3 +847,60 @@ fn deeply_nested_bins_stop_at_the_container_depth_limit() {
     let (_, rep) = import(shallow.as_bytes(), Format::Fcp7Xml, None).unwrap();
     assert!(!rep.mentions("nested more than"), "{rep:?}");
 }
+
+/// FCP7's counterpart of the FCPXML deferred-audio case (AV210): `A` defines a chain of nested
+/// sequences inline (as FCP7 writes a nested sequence where it is first used), each with a picture
+/// and a sound clip of the next one, so `M63` is reached past the depth limit and left out; `B`
+/// then reaches `M63` (by id) higher up, where it fits. `M62`'s clips, picture and sound, must use
+/// the `M63` that was imported rather than stay offline placeholders.
+#[test]
+fn a_nested_sequence_cut_off_by_the_depth_limit_and_imported_higher_up_is_used_by_both_of_its_clips() {
+    let rate = "<rate><timebase>24</timebase><ntsc>FALSE</ntsc></rate>";
+    let span = "<start>0</start><end>48</end><in>0</in><out>48</out>";
+    let leaf = format!(
+        "<sequence id=\"m64\"><name>M64</name>{rate}<duration>48</duration><media>\
+         <video><track><clipitem id=\"m64-v\"><name>Voice</name>{span}<file id=\"voice\"><name>voice.mov</name>\
+         <pathurl>file:///tmp/voice.mov</pathurl>{rate}<duration>480</duration><media><video/><audio/></media></file></clipitem></track></video>\
+         <audio><track><clipitem id=\"m64-a\"><name>Voice</name>{span}<file id=\"voice\"/></clipitem></track></audio>\
+         </media></sequence>"
+    );
+    let mut nested = leaf;
+    for i in (0..64).rev() {
+        nested = format!(
+            "<sequence id=\"m{i}\"><name>M{i}</name>{rate}<duration>48</duration><media>\
+             <video><track><clipitem id=\"m{i}-v\"><name>Next</name>{span}{nested}</clipitem></track></video>\
+             <audio><track><clipitem id=\"m{i}-a\"><name>Next</name>{span}<sequence id=\"m{}\"/></clipitem></track></audio>\
+             </media></sequence>",
+            i + 1
+        );
+    }
+    let doc = format!(
+        "<?xml version=\"1.0\"?><!DOCTYPE xmeml><xmeml version=\"4\"><project><name>P</name><children>\
+         <sequence id=\"A\"><name>A</name>{rate}<duration>48</duration><media>\
+         <video><track><clipitem id=\"a-v\"><name>Deep</name>{span}{nested}</clipitem></track></video>\
+         <audio><track><clipitem id=\"a-a\"><name>Deep</name>{span}<sequence id=\"m0\"/></clipitem></track></audio></media></sequence>\
+         <sequence id=\"B\"><name>B</name>{rate}<duration>48</duration><media>\
+         <video><track><clipitem id=\"b-v\"><name>Shallow</name>{span}<sequence id=\"m63\"/></clipitem></track></video>\
+         <audio><track><clipitem id=\"b-a\"><name>Shallow</name>{span}<sequence id=\"m63\"/></clipitem></track></audio></media></sequence>\
+         </children></project></xmeml>"
+    );
+    let (imp, rep) = import(doc.as_bytes(), Format::Fcp7Xml, None).unwrap();
+    assert!(rep.mentions("nested too deeply"), "{rep:?}");
+    let p = &imp.project;
+    let seq = |name: &str| {
+        let item = p.items.values().find(|i| i.name == name && p.sequence(i.id).is_some()).unwrap_or_else(|| panic!("no sequence {name}"));
+        (item.id, p.sequence(item.id).unwrap())
+    };
+    let (m63, m63_seq) = seq("M63");
+    assert_eq!(m63_seq.audio_tracks[0].items.len(), 1, "M63 was imported whole, higher up");
+    let (_, b) = seq("B");
+    assert_eq!((b.video_tracks[0].items[0].item, b.audio_tracks[0].items[0].item), (m63, m63));
+    let (_, m62) = seq("M62");
+    let video = &m62.video_tracks[0].items[0];
+    let audio = &m62.audio_tracks[0].items[0];
+    assert_eq!(video.item, m63, "M62's picture uses M63, not an offline placeholder");
+    assert_eq!(audio.item, m63, "M62's sound uses M63, not an offline placeholder");
+    assert_eq!((audio.start, audio.duration, audio.source_in), (video.start, video.duration, video.source_in));
+    assert!(!p.items.values().any(|i| i.name == "Next" && i.as_media().is_some_and(|m| m.offline)), "no placeholder is left");
+    assert_eq!(p.nest_cycle(), None);
+}

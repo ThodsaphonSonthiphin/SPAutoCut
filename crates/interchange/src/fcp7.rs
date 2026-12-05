@@ -133,6 +133,16 @@ struct Imp<'a, 'i, 'r> {
     split_files: HashSet<(String, String)>,
     /// Current container nesting, checked against [`MAX_XML_DEPTH`].
     depth: usize,
+    /// Clips whose nested sequence was left out at the depth limit: (the sequence the clip is in,
+    /// the clip, the nested sequence's key). Once the document is read, those whose nested sequence
+    /// was imported higher up use it instead of their offline placeholder
+    /// ([`Imp::use_sequences_imported_higher_up`]), as FCPXML's deferred nested audio does (AV210).
+    cut_off: Vec<(ItemId, ClipId, String)>,
+    /// The nested sequence [`Imp::sequence`] last left out at the depth limit.
+    cut_off_key: Option<String>,
+    /// The nested sequence the clip [`Imp::clip_item`] just read stands for, when it was left out
+    /// at the depth limit.
+    clip_cut_off: Option<String>,
 }
 
 /// The `(sequence key, file key)` an audio clip item belongs to, if it references a file.
@@ -180,6 +190,9 @@ pub(crate) fn import(text_in: &str, opts: &ImportOptions, report: &mut Report) -
         xml_clip_ids: HashMap::new(),
         split_files: HashSet::new(),
         depth: 0,
+        cut_off: Vec::new(),
+        cut_off_key: None,
+        clip_cut_off: None,
     };
     for n in root.descendants().filter(|n| n.is_element()) {
         match n.tag_name().name() {
@@ -198,6 +211,7 @@ pub(crate) fn import(text_in: &str, opts: &ImportOptions, report: &mut Report) -
         }
     }
     imp.walk_container(root, None, true);
+    imp.use_sequences_imported_higher_up();
     imp.resolve_links();
     if imp.b.p.items.is_empty() {
         return Err(Error::Empty);
@@ -375,6 +389,7 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
         if depth >= crate::MAX_NESTING_DEPTH {
             self.depth_hits += 1;
             self.report.warn("nested sequence is nested too deeply; imported as a gap");
+            self.cut_off_key = Some(key);
             return None;
         }
         let hits_before = self.depth_hits;
@@ -452,6 +467,9 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
             match c.tag_name().name() {
                 "clipitem" | "generatoritem" => {
                     if let Some((ti_item, refs)) = self.clip_item(c, kind, rate, frame) {
+                        if let Some(key) = self.clip_cut_off.take() {
+                            self.cut_off.push((seq_id, ti_item.id, key));
+                        }
                         let xml_id = node_key(c);
                         self.xml_clip_ids.insert((seq_id, xml_id), ti_item.id);
                         if !refs.is_empty() {
@@ -495,6 +513,7 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
     }
 
     fn clip_item(&mut self, c: Node<'a, 'i>, kind: TrackKind, seq_rate: FrameRate, frame: (u32, u32)) -> Option<(TrackItem, Vec<String>)> {
+        self.clip_cut_off = None;
         let name = child_text(c, "name").unwrap_or("").to_string();
         let rate = read_rate(c).unwrap_or(seq_rate);
         let item = if c.has_tag_name("generatoritem") {
@@ -522,9 +541,12 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
         } else if let Some(s) = child(c, "sequence") {
             // A nested sequence left out (nested too deeply, or recursive) stays in the timeline as an offline
             // clip, so the clip keeps its place and length instead of shortening the sequence.
+            self.cut_off_key = None;
             match self.sequence(s, None) {
                 Some(id) => id,
                 None => {
+                    // left out at the depth limit: it may yet be imported higher up the document
+                    self.clip_cut_off = self.cut_off_key.take();
                     self.report.warn(format!("clip \"{name}\" refers to a nested sequence that was left out; imported offline"));
                     self.offline_media(kind, seq_rate, frame, &name)
                 }
@@ -782,6 +804,42 @@ impl<'a, 'i> Imp<'a, 'i, '_> {
             sound: None,
         });
         track.sort();
+    }
+
+    /// Once the document is read: a clip whose nested sequence was left out at the depth limit,
+    /// and which the document imported higher up (another sequence reached it shallower), uses
+    /// that sequence, picture and sound alike, instead of its offline placeholder. Before, only a
+    /// sequence the walk reached again higher up was imported again; a chain defined inline (as
+    /// FCP7 writes a nested sequence where it is first used) kept its placeholders even though the
+    /// sequence was in the project. A clip whose sequence contains the clip's own sequence stays
+    /// offline (it would nest a sequence inside itself); the check spends the shared traversal
+    /// budget. Placeholders no clip uses any more are removed.
+    fn use_sequences_imported_higher_up(&mut self) {
+        let cut_off = std::mem::take(&mut self.cut_off);
+        let mut placeholders = HashSet::new();
+        let mut used = 0usize;
+        for (seq, clip, key) in cut_off {
+            let Some(target) = self.seq_items.get(&key).copied() else { continue };
+            if self.b.p.sequence(target).is_none() || crate::common::reaches_active(&self.b.p, target, &HashSet::from([seq]), &mut self.cache_edges_left) {
+                continue;
+            }
+            let Some((_, it)) = self.b.p.sequence_mut(seq).and_then(|s| s.find_item_mut(clip)) else { continue };
+            placeholders.insert(it.item);
+            it.item = target;
+            used += 1;
+        }
+        if used == 0 {
+            return;
+        }
+        let referenced: HashSet<ItemId> =
+            self.b.p.items.values().filter_map(|i| i.as_sequence()).flat_map(|s| s.all_tracks().flat_map(|t| t.items.iter().map(|ti| ti.item))).collect();
+        for id in placeholders.difference(&referenced) {
+            if self.b.p.item(*id).and_then(|i| i.as_media()).is_some_and(|m| m.offline) {
+                self.b.p.items.remove(id);
+                self.b.p.root.remove_item(*id);
+            }
+        }
+        self.report.warn(format!("{used} clips left out at the nesting limit use their nested sequence, imported higher up in the document"));
     }
 
     fn resolve_links(&mut self) {
