@@ -428,6 +428,12 @@ pub(super) fn defs() -> Vec<EffectDef> {
             A_NOISE,
             vec![f("amount", "Amount", 50.0, 0.0, 100.0, "%"), fs("rt60", "Decay Time (RT60)", 0.8, (0.1, 5.0), (0.1, 3.0), "s", 2)],
         ),
+        // Remove Room Echo (`audio.dereverb`): mixes in the media's copy with the room's late
+        // reverberation taken out by WPE, an offline process; as it is until the copy is made
+        audio("dereverb_wpe", "DeReverb (WPE)", A_NOISE, vec![pct("mix", "Mix", 100.0, 0.0, 100.0)]),
+        // Keep / Remove Speakers (`audio.keepSpeakers`): the level, keyframed down over the stretches
+        // of the speakers silenced
+        audio("keep_speakers", "Keep Speakers", A_NOISE, vec![fs("level", "Level", 0.0, (-96.0, 0.0), (-60.0, 0.0), "dB", 1)]),
         audio("speech_enhance", "Enhance Speech", A_NOISE, vec![f("mix", "Mix", 100.0, 0.0, 100.0, "%"), ch("tone", "Voice", &["Low Tone", "High Tone"], 0)]),
         // speech: the neural voice model (DeepFilterNet 3) when it is downloaded, else DSP
         audio("voice_isolation", "Voice Isolation", A_NOISE, vec![pct("intensity", "Intensity", 80.0, 0.0, 100.0)]),

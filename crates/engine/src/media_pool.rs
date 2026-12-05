@@ -81,6 +81,8 @@ pub struct MediaPool {
     /// Media and proxy paths that came from a document, with that document's path (see
     /// [`Self::follow`]).
     stored: RwLock<HashMap<String, Option<PathBuf>>>,
+    /// item → its copy without the room's echo (Remove Room Echo, `audio.dereverb`)
+    copies: RwLock<HashMap<ItemId, Cached>>,
 }
 
 impl Default for MediaPool {
@@ -94,6 +96,7 @@ impl Default for MediaPool {
             failures: Arc::default(),
             openers: RwLock::new(filmcraft_codecs::openers()),
             stored: RwLock::default(),
+            copies: RwLock::default(),
         }
     }
 }
@@ -613,6 +616,31 @@ impl MediaPool {
         }
     }
 
+    /// The copy of `item`'s sound from its audio stream `stream` without the room's echo
+    /// (`audio.dereverb`), heard in its range in place of `original` (the item's source as the
+    /// clip plays it); `None` when the media has no such copy or it does not open.
+    pub fn audio_copy(&self, p: &Project, item: ItemId, stream: usize, original: SharedSource, services: &dyn Services) -> Option<SharedSource> {
+        let (media, m, _) = p.resolve_media(item)?;
+        let d = m.interpret.dereverbed.as_ref()?;
+        if d.stream as usize != stream || d.duration.0 <= 0 {
+            return None;
+        }
+        let key = format!("{}|{}|{}|{}", d.path, d.start.0, d.duration.0, d.method);
+        let kept = self.copies.read().unwrap_or_else(|e| e.into_inner()).get(&media).filter(|c| c.key == key).map(|c| c.source.clone());
+        let copy = match kept {
+            Some(c) => c,
+            None => match self.follow_media(&d.path).and_then(|file| self.open_file(&file, services)) {
+                Ok(c) if c.info().has_audio() => keep(&self.copies, media, key, c),
+                Ok(_) => return None,
+                Err(e) => {
+                    log::warn!("the copy without the room's echo is offline: {}: {e}; the media plays as it is", d.path);
+                    return None;
+                }
+            },
+        };
+        Some(Arc::new(EchoFreeSource { copy, original, info: m.info.clone(), start: d.start, end: d.start + d.duration }))
+    }
+
     /// A render-side provider bound to a project snapshot (proxies when enabled).
     pub fn provider(self: &Arc<Self>, project: Arc<Project>, services: Arc<dyn Services>) -> PoolProvider {
         PoolProvider { pool: self.clone(), project, services, full_res: false, used: None }
@@ -671,6 +699,11 @@ impl filmcraft_render::SourceProvider for PoolProvider {
             used.lock().unwrap_or_else(|e| e.into_inner()).insert(item);
         }
         if self.full_res { self.pool.full_res_source(&self.project, item, &*self.services) } else { self.pool.source_for(&self.project, item, &*self.services) }
+    }
+
+    fn audio_copy(&self, item: ItemId, stream: usize) -> Option<SharedSource> {
+        let original = self.source(item)?;
+        self.pool.audio_copy(&self.project, item, stream, original, &*self.services)
     }
 }
 
@@ -965,6 +998,60 @@ impl MediaSource for FinerSource {
     }
     fn time_detail(&self) -> u32 {
         self.factor.clamp(1, 16)
+    }
+    fn raw_info(&self) -> Option<RawInfo> {
+        self.original.raw_info()
+    }
+}
+
+/// A media item's sound with the room's echo taken out (Remove Room Echo): inside its range the
+/// copy's sound (its time 0 at the media's `start`), outside it the original's; the original's
+/// info and picture.
+pub struct EchoFreeSource {
+    pub copy: SharedSource,
+    pub original: SharedSource,
+    pub info: MediaInfo,
+    pub start: Tick,
+    pub end: Tick,
+}
+
+impl MediaSource for EchoFreeSource {
+    fn info(&self) -> &MediaInfo {
+        &self.info
+    }
+    fn video_frame(&self, req: FrameRequest) -> filmcraft_media::Result<Arc<VideoFrame>> {
+        self.original.video_frame(req)
+    }
+    fn plain_frame(&self, req: FrameRequest) -> filmcraft_media::Result<Arc<VideoFrame>> {
+        self.original.plain_frame(req)
+    }
+    fn audio(&self, start: i64, frames: usize, sample_rate: u32) -> filmcraft_media::Result<AudioBuffer> {
+        self.audio_stream(0, start, frames, sample_rate)
+    }
+    fn audio_stream(&self, stream: usize, start: i64, frames: usize, sample_rate: u32) -> filmcraft_media::Result<AudioBuffer> {
+        let rate = i64::from(sample_rate.max(1));
+        let (s0, s1) = (self.start.to_units_floor(rate), self.end.to_units_floor(rate));
+        let end = start.saturating_add(frames as i64);
+        if end <= s0 || start >= s1 {
+            return self.original.audio_stream(stream, start, frames, sample_rate);
+        }
+        // the copy where it covers the request, the original either side
+        let (a, b) = (start.max(s0), end.min(s1));
+        let inside = self.copy.audio(a - s0, (b - a) as usize, sample_rate)?;
+        if a == start && b == end {
+            return Ok(inside);
+        }
+        let mut out = self.original.audio_stream(stream, start, frames, sample_rate)?;
+        let off = (a - start) as usize;
+        for (o, c) in out.channels.iter_mut().zip(&inside.channels) {
+            for (x, y) in o.iter_mut().skip(off).zip(c) {
+                *x = *y;
+            }
+        }
+        Ok(out)
+    }
+    fn spherical(&self) -> Option<filmcraft_media::Spherical> {
+        self.original.spherical()
     }
     fn raw_info(&self) -> Option<RawInfo> {
         self.original.raw_info()

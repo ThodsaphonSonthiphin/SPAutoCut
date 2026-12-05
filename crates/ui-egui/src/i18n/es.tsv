@@ -4639,3 +4639,14 @@
 	Apply Caption Style Preset	Aplicar ajuste preestablecido de estilo de subtítulos
 	Delete Caption Style Preset	Eliminar ajuste preestablecido de estilo de subtítulos
 	List Caption Style Presets	Listar ajustes preestablecidos de estilo de subtítulos
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	Reductor de reverberación (WPE)
+	Keep Speakers	Conservar hablantes
+	Remove Speakers	Quitar hablantes
+	Remove Room Echo	Quitar el eco de la sala
+	Remove Room Echo Off	Desactivar la eliminación del eco de la sala
+	Spectral	Espectral
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE quita el eco de la sala de una copia del sonido, creada en segundo plano; hasta entonces el clip se reproduce tal cual.
+	Keep Main Speaker	Conservar el hablante principal
+	Other voices faded out	Las demás voces se atenúan

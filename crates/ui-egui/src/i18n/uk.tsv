@@ -666,3 +666,16 @@
 	Apply Caption Style Preset	Застосувати пресет стилю субтитрів
 	Delete Caption Style Preset	Видалити пресет стилю субтитрів
 	List Caption Style Presets	Список пресетів стилю субтитрів
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	Придушення реверберації (WPE)
+	Keep Speakers	Залишити мовців
+	Remove Speakers	Прибрати мовців
+	Remove Room Echo	Прибрати луну приміщення
+	Remove Room Echo Off	Вимкнути прибирання луни приміщення
+	Spectral	Спектральний
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE прибирає луну приміщення з копії звуку, що створюється у фоні; доти кліп звучить як є.
+	Keep Main Speaker	Залишити основного мовця
+	Other voices faded out	Інші голоси приглушуються
+	Mix	Змішування
+	Level	Рівень

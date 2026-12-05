@@ -4090,3 +4090,14 @@
 	Apply Caption Style Preset	Aplicar predefinição de estilo de legendas
 	Delete Caption Style Preset	Excluir predefinição de estilo de legendas
 	List Caption Style Presets	Listar predefinições de estilo de legendas
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	Redutor de reverberação (WPE)
+	Keep Speakers	Manter falantes
+	Remove Speakers	Remover falantes
+	Remove Room Echo	Remover o eco da sala
+	Remove Room Echo Off	Desativar a remoção do eco da sala
+	Spectral	Espectral
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	O WPE remove o eco da sala de uma cópia do som, feita em segundo plano; até lá o clipe toca como está.
+	Keep Main Speaker	Manter o falante principal
+	Other voices faded out	As outras vozes são atenuadas

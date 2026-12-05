@@ -287,6 +287,21 @@ fn typed_body(ui: &mut egui::Ui, cx: &mut Ctx, st: &EssentialSound, items: &[Tra
                     });
                     slot(ui, cx, tl!("DeEss"), "repair.deess", st.repair.deess, on);
                     slot(ui, cx, tl!("Reduce Reverb"), "repair.reverb", st.repair.reverb, on);
+                    // WPE: a copy of the sound made in the background (audio.dereverb), mixed in
+                    let wpe = st.repair.reverb_wpe();
+                    choice_row(ui, cx, "repair.reverbMethod", &[tl!("Spectral"), tl!("WPE")], usize::from(wpe), on && st.repair.reverb.on, |i| {
+                        json!(es::REVERB_METHODS.get(i).copied().unwrap_or(es::REVERB_METHODS[0]))
+                    });
+                    if wpe && st.repair.reverb.on {
+                        ui.label(
+                            egui::RichText::new(tl!(
+                                "WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then."
+                            ))
+                            .color(cx.t.text_faint)
+                            .size(11.0),
+                        );
+                    }
+                    speakers(ui, cx, on);
                 }
                 Section::Clarity => {
                     slot(ui, cx, tl!("Dynamics"), "clarity.dynamics", st.clarity.dynamics, on);
@@ -331,6 +346,25 @@ fn typed_body(ui: &mut egui::Ui, cx: &mut Ctx, st: &EssentialSound, items: &[Tra
     }
     let r = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover()).0;
     ui.painter().line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, t.separator));
+}
+
+/// Keep Main Speaker: the other voices' stretches faded down (audio.keepSpeakers, a background
+/// job; a Keep Speakers effect on the clip, its level keyframed).
+fn speakers(ui: &mut egui::Ui, cx: &mut Ctx, on: bool) {
+    let t = cx.t;
+    ui.add_space(4.0);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    let br = Rect::from_min_size(r.min + vec2(0.0, 2.0), vec2(150.0, 24.0));
+    if button(ui, cx, br, tl!("Keep Main Speaker"), "essentialSound.keepMainSpeaker") && on {
+        cx.run("audio.keepSpeakers", json!({"speakers": "main"}));
+    }
+    ui.painter().text(
+        pos2(br.max.x + 10.0, r.center().y),
+        Align2::LEFT_CENTER,
+        tl!("Other voices faded out"),
+        Tokens::ui(11.5),
+        if on { t.text_dim } else { t.text_faint },
+    );
 }
 
 fn loudness(ui: &mut egui::Ui, cx: &mut Ctx, st: &EssentialSound, items: &[TrackItem]) {

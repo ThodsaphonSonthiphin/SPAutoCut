@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `audio.isolateVoice` | put a Voice Isolation effect (intensity `amount`, 80 % by default) on audio clips (`clips`, default the selection; a video clip's linked audio), first in their chain, or set the one they have; one undo step |
 //! | `audio.enhanceVoice` | the same with Enhance Voice (`amount`, 70 %), then match each clip's loudness, measured through its effects, to `lufs` (−16 LUFS; `"mix"`: the Dialogue target in Preferences ▸ Audio; `"none"`: leave the level) with the clip's gain; one undo step |
-//! | `audio.enhanceFile` | process a media file's sound straight to a file: `path` → `out` (`.wav` 24-bit or `.m4a` AAC), `mode` `enhance` (default) or `isolate`, `amount`, `lufs` as above; reports loudness, noise floor and the 1–4 kHz share before and after |
+//! | `audio.enhanceFile` | process a media file's sound straight to a file: `path` → `out` (`.wav` 24-bit or `.m4a` AAC), `mode` `enhance` (default), `isolate` or `dereverb` (the room's echo taken out by WPE, [`crate::dereverb`], alone), `dereverb: true` to take the echo out first in the other modes, `amount`, `lufs` as above; reports loudness, noise floor and the 1–4 kHz share before and after |
 //! | `audio.voiceModelStatus` | which voice model the effects run (DeepFilterNet 3, or the DSP fallback), whether it is downloaded, its size, source and licence |
 //! | `audio.downloadVoiceModel` | download DeepFilterNet 3 (8 MB, SHA-256 checked; MIT / Apache-2.0) as a background job, after the user agreed; the effects use it from then on |
 //!
@@ -20,7 +20,7 @@ use filmcraft_audio_dsp::{AudioEffect, LoudnessMeter};
 use filmcraft_project::{ClipId, EffectInstance, ParamValue, TrackItem, TrackKind};
 use serde_json::{Value, json};
 
-use crate::commands::{CommandSpec, always, audio_effect_targets, bad, clips_p, has_seq, str_p};
+use crate::commands::{CommandSpec, always, audio_effect_targets, bad, bool_p, clips_p, has_seq, str_p};
 use crate::{EngineError, Result, Session};
 
 const ISOLATE: &str = "audio.isolateVoice";
@@ -115,7 +115,7 @@ fn targets(s: &Session, cmd: &str, p: &Value) -> Result<Vec<ClipId>> {
 
 /// Put effect `id` with `param = value` on `it`, before its other standard effects, or set the one
 /// it has (non-essential); the value holds for the whole clip.
-fn upsert(it: &mut TrackItem, id: &str, param: &str, value: f64) -> bool {
+pub(crate) fn upsert(it: &mut TrackItem, id: &str, param: &str, value: f64) -> bool {
     let idx = match it.effects.iter().position(|e| e.effect == id && !e.essential) {
         Some(i) => i,
         None => {
@@ -259,14 +259,19 @@ pub fn band_share(x: &[f32], sr: u32, lo: f32, hi: f32) -> f64 {
     if total > 0.0 { band / total } else { 0.0 }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn open_media(path: &str) -> Result<filmcraft_media::SharedSource> {
-    filmcraft_media::open_path(std::path::Path::new(path), &filmcraft_codecs::openers()).map_err(|e| bad(FILE, format!("{path}: {e}")))
+    open_media_for(FILE, path)
+}
+
+/// A media file on disk, opened for command `cmd`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn open_media_for(cmd: &str, path: &str) -> Result<filmcraft_media::SharedSource> {
+    filmcraft_media::open_path(std::path::Path::new(path), &filmcraft_codecs::openers()).map_err(|e| bad(cmd, format!("{path}: {e}")))
 }
 
 #[cfg(target_arch = "wasm32")]
-fn open_media(_: &str) -> Result<filmcraft_media::SharedSource> {
-    Err(bad(FILE, "files on disk are not processed in the browser; put the clip on the timeline and use audio.enhanceVoice"))
+pub(crate) fn open_media_for(cmd: &str, _: &str) -> Result<filmcraft_media::SharedSource> {
+    Err(bad(cmd, "files on disk are not processed in the browser; put the clip on the timeline"))
 }
 
 /// Process `path`'s sound into `out` (see the module docs).
@@ -277,11 +282,14 @@ fn enhance_file(s: &mut Session, p: &Value) -> Result<Value> {
     if ext != "wav" && ext != "m4a" {
         return Err(bad(FILE, "`out` must end in .wav or .m4a"));
     }
-    let isolate = match str_p(p, "mode").unwrap_or("enhance") {
-        "enhance" => false,
-        "isolate" => true,
-        other => return Err(bad(FILE, format!("`mode` is enhance or isolate, not {other:?}"))),
+    let mode = str_p(p, "mode").unwrap_or("enhance");
+    let (isolate, voice) = match mode {
+        "enhance" => (false, true),
+        "isolate" => (true, true),
+        "dereverb" => (false, false),
+        other => return Err(bad(FILE, format!("`mode` is enhance, isolate or dereverb, not {other:?}"))),
     };
+    let dereverb = !voice || bool_p(p, "dereverb").unwrap_or(false);
     let amount = amount_p(FILE, p, if isolate { 80.0 } else { 70.0 })?;
     let lufs = lufs_p(s, FILE, p)?;
     let bitrate = match p.get("bitrate") {
@@ -323,21 +331,41 @@ fn enhance_file(s: &mut Session, p: &Value) -> Result<Value> {
         at += len;
     }
     let before = measure(&input, FILE_RATE);
-    let m = model();
-    let (name, neural) = m.as_ref().map_or(("DSP noise gate (voice model not installed)".to_string(), false), |m| (m.name().to_string(), m.neural()));
-    let mut fx: Box<dyn AudioEffect> = if isolate {
-        let mut f = filmcraft_audio_dsp::effects::VoiceIsolation::with_model(FILE_RATE as f32, channels, m);
-        f.set_param("intensity", amount as f32);
-        Box::new(f)
-    } else {
-        let mut f = filmcraft_audio_dsp::effects::EnhanceVoice::with_model(FILE_RATE as f32, channels, m);
-        f.set_param("amount", amount as f32);
-        Box::new(f)
-    };
-    fx.reset();
     let t0 = web_time::Instant::now();
     let mut audio = input;
-    filmcraft_audio_dsp::effects::voice::process_offline(fx.as_mut(), &mut audio);
+    let mut wpe = Value::Null;
+    if dereverb {
+        let t = web_time::Instant::now();
+        let e_in: f64 = audio.iter().flat_map(|c| c.iter()).map(|v| f64::from(*v).powi(2)).sum();
+        audio = crate::dereverb::wpe_planar(&audio, FILE_RATE).map_err(|e| bad(FILE, e))?;
+        let e_out: f64 = audio.iter().flat_map(|c| c.iter()).map(|v| f64::from(*v).powi(2)).sum();
+        let removed = if e_in > 0.0 && e_out > 0.0 { 10.0 * (e_in / e_out).log10() } else { 0.0 };
+        if voice && removed > 0.0 {
+            // back to the level it came in at: the voice model takes quiet sound for silence
+            let g = 10f64.powf(removed.min(24.0) / 20.0) as f32;
+            audio.iter_mut().for_each(|c| c.iter_mut().for_each(|v| *v *= g));
+        }
+        wpe = json!({"method": crate::dereverb::method(), "seconds": (t.elapsed().as_secs_f64() * 100.0).round() / 100.0, "removedDb": (removed * 10.0).round() / 10.0});
+    }
+    let m = if voice { model() } else { None };
+    let (name, neural) = match (&m, voice) {
+        (_, false) => ("WPE de-reverberation".to_string(), false),
+        (Some(m), true) => (m.name().to_string(), m.neural()),
+        (None, true) => ("DSP noise gate (voice model not installed)".to_string(), false),
+    };
+    if voice {
+        let mut fx: Box<dyn AudioEffect> = if isolate {
+            let mut f = filmcraft_audio_dsp::effects::VoiceIsolation::with_model(FILE_RATE as f32, channels, m);
+            f.set_param("intensity", amount as f32);
+            Box::new(f)
+        } else {
+            let mut f = filmcraft_audio_dsp::effects::EnhanceVoice::with_model(FILE_RATE as f32, channels, m);
+            f.set_param("amount", amount as f32);
+            Box::new(f)
+        };
+        fx.reset();
+        filmcraft_audio_dsp::effects::voice::process_offline(fx.as_mut(), &mut audio);
+    }
     let proc_secs = t0.elapsed().as_secs_f64();
     let mut gain_db = 0.0;
     if let Some(target) = lufs {
@@ -382,10 +410,11 @@ fn enhance_file(s: &mut Session, p: &Value) -> Result<Value> {
         "path": path,
         "out": out,
         "bytes": bytes,
-        "mode": if isolate { "isolate" } else { "enhance" },
+        "mode": mode,
         "amount": amount,
         "model": name,
         "neural": neural,
+        "dereverb": wpe,
         "seconds": (secs * 100.0).round() / 100.0,
         "realTimeFactor": (proc_secs / secs * 10_000.0).round() / 10_000.0,
         "gainDb": (gain_db * 10.0).round() / 10.0,
@@ -482,7 +511,7 @@ pub fn commands() -> Vec<CommandSpec> {
             label: "Enhance Voice in a File",
             menu: &[],
             shortcut: None,
-            params: r#"{"path":str,"out":"….wav|….m4a","mode":"enhance"|"isolate"="enhance","amount":0..100?,"lufs":-60..0|"mix"|"none"=-16,"bitrate":32..512=160}"#,
+            params: r#"{"path":str,"out":"….wav|….m4a","mode":"enhance"|"isolate"|"dereverb"="enhance","dereverb":bool=false,"amount":0..100?,"lufs":-60..0|"mix"|"none"=-16,"bitrate":32..512=160}"#,
             enabled: always,
             run: enhance_file,
             journal: false,

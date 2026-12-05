@@ -761,6 +761,12 @@ pub(crate) fn job_json(s: &Session, j: &crate::Job) -> Value {
     if let Some(r) = crate::upscale::outcome_json(s, j.id) {
         v["upscale"] = r;
     }
+    if let Some(r) = crate::dereverb::outcome_json(s, j.id) {
+        v["dereverb"] = r;
+    }
+    if let Some(r) = crate::keep_speakers::outcome_json(s, j.id) {
+        v["speakers"] = r;
+    }
     if let Some(r) = crate::remove_object::outcome_json(s, j.id) {
         v["removeObject"] = r;
     }

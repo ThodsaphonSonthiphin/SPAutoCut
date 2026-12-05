@@ -3969,3 +3969,14 @@
 	Apply Caption Style Preset	Primijeni predložak stila titlova
 	Delete Caption Style Preset	Izbriši predložak stila titlova
 	List Caption Style Presets	Prikaži predloške stila titlova
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	Uklanjanje odjeka (WPE)
+	Keep Speakers	Zadrži govornike
+	Remove Speakers	Ukloni govornike
+	Remove Room Echo	Ukloni jeku prostorije
+	Remove Room Echo Off	Isključi uklanjanje jeke prostorije
+	Spectral	Spektralno
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE uklanja jeku prostorije iz kopije zvuka koja se pravi u pozadini; do tada se klip reproducira kakav jeste.
+	Keep Main Speaker	Zadrži glavnog govornika
+	Other voices faded out	Ostali glasovi se utišavaju

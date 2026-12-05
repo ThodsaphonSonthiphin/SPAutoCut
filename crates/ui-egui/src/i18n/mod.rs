@@ -1060,6 +1060,34 @@ mod tests {
         }
     }
 
+    #[test]
+    fn room_echo_and_speakers_are_translated_everywhere() {
+        let panel = tl_literals(include_str!("../panels/essential_sound.rs"));
+        let ours = [
+            "DeReverb (WPE)",
+            "Keep Speakers",
+            "Remove Speakers",
+            "Remove Room Echo",
+            "Remove Room Echo Off",
+            "Spectral",
+            "WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.",
+            "Keep Main Speaker",
+            "Other voices faded out",
+            "Mix",
+            "Level",
+        ];
+        for s in ours.iter().skip(5).take(4) {
+            assert!(panel.iter().any(|p| p == s), "{s} is not in the panel");
+        }
+        for lang in Language::ALL.into_iter().filter(|l| *l != Language::En) {
+            // every string is in the catalog (a word may be the same, as French "Spectral")
+            for s in ours.iter().chain(["WPE"].iter()) {
+                assert!(lang.has(s), "{}: {s}", lang.code());
+            }
+            assert_ne!(lang.tr(ours[6]), ours[6], "{}", lang.code());
+        }
+    }
+
     /// Every non-ASCII character of `text` renders with the bundled interface fonts, in every family.
     fn assert_bundled_fonts_cover(text: impl Iterator<Item = char>) {
         let ctx = egui::Context::default();

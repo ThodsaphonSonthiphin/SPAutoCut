@@ -357,6 +357,15 @@ SUBCOMMANDS
                                 (DeepFilterNet 3, 8 MB, MIT/Apache-2.0, SHA-256 checked) comes with
                                 --download, else a DSP fallback runs. Prints loudness, noise floor
                                 and 1–4 kHz share before and after. `audio model` says which runs
+  audio dereverb <media file> --out <file.wav|file.m4a> [--isolate|--enhance] [--lufs …]
+                                the room's echo taken out by WPE (audio.enhanceFile mode dereverb;
+                                no model), then Voice Isolation or Enhance Voice when asked
+  audio speakers <media file> (--out <file.wav> | --analyse) [--keep main|1,2|name |
+         --remove 2] [--depth -60] [--overlaps keep|silence]
+                                keep the main speaker (or the ones named) and fade the other
+                                voices down by --depth dB (audio.keepSpeakers / removeSpeakers);
+                                stretches where two talk at once stay (--overlaps silence: go) and
+                                are listed; --analyse only says who speaks how long
   dub languages | settings [--languages hi,ta,…] [--voice clone:<name>] [--engine hi=auto]…
   dub plan [--languages hi,ta,…] [--from S] [--to S] [--source auto|narration|captions|transcript]
          [--caption-track ID] [--source-language ml] [--glossary g.json] [--title T] [--out DIR]

@@ -152,6 +152,10 @@ pub struct Repair {
     pub hum_hz: u32,
     pub deess: Slot,
     pub reverb: Slot,
+    /// How Reduce Reverb works: `spectral` (the DeReverb effect, live) or `wpe` (the DeReverb
+    /// (WPE) effect mixing in a copy of the sound made by `audio.dereverb`).
+    #[serde(default = "spectral")]
+    pub reverb_method: String,
     /// Isolate Voice (the Voice Isolation effect; `amount` × 10 = its intensity).
     pub isolate: Slot,
     /// Enhance Voice (the one-knob voice boost; `amount` × 10 = its amount).
@@ -168,9 +172,24 @@ impl Default for Repair {
             hum_hz: 60,
             deess: Slot::off(5.0),
             reverb: Slot::off(5.0),
+            reverb_method: spectral(),
             isolate: Slot::off(8.0),
             enhance_voice: Slot::off(7.0),
         }
+    }
+}
+
+fn spectral() -> String {
+    REVERB_METHODS[0].into()
+}
+
+/// Reduce Reverb's methods: the live spectral DeReverb, or WPE (a copy made offline).
+pub const REVERB_METHODS: [&str; 2] = ["spectral", "wpe"];
+
+impl Repair {
+    /// Whether Reduce Reverb uses WPE.
+    pub fn reverb_wpe(&self) -> bool {
+        self.reverb_method == REVERB_METHODS[1]
     }
 }
 
@@ -352,6 +371,9 @@ impl EssentialSound {
         {
             return Err(format!("unknown EQ preset `{}`", next.clarity.eq_preset));
         }
+        if !REVERB_METHODS.contains(&next.repair.reverb_method.as_str()) {
+            return Err(format!("Reduce Reverb's method is spectral or wpe, not `{}`", next.repair.reverb_method));
+        }
         if parts.first().map(String::as_str) == Some("creative")
             && parts.get(1).map(String::as_str) == Some("reverb_preset")
             && reverb_preset(&next.creative.reverb_preset).is_none()
@@ -444,7 +466,9 @@ impl EssentialSound {
                 let a = r.deess.amount;
                 push("deesser", r.enabled, &[("threshold", f(-6.0 - a * 1.2)), ("reduction", f(a * 2.4))]);
             }
-            if r.reverb.on {
+            if r.reverb.on && r.reverb_wpe() {
+                push("dereverb_wpe", r.enabled, &[("mix", f(r.reverb.amount * 10.0))]);
+            } else if r.reverb.on {
                 push("dereverb", r.enabled, &[("amount", f(r.reverb.amount * 10.0))]);
             }
             if r.enhance_voice.on {
@@ -526,6 +550,8 @@ pub fn rumble_cutoff(amount: f64) -> f64 {
 
 /// Canonical processing order of the effects Essential Sound manages.
 pub const EFFECT_ORDER: &[&str] = &[
+    // mixed in at the source, before every other effect
+    "dereverb_wpe",
     "voice_isolation",
     "highpass",
     "denoise",

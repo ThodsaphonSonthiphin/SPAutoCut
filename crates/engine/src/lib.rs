@@ -39,6 +39,7 @@ pub mod delivery;
 pub mod demo;
 pub mod denoise;
 pub mod depth;
+pub mod dereverb;
 pub mod doc_path;
 pub mod dub;
 pub mod dub_audio;
@@ -68,6 +69,7 @@ pub mod insta360;
 pub mod instagram;
 pub mod interchange;
 pub mod interpolate;
+pub mod keep_speakers;
 pub mod ken_burns;
 pub mod keyboard;
 mod keyframe_ease;
@@ -730,6 +732,10 @@ pub struct Session {
     pub vr360: vr360::Vr360Jobs,
     /// Upscale and Restore jobs (`media.upscale`) whose copies are attached when they finish.
     pub upscales: upscale::Upscales,
+    /// Remove Room Echo jobs (`audio.dereverb`) whose copies are attached when they finish.
+    pub dereverbs: dereverb::Dereverbs,
+    /// Keep / Remove Speakers analyses (`audio.keepSpeakers`) written into clips when they finish.
+    pub keep_speakers: keep_speakers::KeepJobs,
     /// Smooth Slow Motion jobs (`media.interpolate`) whose copies are attached when they finish.
     pub interpolations: interpolate::Interpolations,
     /// Remove Object jobs (`clip.removeObject`) whose copies are attached when they finish.
@@ -937,6 +943,8 @@ impl Session {
             reframes: Default::default(),
             vr360: Default::default(),
             upscales: Default::default(),
+            dereverbs: Default::default(),
+            keep_speakers: Default::default(),
             interpolations: Default::default(),
             removals: Default::default(),
             cutouts: Default::default(),
@@ -1095,6 +1103,8 @@ impl Session {
         reframe::poll(self);
         vr360::poll(self);
         upscale::poll(self);
+        dereverb::poll(self);
+        keep_speakers::poll(self);
         interpolate::poll(self);
         remove_object::poll(self);
         speech_understand::poll(self);

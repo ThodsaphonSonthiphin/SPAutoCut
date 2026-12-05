@@ -4279,3 +4279,14 @@
 	Apply Caption Style Preset	应用字幕样式预设
 	Delete Caption Style Preset	删除字幕样式预设
 	List Caption Style Presets	列出字幕样式预设
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	去混响 (WPE)
+	Keep Speakers	保留说话人
+	Remove Speakers	移除说话人
+	Remove Room Echo	去除房间回声
+	Remove Room Echo Off	关闭房间回声去除
+	Spectral	频谱
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE 会从后台生成的声音副本中去除房间回声；在此之前剪辑按原样播放。
+	Keep Main Speaker	保留主要说话人
+	Other voices faded out	其他声音淡出

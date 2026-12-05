@@ -65,6 +65,13 @@ pub use mix_stream::MixStream;
 /// Resolves project items to media sources (the engine owns the media pool).
 pub trait SourceProvider: Sync {
     fn source(&self, item: ItemId) -> Option<SharedSource>;
+    /// The media's copy with the room's echo taken out (`audio.dereverb`), made from its audio
+    /// stream `stream`: its sound is the copy's where the copy covers the media, the media's own
+    /// elsewhere. Clips with a DeReverb (WPE) effect mix it in. `None`: no copy (the default).
+    fn audio_copy(&self, item: ItemId, stream: usize) -> Option<SharedSource> {
+        let _ = (item, stream);
+        None
+    }
 }
 
 impl<F: Fn(ItemId) -> Option<SharedSource> + Sync> SourceProvider for F {

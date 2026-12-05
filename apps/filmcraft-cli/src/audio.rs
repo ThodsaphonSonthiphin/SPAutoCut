@@ -1,6 +1,7 @@
-//! `audio …`: voice isolation and the one-knob voice boost straight on a file
-//! ([`filmcraft_engine::voice_fx`]: `audio.enhanceFile`, `audio.voiceModelStatus`,
-//! `audio.downloadVoiceModel`).
+//! `audio …`: voice isolation, the one-knob voice boost and the room's echo taken out straight on
+//! a file ([`filmcraft_engine::voice_fx`]: `audio.enhanceFile`, `audio.voiceModelStatus`,
+//! `audio.downloadVoiceModel`), and speakers kept or silenced in a file
+//! ([`filmcraft_engine::keep_speakers`]: `audio.keepSpeakers`, `audio.removeSpeakers`).
 
 use serde_json::{Value, json};
 
@@ -10,6 +11,8 @@ use crate::{Backend, absolute, diag, fail, print, usage};
 const USAGE: &str = "\
 audio enhance <media file> --out <file.wav|file.m4a> [--amount 0-100] [--lufs -16|mix|none] [--bitrate 160] [--download]
 audio isolate <media file> --out <file.wav|file.m4a> [--amount 0-100] [--lufs -16|mix|none] [--bitrate 160] [--download]
+audio dereverb <media file> --out <file.wav|file.m4a> [--isolate|--enhance] [--lufs -16|mix|none] [--bitrate 160]
+audio speakers <media file> (--out <file.wav> | --analyse) [--keep main|1,2|name | --remove 2] [--depth -60] [--overlaps keep|silence]
 audio model [--download]";
 
 fn model_line(st: &Value) -> String {
@@ -24,11 +27,31 @@ fn model_line(st: &Value) -> String {
 
 pub async fn run(a: &Args) {
     let what = a.pos(1).unwrap_or_else(|| usage(format!("audio: what?\n{USAGE}")));
-    let allowed = ["--out", "--amount", "--lufs", "--bitrate", "--download", "--json", "--compact", "--data-dir", "--bridge"];
+    let allowed = [
+        "--out",
+        "--amount",
+        "--lufs",
+        "--bitrate",
+        "--download",
+        "--json",
+        "--compact",
+        "--data-dir",
+        "--bridge",
+        "--isolate",
+        "--enhance",
+        "--keep",
+        "--remove",
+        "--depth",
+        "--overlaps",
+        "--analyse",
+    ];
     if let Some(o) = a.unknown_opt(&allowed) {
         usage(format!("audio: unknown option {o}\n{USAGE}"));
     }
     let mut b = Backend::open(a);
+    if what == "speakers" {
+        return speakers(a, &mut b).await;
+    }
     let mut st = b.exec("audio.voiceModelStatus", json!({})).await.unwrap_or_else(|e| fail(format!("audio: {e}")));
     if st["installed"] != json!(true) && a.flag("--download") {
         diag(format_args!("audio: downloading {}", model_line(&st)));
@@ -44,13 +67,20 @@ pub async fn run(a: &Args) {
             ));
             print(a, &st);
         }
-        "enhance" | "isolate" => {
+        "enhance" | "isolate" | "dereverb" => {
             let input = a.pos(2).unwrap_or_else(|| usage(format!("audio {what}: which file?\n{USAGE}")));
             let out = a.opt("--out").unwrap_or_else(|| usage(format!("audio {what}: --out <file.wav|file.m4a> is required\n{USAGE}")));
-            if st["neural"] != json!(true) {
+            // dereverb: WPE alone, or then --isolate / --enhance
+            let mode = match (what, a.flag("--isolate"), a.flag("--enhance")) {
+                ("dereverb", true, true) => usage(format!("audio dereverb: --isolate or --enhance, not both\n{USAGE}")),
+                ("dereverb", true, false) => "isolate",
+                ("dereverb", false, true) => "enhance",
+                (m, _, _) => m,
+            };
+            if mode != "dereverb" && st["neural"] != json!(true) {
                 diag(format_args!("audio: the voice model is not installed, so this runs the DSP fallback; add --download for {}", model_line(&st)));
             }
-            let mut p = json!({"path": absolute(input), "out": absolute(out), "mode": what});
+            let mut p = json!({"path": absolute(input), "out": absolute(out), "mode": mode, "dereverb": what == "dereverb"});
             if let Some(v) = a.opt("--amount") {
                 p["amount"] =
                     json!(v.parse::<f64>().ok().filter(|x| x.is_finite()).unwrap_or_else(|| usage(format!("audio: --amount wants a number, not {v}"))));
@@ -83,5 +113,63 @@ pub async fn run(a: &Args) {
             }
         }
         other => usage(format!("audio: unknown {other:?}\n{USAGE}")),
+    }
+}
+
+/// `audio speakers <file>`: keep (`--keep`, default the main speaker) or silence (`--remove`)
+/// speakers of a file's sound, or only say who speaks (`--analyse`).
+async fn speakers(a: &Args, b: &mut Backend) {
+    let input = a.pos(2).unwrap_or_else(|| usage(format!("audio speakers: which file?\n{USAGE}")));
+    let list = |v: &str| -> serde_json::Value {
+        let picks: Vec<serde_json::Value> =
+            v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| s.parse::<u64>().map_or_else(|_| json!(s), |n| json!(n))).collect();
+        json!(picks)
+    };
+    let (cmd, speakers) = match (a.opt("--keep"), a.opt("--remove")) {
+        (Some(_), Some(_)) => usage(format!("audio speakers: --keep or --remove, not both\n{USAGE}")),
+        (None, Some(r)) => ("audio.removeSpeakers", list(r)),
+        (Some(k), None) => ("audio.keepSpeakers", list(k)),
+        (None, None) => ("audio.keepSpeakers", json!(["main"])),
+    };
+    let analyse = a.flag("--analyse");
+    let mut p = json!({"path": absolute(input), "speakers": speakers, "analyse": analyse});
+    match a.opt("--out") {
+        Some(o) => p["out"] = json!(absolute(o)),
+        None if !analyse => usage(format!("audio speakers: --out <file.wav> or --analyse\n{USAGE}")),
+        None => {}
+    }
+    if let Some(v) = a.opt("--depth") {
+        p["depth"] = json!(v.parse::<f64>().ok().filter(|x| x.is_finite()).unwrap_or_else(|| usage(format!("audio: --depth wants dB, not {v}"))));
+    }
+    if let Some(v) = a.opt("--overlaps") {
+        p["overlaps"] = json!(v);
+    }
+    match b.exec(cmd, p).await {
+        Ok(v) => {
+            for m in v["media"].as_array().into_iter().flatten() {
+                let who: Vec<String> = m["speakers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|s| {
+                        format!(
+                            "{} {:.1} s{}",
+                            s["name"].as_str().unwrap_or(""),
+                            s["seconds"].as_f64().unwrap_or(0.0),
+                            if s["kept"] == json!(true) { " (kept)" } else { "" }
+                        )
+                    })
+                    .collect();
+                diag(format_args!(
+                    "audio speakers: {} ({}); {:.1} s silenced; {} stretches where two talk at once",
+                    who.join(", "),
+                    m["method"].as_str().unwrap_or(""),
+                    m["silencedSeconds"].as_f64().unwrap_or(0.0),
+                    m["overlaps"].as_array().map_or(0, Vec::len)
+                ));
+            }
+            print(a, &v);
+        }
+        Err(e) => fail(format!("audio speakers: {e}")),
     }
 }

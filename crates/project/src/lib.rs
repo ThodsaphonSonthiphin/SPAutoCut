@@ -235,6 +235,11 @@ pub struct Interpretation {
     /// MI-GAN and the other frames) shown in its place within its range.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<Cleaned>,
+    /// Remove Room Echo: a copy of (part of) the sound with the room's late reverberation taken
+    /// out (`audio.dereverb`, WPE). Clips hear it through their DeReverb (WPE) effect, which mixes
+    /// it with the media's own sound; the other clips of the media hear the media as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dereverbed: Option<Dereverbed>,
     /// Clip ▸ Source Settings… for camera raw footage (DNG stills, CinemaDNG folders and MXF):
     /// how the raw pictures are developed. None = as the file says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -248,6 +253,27 @@ pub struct Cleaned {
     pub path: String,
     pub start: filmcraft_time::Tick,
     pub duration: filmcraft_time::Tick,
+}
+
+/// Remove Room Echo: the copy's file, the media's time range it covers (`start` its first
+/// sample's media time), the audio stream it was made from and how (`method`, e.g.
+/// `wpe:2048/512/20/2/3`, so a copy made otherwise is made again).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dereverbed {
+    pub path: String,
+    pub start: filmcraft_time::Tick,
+    pub duration: filmcraft_time::Tick,
+    #[serde(default)]
+    pub stream: u32,
+    #[serde(default)]
+    pub method: String,
+}
+
+impl Dereverbed {
+    /// Whether the copy covers media times `[a, b)`.
+    pub fn covers(&self, a: filmcraft_time::Tick, b: filmcraft_time::Tick) -> bool {
+        self.duration.0 > 0 && a >= self.start && b <= self.start + self.duration
+    }
 }
 
 /// Smooth Slow Motion: the copy's file, how many frames it has for each of the media's, and the

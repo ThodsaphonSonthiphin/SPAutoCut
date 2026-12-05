@@ -4638,3 +4638,14 @@
 	Apply Caption Style Preset	キャプションスタイルプリセットを適用
 	Delete Caption Style Preset	キャプションスタイルプリセットを削除
 	List Caption Style Presets	キャプションスタイルプリセットを一覧表示
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	リバーブ除去 (WPE)
+	Keep Speakers	話者を残す
+	Remove Speakers	話者を除去
+	Remove Room Echo	部屋の残響を除去
+	Remove Room Echo Off	部屋の残響除去をオフ
+	Spectral	スペクトル
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE はバックグラウンドで作成する音声のコピーから部屋の残響を取り除きます。それまではクリップはそのまま再生されます。
+	Keep Main Speaker	主な話者を残す
+	Other voices faded out	ほかの声はフェードアウト

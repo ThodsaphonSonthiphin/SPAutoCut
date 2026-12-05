@@ -1951,6 +1951,8 @@ fn build() -> Vec<CommandSpec> {
             crate::reframe::poll(s);
             crate::vr360::poll(s);
             crate::upscale::poll(s);
+            crate::dereverb::poll(s);
+            crate::keep_speakers::poll(s);
             crate::interpolate::poll(s);
             crate::remove_object::poll(s);
             crate::speech_understand::poll(s);
@@ -4041,6 +4043,8 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::multicam::commands());
     v.extend(crate::essential_sound::commands());
     v.extend(crate::voice_fx::commands());
+    v.extend(crate::dereverb::commands());
+    v.extend(crate::keep_speakers::commands());
     v.extend(crate::auto_duck::commands());
     v.extend(crate::adjustment_clip::commands());
     v.extend(crate::loudness::commands());

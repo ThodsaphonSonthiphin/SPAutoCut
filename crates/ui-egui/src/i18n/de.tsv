@@ -3972,3 +3972,14 @@
 	Apply Caption Style Preset	Untertitelstil-Vorgabe anwenden
 	Delete Caption Style Preset	Untertitelstil-Vorgabe löschen
 	List Caption Style Presets	Untertitelstil-Vorgaben auflisten
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	Hallentferner (WPE)
+	Keep Speakers	Sprecher behalten
+	Remove Speakers	Sprecher entfernen
+	Remove Room Echo	Raumhall entfernen
+	Remove Room Echo Off	Raumhall-Entfernung aus
+	Spectral	Spektral
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE entfernt den Raumhall aus einer Kopie des Tons, die im Hintergrund entsteht; bis dahin spielt der Clip unverändert.
+	Keep Main Speaker	Hauptsprecher behalten
+	Other voices faded out	Andere Stimmen ausgeblendet

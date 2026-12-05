@@ -4060,3 +4060,14 @@
 	Apply Caption Style Preset	Terapkan Preset Gaya Takarir
 	Delete Caption Style Preset	Hapus Preset Gaya Takarir
 	List Caption Style Presets	Daftar Preset Gaya Takarir
+# Remove Room Echo (WPE) and Keep / Remove Speakers (effects, Essential Sound, commands)
+	DeReverb (WPE)	DeReverb (WPE)
+	Keep Speakers	Pertahankan Pembicara
+	Remove Speakers	Hapus Pembicara
+	Remove Room Echo	Hapus Gema Ruangan
+	Remove Room Echo Off	Matikan Penghapusan Gema Ruangan
+	Spectral	Spektral
+	WPE	WPE
+	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE menghapus gema ruangan dari salinan suara yang dibuat di latar belakang; sampai saat itu klip diputar apa adanya.
+	Keep Main Speaker	Pertahankan Pembicara Utama
+	Other voices faded out	Suara lain diredam

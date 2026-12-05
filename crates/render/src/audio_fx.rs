@@ -95,6 +95,9 @@ pub(crate) fn mapping(id: &str) -> Option<Mapping> {
                 d.set_param("reduction", f(e, "reduction", t));
             },
         },
+        "dereverb_wpe" => Mapping { dsp: "amplify", preroll: |_, _| 0.0, apply: pass_through },
+        // Keep Speakers: its keyframed level as a gain
+        "keep_speakers" => Mapping { dsp: "amplify", preroll: |_, _| 0.12, apply: |d, e, t| set_if_changed(d, "gain", f(e, "level", t).clamp(-96.0, 0.0)) },
         "dereverb" => Mapping {
             dsp: "dereverb",
             preroll: |e, t| (f(e, "rt60", t) as f64 + 0.3).clamp(0.5, 3.0),
@@ -242,6 +245,12 @@ pub const DIRECT: &[(&str, &str, f64)] = &[
     ("enhance_voice", "enhance_voice", 1.5),
     ("voice_changer", "voice_changer", 0.7),
 ];
+
+/// DeReverb (WPE) does its work at the source (`audio::with_copy` mixes in the media's copy
+/// without the room's echo): in the chain it passes the sound through.
+fn pass_through(d: &mut dyn AudioEffect, _: &EffectInstance, _: Tick) {
+    set_if_changed(d, "gain", 0.0);
+}
 
 /// Pre-roll of a direct mapping: its own tail, and at least long enough for the DSP's
 /// parameter smoothing (≤ 100 ms) to settle from the defaults to the clip's settings.

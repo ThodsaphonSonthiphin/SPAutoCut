@@ -196,7 +196,9 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         }
         Ok(())
     })?;
-    Ok(json!({"clips": n}))
+    // Reduce Reverb by WPE: the copy its effect mixes in is made in the background
+    let job = if keys.iter().any(|k| k.starts_with("repair")) { crate::dereverb::follow_essential(s, &clips) } else { None };
+    Ok(json!({"clips": n, "job": job}))
 }
 
 fn apply_preset(s: &mut Session, p: &Value) -> Result<Value> {

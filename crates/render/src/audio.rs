@@ -290,9 +290,10 @@ fn mix_item(
         if !src.info().has_audio() {
             return;
         }
+        let copy = echo_copy(item, sources);
         effected(
             item,
-            &|m0, len| src.audio_stream(item.audio_stream, m0, len, sr).ok(),
+            &|m0, len| with_copy(item, &src, copy.as_ref(), m0, len, sr),
             &|| crate::preview::source_audio_key(project, item.item),
             a0,
             n,
@@ -403,6 +404,49 @@ fn nested_mix(
     out
 }
 
+/// The enabled DeReverb (WPE) effect of a clip and its media's copy without the room's echo,
+/// when it has both.
+fn echo_copy<'a>(item: &'a TrackItem, sources: &dyn SourceProvider) -> Option<(&'a filmcraft_project::EffectInstance, filmcraft_media::SharedSource)> {
+    let e = item.effects.iter().find(|e| e.enabled && e.effect == DEREVERB_WPE)?;
+    let copy = sources.audio_copy(item.item, item.audio_stream)?;
+    Some((e, copy))
+}
+
+/// The DeReverb (WPE) effect's id (`audio.dereverb`).
+pub const DEREVERB_WPE: &str = "dereverb_wpe";
+
+/// `len` samples of a media clip's source sound from source sample `m0`, with the copy of it
+/// without the room's echo mixed in by the clip's DeReverb (WPE) effect: `mix` % of the copy
+/// (keyframable, per 256-sample block at media time), the rest the media's own sound.
+fn with_copy(
+    item: &TrackItem,
+    src: &filmcraft_media::SharedSource,
+    copy: Option<&(&filmcraft_project::EffectInstance, filmcraft_media::SharedSource)>,
+    m0: i64,
+    len: usize,
+    sr: u32,
+) -> Option<AudioBuffer> {
+    let mut own = src.audio_stream(item.audio_stream, m0, len, sr).ok()?;
+    let Some((e, copy)) = copy else { return Some(own) };
+    let Ok(dry) = copy.audio_stream(item.audio_stream, m0, len, sr) else { return Some(own) };
+    const BLOCK: usize = 256;
+    let mut at = 0;
+    while at < len {
+        let end = (at + BLOCK).min(len);
+        let mt = Tick::from_units(m0.saturating_add(at as i64), i64::from(sr.max(1)));
+        let mix = (e.f64_at("mix", mt) / 100.0).clamp(0.0, 1.0) as f32;
+        if mix > 0.0 {
+            for (o, c) in own.channels.iter_mut().zip(&dry.channels) {
+                for (x, y) in o.iter_mut().zip(c.iter()).take(end).skip(at) {
+                    *x += mix * (y - *x);
+                }
+            }
+        }
+        at = end;
+    }
+    Some(own)
+}
+
 /// A clip's source sound: `len` samples from sample `m0` of the source's own time, at the
 /// sequence's sample rate (a media source's audio, or a nested sequence's mix).
 type SourceAudio<'a> = &'a dyn Fn(i64, usize) -> Option<AudioBuffer>;
@@ -436,7 +480,8 @@ pub fn clip_signal(item: &TrackItem, start: i64, frames: usize, sr: u32, sources
         let off = (a0 - start) as usize;
         let g = db_to_gain(item.gain_db);
         // (no project here: the media item is the stretch memo's key)
-        let buf = effected(item, &|m0, len| src.audio_stream(item.audio_stream, m0, len, sr).ok(), &|| u128::from(item.item.0), a0, n, sr, 2, stream.key());
+        let copy = echo_copy(item, sources);
+        let buf = effected(item, &|m0, len| with_copy(item, &src, copy.as_ref(), m0, len, sr), &|| u128::from(item.item.0), a0, n, sr, 2, stream.key());
         for (dst, b) in out.iter_mut().zip(&buf) {
             for (d, x) in dst[off..off + n].iter_mut().zip(b) {
                 *d = x * g;
