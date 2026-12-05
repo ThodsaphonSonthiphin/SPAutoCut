@@ -3927,6 +3927,7 @@
 	Color candle: {color}	Окрасить полосу: {color}
 	Candle color	Цвет полосы
 	Lined Script Pre-Roll Playback	Преролл воспроизведения размеченного сценария
+	Wait for playback frames	Ожидание кадров воспроизведения
 	Script	Сценарий
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	Пакет дубляжа…

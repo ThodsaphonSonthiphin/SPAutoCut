@@ -3980,6 +3980,7 @@
 	Color candle: {color}	테이크 선 색상 지정: {color}
 	Candle color	테이크 선 색상
 	Lined Script Pre-Roll Playback	라인드 스크립트 프리롤 재생
+	Wait for playback frames	재생 프레임 대기
 	Script	스크립트
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	더빙 팩…

@@ -3959,6 +3959,7 @@
 	Color candle: {color}	Warnai garis take: {color}
 	Candle color	Warna garis take
 	Lined Script Pre-Roll Playback	Pemutaran Pre-Roll Naskah Bergaris
+	Wait for playback frames	Tunggu frame pemutaran
 	Script	Naskah
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	Paket Sulih Suara…

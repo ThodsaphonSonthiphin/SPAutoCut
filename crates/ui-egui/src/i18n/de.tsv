@@ -3870,6 +3870,7 @@
 	Color candle: {color}	Take-Linie färben: {color}
 	Candle color	Farbe der Take-Linie
 	Lined Script Pre-Roll Playback	Wiedergabe mit Vorlauf im linierten Drehbuch
+	Wait for playback frames	Auf Wiedergabe-Frames warten
 	Script	Drehbuch
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	Synchronpaket…

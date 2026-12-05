@@ -4538,6 +4538,7 @@
 	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	選択したテイクの行を現在の色に設定します。右クリックまたは Shift+F10 でパレットを表示します
 	Color candle: {color}	テイクを色付け: {color}
 	Lined Script Pre-Roll Playback	ラインドスクリプトのプリロール再生
+	Wait for playback frames	再生フレームの待機
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	吹き替えパック…
 	Dub Pack	吹き替えパック

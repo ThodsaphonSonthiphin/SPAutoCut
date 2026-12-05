@@ -4539,6 +4539,7 @@
 	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	Aplicar el color actual a las filas seleccionadas de la toma; clic derecho o Mayús+F10 para abrir la paleta
 	Color candle: {color}	Colorear toma: {color}
 	Lined Script Pre-Roll Playback	Margen previo de reproducción del guion lineado
+	Wait for playback frames	Espera de fotogramas de reproducción
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	Paquete de doblaje…
 	Dub Pack	Paquete de doblaje

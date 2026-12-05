@@ -92,6 +92,8 @@ impl AutoSavePrefs {
 pub struct PlaybackPrefs {
     /// "Preroll: N seconds" (Play Around, trim-mode loop playback).
     pub preroll_seconds: f64,
+    /// Maximum wait for decoded frames before starting the playback clock (0.1–2 s).
+    pub start_wait_seconds: f64,
     /// Lead-in for Lined Script mark and row cues in the Source monitor.
     pub lined_script_preroll_seconds: f64,
     /// "Postroll: N seconds".
@@ -112,10 +114,18 @@ pub struct PlaybackPrefs {
     pub hardware_decoding: String,
 }
 
+impl PlaybackPrefs {
+    /// The wait for the first frames after Play, bounded even for preferences built by hand.
+    pub fn start_wait(&self) -> f64 {
+        if self.start_wait_seconds.is_finite() { self.start_wait_seconds.clamp(0.1, 2.0) } else { 0.5 }
+    }
+}
+
 impl Default for PlaybackPrefs {
     fn default() -> Self {
         Self {
             preroll_seconds: 3.0,
+            start_wait_seconds: 0.5,
             lined_script_preroll_seconds: 0.5,
             postroll_seconds: 2.0,
             step_many_frames: 5,
@@ -414,6 +424,7 @@ impl Preferences {
         self.auto_save.clamp();
         self.audio.clamp();
         let secs = |v: f64| if v.is_finite() { v.clamp(0.0, 60.0) } else { 0.0 };
+        self.playback.start_wait_seconds = self.playback.start_wait();
         self.playback.preroll_seconds = secs(self.playback.preroll_seconds);
         self.playback.postroll_seconds = secs(self.playback.postroll_seconds);
         self.trim.large_trim_offset = self.trim.large_trim_offset.clamp(1, 1000);

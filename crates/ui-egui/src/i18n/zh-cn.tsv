@@ -4179,6 +4179,7 @@
 	Set selected candle rows to the current color; right-click or press Shift+F10 for palette	将所选拍摄条行设为当前颜色；右键单击或按 Shift+F10 打开调色板
 	Color candle: {color}	为拍摄条着色：{color}
 	Lined Script Pre-Roll Playback	划线脚本前滚播放
+	Wait for playback frames	等待播放帧
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	配音包…
 	Dub Pack	配音包

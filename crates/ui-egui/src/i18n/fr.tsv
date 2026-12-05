@@ -3983,6 +3983,7 @@
 	Color candle: {color}	Colorer le trait : {color}
 	Candle color	Couleur du trait
 	Lined Script Pre-Roll Playback	Lecture avec pré-roll du scénario ligné
+	Wait for playback frames	Attente des images de lecture
 	Script	Scénario
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	Pack de doublage…

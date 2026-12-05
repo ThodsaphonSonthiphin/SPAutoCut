@@ -547,6 +547,7 @@
 	Color candle: {color}	Розфарбувати смугу: {color}
 	Candle color	Колір смуги
 	Lined Script Pre-Roll Playback	Прерол відтворення розміченого сценарію
+	Wait for playback frames	Очікування кадрів відтворення
 	Script	Сценарій
 # Dub Pack (File ▸ Export ▸ Dub Pack…): voice-over tracks in other languages for YouTube
 	Dub Pack…	Пакет дубляжу…

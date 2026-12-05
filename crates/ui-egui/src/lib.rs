@@ -1384,7 +1384,7 @@ impl FilmcraftApp {
         if let Some(since) = self.playback.preroll {
             let since = if since < 0.0 { now } else { since };
             self.playback.preroll = Some(since);
-            if self.playback.preroll_ready || now - since >= frames::PREROLL_TIMEOUT_S {
+            if self.playback.preroll_ready || now - since >= self.session.prefs.playback.start_wait() {
                 self.end_preroll(now);
             } else {
                 ctx.request_repaint();
@@ -3261,6 +3261,37 @@ mod voiceover_playback_tests {
 fn screen_px_to_ui(px: (i32, i32), pixels_per_point: f32, content_min: egui::Pos2) -> egui::Pos2 {
     let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 { pixels_per_point } else { 1.0 };
     egui::pos2(px.0 as f32 / ppp - content_min.x, px.1 as f32 / ppp - content_min.y)
+}
+
+#[cfg(test)]
+mod preroll_tests {
+    use super::*;
+
+    /// #3600: the UI clock starts after the configured wait (Settings ▸ Playback ▸ Wait for
+    /// playback frames) when no frame is ready.
+    #[test]
+    fn play_starts_its_clock_at_the_start_cap_when_no_frame_is_ready() {
+        for cap in [0.5, 0.1] {
+            let mut session = Session::default();
+            session.execute("file.openDemoProject", json!({})).unwrap();
+            session.execute("prefs.set", json!({"key": "playback.startWaitSeconds", "value": cap})).unwrap();
+            let ctx = egui::Context::default();
+            let mut app = FilmcraftApp::new(session);
+            app.audio = None;
+            app.play(1.0);
+            let mut frames = 0u32;
+            while app.playback.preroll.is_some() && frames < 120 {
+                let raw = egui::RawInput { time: Some(10.0 + f64::from(frames) / 60.0), ..Default::default() };
+                let mut output = ctx.run_ui(raw, |ui| app.advance_playback(ui.ctx()));
+                output.textures_delta.clear();
+                frames += 1;
+            }
+            assert!(app.playback.preroll.is_none(), "the clock never started");
+            let waited = f64::from(frames - 1) / 60.0;
+            assert!(waited >= cap && waited < cap + 2.0 / 60.0, "cap {cap}, waited {waited:.3} s");
+            app.stop();
+        }
+    }
 }
 
 #[cfg(test)]
