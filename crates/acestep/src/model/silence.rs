@@ -29,7 +29,7 @@ impl Silence {
     pub(crate) fn load(path: &Path, channels: usize) -> R<Silence> {
         let f = std::fs::File::open(path).map_err(|e| err(format!("{}: {e}", path.display())))?;
         let mut z = zip::ZipArchive::new(f).map_err(|e| err(format!("{}: {e}", path.display())))?;
-        let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().map(|e| e.name().to_string())).collect();
+        let names: Vec<String> = (0..z.len()).filter_map(|i| z.by_index(i).ok().and_then(|e| e.name().ok().map(|n| n.into_owned()))).collect();
         let find = |suffix: &str| names.iter().find(|n| n.ends_with(suffix)).cloned();
         let bad = |what: &str| err(format!("{}: not a silence latent ({what})", path.display()));
         if let Some(o) = find("/byteorder") {

@@ -30,9 +30,9 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 # narration cache keys (pure Rust; also builds for wasm)
 sha2 = "0.10"
-candle-core = { version = "0.9", default-features = false, optional = true }
-candle-nn = { version = "0.9", default-features = false, optional = true }
-zip = { version = "7", default-features = false, optional = true }
+candle-core = { version = "0.11.1", default-features = false, optional = true }
+candle-nn = { version = "0.11.1", default-features = false, optional = true }
+zip = { version = "9.1", default-features = false, optional = true }
 # IndicXlit's release archive is deflated (pure Rust inflate, as the other crates use)
 miniz_oxide = { version = "0.8", optional = true }
 serde_json = { workspace = true, optional = true }
@@ -41,8 +41,8 @@ rayon = { workspace = true, optional = true }
 # On macOS candle comes with its Metal backend, which Kokoro, OpenVoice, VoxCPM and IndicF5 run
 # on (the CPU being the fallback).
 [target.'cfg(target_os = "macos")'.dependencies]
-candle-core = { version = "0.9", default-features = false, features = ["metal"], optional = true }
-candle-nn = { version = "0.9", default-features = false, features = ["metal"], optional = true }
+candle-core = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
+candle-nn = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
 
 [[example]]
 name = "kokoro_say"

@@ -22,8 +22,8 @@ filmcraft-project = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-candle-core = { version = "0.9", default-features = false, optional = true }
-candle-nn = { version = "0.9", default-features = false, optional = true }
+candle-core = { version = "0.11.1", default-features = false, optional = true }
+candle-nn = { version = "0.11.1", default-features = false, optional = true }
 rayon = { workspace = true }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
 rustls = { version = "0.23", default-features = false, optional = true }
@@ -33,8 +33,8 @@ sha2 = "0.10"
 # On macOS candle comes with its Metal backend: transcription and the check of what a narration
 # voice said run on the GPU there, the CPU being the fallback.
 [target.'cfg(target_os = "macos")'.dependencies]
-candle-core = { version = "0.9", default-features = false, features = ["metal"], optional = true }
-candle-nn = { version = "0.9", default-features = false, features = ["metal"], optional = true }
+candle-core = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
+candle-nn = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
 
 [[example]]
 name = "transcribe"

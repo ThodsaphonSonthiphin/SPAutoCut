@@ -310,7 +310,7 @@ pub(crate) fn temporal(x: &Tensor, k: &Tensor, d: usize) -> R<Tensor> {
 
 /// The 1×2×2 average pool (a trailing odd row or column is dropped), channels last. Written with
 /// reshapes, slices and sums only: candle 0.9's Metal reductions over a middle axis of a
-/// many-axis tensor gave wrong sums.
+/// many-axis tensor gave wrong sums (0.11.1's agree with the CPU's).
 fn avg_pool(x: &Tensor) -> R<Tensor> {
     let (t, h, w, c) = x.dims4().map_err(err)?;
     let (h2, w2) = (h / 2, w / 2);

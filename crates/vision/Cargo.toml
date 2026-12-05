@@ -22,10 +22,10 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 # the pose network's zip (pure Rust inflate)
 miniz_oxide = "0.8"
-candle-core = { version = "0.9", default-features = false, optional = true }
+candle-core = { version = "0.11.1", default-features = false, optional = true }
 # MobileSAM (`segment`): candle's Segment Anything with the TinyViT encoder
-candle-nn = { version = "0.9", default-features = false, optional = true }
-candle-transformers = { version = "0.9", default-features = false, optional = true }
+candle-nn = { version = "0.11.1", default-features = false, optional = true }
+candle-transformers = { version = "0.11.1", default-features = false, optional = true }
 rayon = { workspace = true, optional = true }
 wgpu = { version = "30", default-features = false, features = ["wgsl", "std"], optional = true }
 pollster = { version = "0.4", optional = true }
@@ -35,8 +35,8 @@ pollster = { version = "0.4", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["wgsl", "std", "metal"], optional = true }
 # MobileSAM on the GPU through candle's Metal backend
-candle-core = { version = "0.9", default-features = false, features = ["metal"], optional = true }
-candle-nn = { version = "0.9", default-features = false, features = ["metal"], optional = true }
+candle-core = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
+candle-nn = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
 
 [dev-dependencies]
 # live tests read the oracle's picture

@@ -196,7 +196,7 @@ settings are v18), so project files are not exchanged by schema number.
 | `291b9c920` | Settings OK writes the preferences again after a failed save (#5460) | Ported (the plain bug fix), AV264 |
 | `e956fde67` | Duplicate and Simplify Sequence give the copy its own ids | Already in the fork (AV222, `5842848bd`) |
 | `01973914c` | Pin the craft suite's surfaces to the app's palette (#5395) | Skipped: it themes upstream's craft-ui framework (`RootEnv`, `craft_theme`), which draws upstream's dock. The fork draws its own dock and uses craft-ui only for docking layout logic, and its in-process EffectCraft is render-only (no craft-ui or craft-theme) |
-| `7fb92b9ae` | candle 0.11.1 | Skipped: comes after the voice lane's candle work |
+| `7fb92b9ae` | candle 0.11.1 | Ported later the same day, AV275, for every candle user of the fork (below) |
 | `ac8cafcb0`, `cf6dfaedc`, `2387c3e8a`, `a2e65e692`, `aaa5d3d3f`, `09163570d`, `f4c8b34f9` | ArtCraft Launcher agent switch and Settings ▸ AI Integrations (#5460) | Skipped: upstream-product specific; the fork has no AI Integrations page |
 | `74296bbaf`, `f8bd5465d`, `08a7a89be`, `d8a36d49e`, `c8b85ce84`, `96923925c`, `515019b54`, `150837461`, `a5a59cc71`, `7795b5820`, `4edefde18`, `0f46e87cf`, `44803bcf1`, `0204f5bbb` | NVENC AV1 export, CQP/VBR multipass rate control, lookahead, their docs and tests | Skipped: Windows/Linux NVIDIA only |
 | `dd36226c1`, `9063575b5` | i18n for those rate-control and AV1 strings (bs, cs, pl, sv, tr) | Skipped with them |
@@ -247,3 +247,16 @@ the final tree; the full `cargo xtask ci` was not run.
 
 - The 12 catalogs' new strings (playback wait, project import, caption presets) were translated
   by an agent and want a native read.
+
+### candle 0.11.1 (`7fb92b9ae`), ported after the voice lane
+
+`7fb92b9ae` is now ported, as AV275 in the candle lane (AV276: the smoke harness that compared
+the models before and after). Upstream raised candle in `speech` and `tts` only; the fork also
+has candle in `scenes`, `vision` and `acestep`, so all five crates declare candle-core,
+candle-nn and (scenes, vision) candle-transformers 0.11.1, plain and with Metal, and `tts` and
+`acestep` read zips with zip 9. `Cargo.lock` holds one zip, 9.9.0 (GHSA-m665-v7pm-7grj is fixed
+from 9.0.5); `cargo tree -i zip` for the app and the CLI with their default features shows it
+reached through candle-core, `filmcraft-tts` and `filmcraft-acestep` only. The lock lost 30
+packages and gained 11. Every model gave the same outcome on Metal before and after
+(transcripts, cuts, masks, answers, the strict check's CER); the numbers are in the AV275
+commit message and the lane's report.

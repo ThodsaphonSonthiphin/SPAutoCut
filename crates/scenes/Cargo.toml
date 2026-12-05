@@ -23,15 +23,15 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 filmcraft-locks = { workspace = true, optional = true }
-candle-core = { version = "0.9", default-features = false, optional = true }
-candle-nn = { version = "0.9", default-features = false, optional = true }
-candle-transformers = { version = "0.9", default-features = false, optional = true }
+candle-core = { version = "0.11.1", default-features = false, optional = true }
+candle-nn = { version = "0.11.1", default-features = false, optional = true }
+candle-transformers = { version = "0.11.1", default-features = false, optional = true }
 # Qwen3-VL's and SigLIP 2's tokenizer.json, without the C/C++ parts (onig, esaxx's C++ build)
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-candle-core = { version = "0.9", default-features = false, features = ["metal"], optional = true }
-candle-nn = { version = "0.9", default-features = false, features = ["metal"], optional = true }
+candle-core = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
+candle-nn = { version = "0.11.1", default-features = false, features = ["metal"], optional = true }
 
 [dev-dependencies]
 # the probe example and the live tests read pictures

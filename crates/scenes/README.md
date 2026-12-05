@@ -60,22 +60,23 @@ head the quality score leaves it out.
     channels last, the (2+1)-D convolutions as matrix products over shifted rows (a 3×3
     spatial kernel is nine shifted copies of the frame against the kernel's rows, edge masks for
     the zero padding; the dilated temporal kernel three shifted copies of the clip), half floats
-    on the GPU, batch norm folded. candle's Metal `conv2d` was 8× slower and its `mean` over
-    middle axes wrong, so neither is used. Finds the cuts of a synthetic clip exactly (live
-    test).
+    on the GPU, batch norm folded. candle 0.9's Metal `conv2d` was 8× slower and its `mean`
+    over middle axes wrong, so neither is used (0.11.1's sums and means over middle axes agree
+    with the CPU's). Finds the cuts of a synthetic clip exactly (live test).
   - `qwen3vl`: Qwen3-VL written for FilmCraft from the published configuration and
     architecture (Hugging Face `transformers`' `qwen3_vl`, `candle-transformers`' port): the
     vision encoder (16-px patches two frames deep, an interpolated 48×48 position table, 2-D
     rotary positions, 2×2 merger, DeepStack features into the first three text layers) and the
     Qwen3 text decoder with *interleaved* multimodal rotary positions (`candle-transformers`'
-    0.9.2 port uses 1-D positions for pictures and a cache that cannot be reset, so it is not
-    used). Batched greedy decoding: the shots of a batch share a picture size and frame count,
-    so every prompt has its tokens in the same places and decodes in lockstep; the system and
-    instruction tokens come before the picture, so their keys and values are worked out once and
-    copied to every shot of every batch; no 10-gram repeats (greedy decoding loops); an answer
-    ends when its JSON object closes. Memory: weights read one tensor at a time as the layers
-    take them (the fused q/k/v and gate/up joined on the CPU first), the vision encoder at most
-    4096 patches a pass, a prefill's attention one shot at a time.
+    port, unchanged from 0.9.2 to 0.11.1, uses 1-D positions for pictures and a cache that
+    cannot be reset, so it is not used). Batched greedy decoding: the shots of a batch share a
+    picture size and frame count, so every prompt has its tokens in the same places and decodes
+    in lockstep; the system and instruction tokens come before the picture, so their keys and
+    values are worked out once and copied to every shot of every batch; no 10-gram repeats
+    (greedy decoding loops); an answer ends when its JSON object closes. Memory: weights read
+    one tensor at a time as the layers take them (the fused q/k/v and gate/up joined on the CPU
+    first), the vision encoder at most 4096 patches a pass, a prefill's attention one shot at a
+    time.
   - `siglip`: `candle-transformers`' SigLIP with SigLIP 2's 256 k vocabulary; text lower-cased,
     `<eos>`, padded to 64.
   - `aesthetic`: `candle-transformers`' CLIP vision tower, the projection, and the LAION linear
@@ -89,7 +90,7 @@ C++ `esaxx`).
 See `docs/scenes.md` for the measured speed on an M3 Max and sample descriptions.
 
 **SmolVLM2** (Apache-2.0, 500M / 2.2B) was considered as the fast describer and not ported. It
-is not in `candle-transformers` 0.9.2 (its `smol` module is SmolLM3), so it would be a third
+is not in `candle-transformers` 0.11.1 (its `smol` module is SmolLM3), so it would be a third
 architecture to write and keep (SigLIP encoder, pixel-shuffle connector, SmolLM2 decoder) and
 another 1–4 GB download. What it could save is decoding time, and decoding is not where a batch
 spends it: with batching and the shared prompt prefix the 2B Qwen3-VL decodes a batch of 8 at
