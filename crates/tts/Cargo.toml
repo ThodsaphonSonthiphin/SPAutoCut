@@ -77,6 +77,10 @@ name = "steady_lab"
 required-features = ["indicf5"]
 
 [[example]]
+name = "seed_lab"
+required-features = ["indicf5"]
+
+[[example]]
 name = "f5_convert"
 required-features = ["indicf5"]
 

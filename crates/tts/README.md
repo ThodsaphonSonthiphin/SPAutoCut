@@ -766,6 +766,74 @@ characters for scripts written without spaces) with 150 ms between them, silence
 The GPU lock is the engine's to take (one per language). Measured results are in
 [docs/dubbing.md](../../docs/dubbing.md).
 
+## The seed check and the step to an audition (measured 2026-12-05)
+
+`voice_lab::seed` and the engine's `voice.checkSeed` / `voice.seed`, tried without a real
+recording: the built-in reading script read by a copy of the cloned voice into one file
+(`examples/seed_lab.rs sim`: English through VoxCPM2, Malayalam through IndicF5, each passage in
+its delivery where the voice has that style, 0.7 s after a sentence, 1.1 s after a passage, a
+room noise at −62 dBFS, 48 kHz: 169 s, 48 sentences), and the ways a phone recording goes bad
+(`seed_lab bad`). Everything ran in a data folder of its own, on an Apple M3 Max GPU shared with
+other jobs.
+
+**The sound** (`voice check-seed --no-hear`, a few seconds each):
+
+| Seed | What was done to it | Measured | Verdict | The fix it names |
+|---|---|---|---|---|
+| clean | | −21.1 LUFS, peak −1.4 dBFS, noise 41 dB under the voice, decay 0.27 s (115 falls), pile-up 0.11 | **go**, nothing to fix | |
+| noise | white noise 12 dB under the speech | 14 dB over the noise | no-go: `noise` | turn off the fan and the air conditioner |
+| hum | 50 Hz and two harmonics, 26 dB under the speech | 50 Hz mains, 3 harmonics, strongest at 100 Hz, 27 dB under the voice | no-go: `hum` | unplug the charger, move away from what hums |
+| reverb | 400 reflections dying away over 1.2 s | decay 1.09 s (51 falls) | no-go: `echo` | record in the bedroom, the phone close |
+| clipped | 8× and cut at full scale | pile-up 8.2, 8.3 % of the samples at the peak | no-go: `clipping` | move the phone a little further away |
+| lowpass4k | an 8th-order low-pass at 4 kHz | no sound above 6.4 kHz | no-go: `narrowband` | the Camera or Voice Memos app, the original file |
+| gated | every pause set to digital silence | 90 % of the pauses silent | go, with a note: `gated` | turn off voice isolation |
+| quiet | 34 dB down | −54.4 LUFS | no-go: `quiet` | move the phone closer |
+
+Each variant gets its one finding and no other (the quiet one's pauses are not taken for a gate:
+they are quiet because everything is; the hum is not also reported as a fan).
+
+**The words** (the full check, 285 s for the 169 s seed with the models loading and the GPU
+shared):
+
+- *Languages*: English 63 s, Malayalam 57 s. Whisper base named three of the 28 Malayalam
+  utterances as Turkish, Arabic and Japanese (the first words after the English, and two short
+  sentences); an unknown utterance beside a Malayalam one is Malayalam (`smooth_languages`).
+  Before that rule their three sentences were reported missing.
+- *The script*: 45 of 48 sentences read, a pause of 0.8 s after the median sentence. The three
+  not read are sentence starts the cloned voice itself lost in the simulation — "ഫ്രണ്ട്സ്, ഇത്
+  അടിപൊളിയാണ്!" heard as "ഇത് അടിപൊളിയാണ്", "അയ്യോ, ഇത് കണ്ടോ!" as "കണ്ടോ" — the losses the strict
+  check finds in narration ([docs/malayalam-narration.md](../../docs/malayalam-narration.md)),
+  reported here as stumbles; their passages (amazed, excited) give no reference, as intended.
+- *A sentence cut out* of the seed (the second of the amazed Malayalam passage) is named as
+  missing.
+- *The speaker*: ECAPA similarity of the seed to the voice's sample 0.82 (the lowest of six
+  stretches, one read by IndicF5, 0.44); a stock voice reading the English passages: 0.04, a
+  no-go (`speaker`).
+- *Deliveries*: the Malayalam curious, amazed and excited passages have a pitch range of 5.6–13.8
+  semitones against 1.8–2.5 for the plain, explaining and calm ones (IndicF5 reading after the
+  voice's curious and amazed clips; the pitch tracker over-reads the widest).
+
+**From the seed to an audition** (`voice seed --top 2 --takes 1 --no-variants`; about ten
+minutes of work, plus the wait for the GPU):
+
+- The seed's tone colour is 0.69–0.85 like the voice's reference — the Malayalam stretches, read
+  by IndicF5, the lowest — so at the lab's 0.85 only 46 s of the English counted as the
+  speaker's and nothing was left to audition against. With every stretch the same speaker by
+  ECAPA, the check was set to 0.62 (0.07 under the lowest stretch): 140 s by the speaker, two
+  candidates per engine, 11 stretches held out.
+- VoxCPM candidates are English only and IndicF5 candidates Malayalam only (`own_language`).
+  Before that the best "IndicF5" candidates of the bilingual seed were English stretches.
+- One IndicF5 candidate (the whole warm passage) got the script's exact words; the other holds a
+  sentence the voice garbled, so it kept the words the speech model heard, and the README says
+  to check them.
+- References by delivery: warm (7.9 s), curious (6.2 s) and conversational (7.7 s) were cut with
+  their exact words; amazed and excited were left out (a garbled sentence each) and calm was
+  5.4 s as IndicF5 reads it (under 6 s; a person takes longer).
+- The audition ranked both candidates of each engine over the current reference. That says
+  nothing about the voice: the held-out speech is the simulated seed, the clone itself. What it
+  shows is that the step runs to the end and writes `README.txt` with the files to listen to and
+  the `voice promote` and `voice style set` lines; no voice was changed.
+
 ## Limitations
 
 - The built-in voices are **robotic** and nearly unintelligible to a recogniser (above); they are

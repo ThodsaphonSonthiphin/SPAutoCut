@@ -283,6 +283,14 @@ reference whose words the speech model got wrong), are in the next section. A ne
 scratch (another speaker, with their consent) is made as before: `tts.cloneVoice` with the
 English stretch as `segments`, then the voice lab for its Malayalam reference.
 
+Tried on a simulated seed — the script read by a copy of the cloned voice, and the same file
+made bad eight ways (noise, hum, a 1.2 s room, clipping, a 4 kHz low-pass, gated pauses, a far
+phone, a sentence cut out): each got its finding and its fix, the clean one passed, and the
+step ran through to the audition and its `README.txt`
+([measured](../crates/tts/README.md#the-seed-check-and-the-step-to-an-audition-measured-2026-12-05)).
+It has not met a real recording yet: the thresholds are set from those signals and from the
+numbers of the author's earlier clips, and the first real seed is the test of them.
+
 ## Better references from clips you already have
 
 The steps `voice seed` runs can be run one at a time, on any recordings of the speaker:
