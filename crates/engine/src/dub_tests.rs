@@ -439,7 +439,7 @@ fn a_reviewed_plan_is_reused() {
 fn settings_round_trip_and_set_the_defaults() {
     let mut r = rig("settings", &["Hi."]);
     let v = r.s.execute("dub.settings", json!({})).unwrap();
-    assert_eq!(v["languages"].as_array().unwrap().len(), 25);
+    assert_eq!(v["languages"].as_array().unwrap().len(), 26);
     let v =
         r.s.execute("dub.settings", json!({"languages": ["hi", "tl", "hi"], "voice": "clone:someone", "engines": {"hi": "voxcpm"}, "voxPrompt": "reference"}))
             .unwrap();
@@ -447,12 +447,12 @@ fn settings_round_trip_and_set_the_defaults() {
     assert_eq!(v["languages"], json!(["hi", "fil"]));
     let l = r.s.execute("dub.languages", json!({})).unwrap();
     assert_eq!(l["defaults"], json!(["hi", "fil"]));
-    assert_eq!(l["builtInDefaults"].as_array().unwrap().len(), 25);
+    assert_eq!(l["builtInDefaults"].as_array().unwrap().len(), 26);
     assert_eq!(l["translator"], "fake-translator");
     let hi = l["languages"].as_array().unwrap().iter().find(|x| x["code"] == "hi").unwrap();
     assert_eq!(hi["default"], true);
     let v = r.s.execute("dub.settings", json!({"reset": true})).unwrap();
-    assert_eq!(v["languages"].as_array().unwrap().len(), 25);
+    assert_eq!(v["languages"].as_array().unwrap().len(), 26);
     // a damaged settings file is the defaults, with a note
     let path = r.s.dub.settings_path.clone().unwrap();
     std::fs::write(&path, "{not json").unwrap();

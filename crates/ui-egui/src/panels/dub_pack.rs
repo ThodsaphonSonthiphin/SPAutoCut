@@ -292,7 +292,7 @@ mod tests {
     fn the_draft_becomes_the_job_parameters() {
         let d = DubPackDraft { out: " /packs/demo ".into(), ..Default::default() };
         let p = params(&d, false).unwrap();
-        assert_eq!(p["languages"].as_array().unwrap().len(), 25);
+        assert_eq!(p["languages"].as_array().unwrap().len(), 26);
         assert_eq!((p["out"].as_str(), p["format"].as_str(), p["check"].as_str()), (Some("/packs/demo"), Some("m4a"), Some("strict")));
         assert!(p.get("voice").is_none() && p.get("from").is_none());
         let d = DubPackDraft {
