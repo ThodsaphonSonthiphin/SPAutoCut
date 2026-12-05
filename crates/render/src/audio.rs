@@ -528,6 +528,23 @@ fn raw_channels(item: &TrackItem, src: SourceAudio, key: SourceKey, x0: i64, len
     if buf.channels.is_empty() {
         return out;
     }
+    // a 7.1 source without a pick of its own (E-AC-3 7.1, eight-channel WAV) folds to 5.1 first:
+    // taking its first six channels would play the back pair as the surrounds and drop the sides
+    if item.source_channels.is_empty()
+        && let Some(five) = chans::fold_71(&buf.channels.iter().map(Vec::as_slice).collect::<Vec<_>>())
+    {
+        let conv = if w == 2 {
+            let refs: Vec<&[f32]> = five.iter().map(Vec::as_slice).collect();
+            chans::convert(&refs, Layout::Surround51, Layout::Stereo, Mixdown::FrontRear)
+        } else {
+            five
+        };
+        for (dst, ch) in out.iter_mut().zip(&conv) {
+            let m = n.min(ch.len());
+            dst[off..off + m].copy_from_slice(&ch[..m]);
+        }
+        return out;
+    }
     if w == 2 {
         // a 5.1 source (or a six-channel pick) folds down with ITU-R BS.775, as the Mix and the
         // Source Monitor do: picking its first two channels would drop C (dialogue) and surrounds
@@ -734,7 +751,8 @@ fn remapped(item: &TrackItem, src: SourceAudio, a0: i64, n: usize, sr: u32) -> O
 
 /// The source channels a clip on a 5.1 track plays: six picked channels (Modify ▸ Audio Channels),
 /// else the source's first six; a mono pick or source gives one channel (upmixed to C), a stereo
-/// pick or 2–5 channel source gives two (upmixed to L/R).
+/// pick or 2–5 channel source gives two (upmixed to L/R). A 7.1 source without a pick does not
+/// come here: [`raw_channels`] folds it to 5.1 ([`chans::fold_71`]).
 pub fn source_51(item: &TrackItem, available: usize) -> Vec<usize> {
     let ok = |c: u16| if (c as usize) < available { c as usize } else { 0 };
     match item.source_channels.len() {

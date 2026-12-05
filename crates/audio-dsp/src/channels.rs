@@ -11,6 +11,14 @@
 //! | 5.1 → 2.0 | `Lo = L + k·C + k·Ls`, `Ro = R + k·C + k·Rs` (LFE omitted) |
 //! | 5.1 → 1.0 | `M = k·L + k·R + C + ½·Ls + ½·Rs` |
 //! | 2.0 → 1.0 | `M = k·L + k·R` |
+//! | 7.1 → 5.1 | L, R, C and LFE as they are; `Ls = k·Lss + k·Lrs`, `Rs = k·Rss + k·Rrs` |
+//!
+//! **7.1** sources (E-AC-3 7.1, eight-channel WAV) are in WAVE order **L, R, C, LFE, Lrs, Rrs, Lss,
+//! Rss**: the back (rear) pair before the side pair ([`fold_71`]). They fold to 5.1 before any other
+//! conversion, so both surround pairs reach Ls and Rs at −3 dB each instead of the back pair
+//! standing in for the surrounds and the side pair being dropped. The samples are never clamped:
+//! side and back carrying the same full-scale signal fold to `√2` (+3 dB), which the floating-point
+//! mix keeps, as it keeps the BS.775 sums above; uncorrelated surrounds keep their power.
 //!
 //! The stereo downmix used for playback on stereo devices can be changed by the "5.1 Mixdown Type"
 //! preference ([`Mixdown`]): Front Only drops the surrounds, the `+ LFE` variants add `k·LFE` to
@@ -33,6 +41,12 @@ use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4};
 
 /// −3 dB, the BS.775 downmix coefficient.
 pub const K: f32 = FRAC_1_SQRT_2;
+
+/// 7.1 channel indices (WAVE order): the back (rear) pair, then the side pair.
+pub const LRS_71: usize = 4;
+pub const RRS_71: usize = 5;
+pub const LSS_71: usize = 6;
+pub const RSS_71: usize = 7;
 
 /// 5.1 channel indices (SMPTE / WAVE order).
 pub const L: usize = 0;
@@ -192,6 +206,13 @@ pub fn convert(input: &[&[f32]], from: Layout, to: Layout, mixdown: Mixdown) -> 
 
 /// Convert owned planar audio whose layout is given by its channel count.
 pub fn convert_owned(input: Vec<Vec<f32>>, to: Layout, mixdown: Mixdown) -> Vec<Vec<f32>> {
+    // 7.1 folds to 5.1 first, then converts as 5.1 does
+    let input = if input.len() == 8 {
+        let refs: Vec<&[f32]> = input.iter().map(Vec::as_slice).collect();
+        fold_71(&refs).unwrap_or(input)
+    } else {
+        input
+    };
     let from = Layout::from_channels(input.len());
     if from == to && input.len() == to.channels() {
         return input;
@@ -205,6 +226,16 @@ pub fn convert_owned(input: Vec<Vec<f32>>, to: Layout, mixdown: Mixdown) -> Vec<
         return v;
     }
     convert(&refs, from, to, mixdown)
+}
+
+/// Fold 7.1 (WAVE order L, R, C, LFE, Lrs, Rrs, Lss, Rss) to 5.1 (L, R, C, LFE, Ls, Rs): the
+/// front channels and LFE as they are, each surround the side and back channel of its side at −3 dB
+/// ([`K`]) each, unclamped (see the module docs). `None` unless `input` has eight channels; channels
+/// of different lengths fold over the shortest.
+pub fn fold_71(input: &[&[f32]]) -> Option<Vec<Vec<f32>>> {
+    let [l, r, c, lfe, lrs, rrs, lss, rss] = input else { return None };
+    let surround = |side: &[f32], back: &[f32]| side.iter().zip(back).map(|(s, b)| K * s + K * b).collect::<Vec<f32>>();
+    Some(vec![l.to_vec(), r.to_vec(), c.to_vec(), lfe.to_vec(), surround(lss, lrs), surround(rss, rrs)])
 }
 
 // ------------------------------------------------------------------------------------- 5.1 panner
@@ -298,6 +329,40 @@ mod tests {
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn seven_one_folds_side_and_back_into_the_surrounds_at_minus_3_db() {
+        let k = std::f32::consts::FRAC_1_SQRT_2;
+        // L R C LFE Lrs Rrs Lss Rss, a distinct level each
+        let chans: Vec<Vec<f32>> = (0..8).map(|c| vec![(c + 1) as f32 * 0.1; 4]).collect();
+        let refs: Vec<&[f32]> = chans.iter().map(Vec::as_slice).collect();
+        let five = fold_71(&refs).unwrap();
+        assert_eq!(five.len(), 6);
+        for (c, want) in [0.1, 0.2, 0.3, 0.4].into_iter().enumerate() {
+            assert!(close(five[c][0], want), "channel {c}");
+        }
+        assert!(close(five[LS][0], k * 0.7 + k * 0.5), "Ls = k·Lss + k·Lrs: {}", five[LS][0]);
+        assert!(close(five[RS][0], k * 0.8 + k * 0.6), "Rs = k·Rss + k·Rrs: {}", five[RS][0]);
+        // nothing is clamped: a full-scale signal on both pairs keeps its +3 dB in the float mix
+        let full: Vec<Vec<f32>> = (0..8).map(|_| vec![1.0, -1.0]).collect();
+        let full = fold_71(&full.iter().map(Vec::as_slice).collect::<Vec<_>>()).unwrap();
+        assert!(close(full[LS][0], 2.0 * k) && close(full[RS][1], -2.0 * k));
+        // uncorrelated surrounds keep their power: side +1/−1 against back +1/+1
+        let mut alt: Vec<Vec<f32>> = (0..8).map(|_| vec![1.0, 1.0]).collect();
+        alt[LSS_71] = vec![1.0, -1.0];
+        let alt = fold_71(&alt.iter().map(Vec::as_slice).collect::<Vec<_>>()).unwrap();
+        let power: f32 = alt[LS].iter().map(|x| x * x).sum::<f32>() / 2.0;
+        assert!(close(power, 1.0), "mean power {power}");
+        // other channel counts are not 7.1; a short channel folds over the shortest
+        assert!(fold_71(&refs[..6]).is_none());
+        let mut short = refs.clone();
+        short[RRS_71] = &chans[5][..1];
+        assert_eq!(fold_71(&short).unwrap()[RS].len(), 1);
+        // convert_owned folds 7.1 before converting: to stereo it is the BS.775 fold of the 5.1
+        let st = convert_owned(chans.clone(), Layout::Stereo, Mixdown::FrontRear);
+        assert!(close(st[0][0], 0.1 + k * 0.3 + k * five[LS][0]) && close(st[1][0], 0.2 + k * 0.3 + k * five[RS][0]));
+        assert_eq!(convert_owned(chans, Layout::Surround51, Mixdown::FrontRear), five);
     }
 
     #[test]

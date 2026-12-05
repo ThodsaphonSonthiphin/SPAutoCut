@@ -564,6 +564,34 @@ fn a_51_source_on_a_stereo_track_folds_down_instead_of_dropping_centre_and_surro
     assert!(close(st[0][9], 0.3, 1e-6) && close(st[1][9], 0.5, 1e-6));
 }
 
+/// An eight-channel source (E-AC-3 7.1: L, R, C, LFE, Lrs, Rrs, Lss, Rss) on a 5.1 track in a 5.1
+/// Mix folds to 5.1: each surround is its side and back channel at −3 dB. Before, the first six
+/// channels were taken, so the back pair played as the surrounds and the side pair was dropped.
+#[test]
+fn a_71_source_folds_its_side_and_back_pairs_into_the_51_surrounds() {
+    let k = std::f32::consts::FRAC_1_SQRT_2;
+    let mut r = Rig::with_channels(&[chan_dc], 8);
+    r.track(0).channels = AudioChannels::Surround51;
+    set_master_51(&mut r);
+    let m = mix_all(&r, 0, 256);
+    assert_eq!(m.len(), 6);
+    let got: Vec<f32> = m.iter().map(|c| c[17]).collect();
+    for (c, want) in [0.1, 0.2, 0.3, 0.4, k * 0.7 + k * 0.5, k * 0.8 + k * 0.6].into_iter().enumerate() {
+        assert!(close(got[c], want, 1e-6), "channel {c}: {got:?}");
+    }
+    // on a stereo track (a stereo Mix) it is the BS.775 fold of that 5.1, not just L and R
+    r.track(0).channels = AudioChannels::Stereo;
+    r.p.sequence_mut(r.seq).unwrap().settings.audio_master = AudioChannels::Stereo;
+    let st = mix_all(&r, 0, 256);
+    assert!(close(st[0][17], 0.1 + k * 0.3 + k * got[4], 1e-6) && close(st[1][17], 0.2 + k * 0.3 + k * got[5], 1e-6), "{} / {}", st[0][17], st[1][17]);
+    // a six-channel pick of its own still plays exactly those channels (here the side pair as surrounds)
+    r.track(0).channels = AudioChannels::Surround51;
+    set_master_51(&mut r);
+    r.track(0).items[0].source_channels = vec![0, 1, 2, 3, 6, 7];
+    let m = mix_all(&r, 0, 256);
+    assert!(close(m[4][17], 0.7, 1e-6) && close(m[5][17], 0.8, 1e-6));
+}
+
 #[test]
 fn stereo_track_through_a_51_submix_into_a_stereo_mix() {
     let mut r = Rig::new(&[chan_dc]);
