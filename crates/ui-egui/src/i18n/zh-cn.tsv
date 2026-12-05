@@ -4268,3 +4268,14 @@
 	Delete Markers	删除标记
 	Remove Custom Color	移除自定义颜色
 	Use File > Import to import a FilmCraft project	请使用“文件 > 导入”来导入 FilmCraft 项目
+	Caption style actions and presets	字幕样式操作和预设
+	Copy Track Style	复制轨道样式
+	Paste Track Style	粘贴轨道样式
+	Save Current Style as Preset…	将当前样式保存为预设…
+	Delete preset	删除预设
+	Save Caption Style Preset	保存字幕样式预设
+	Copy Caption Track Style	复制字幕轨道样式
+	Paste Caption Track Style	粘贴字幕轨道样式
+	Apply Caption Style Preset	应用字幕样式预设
+	Delete Caption Style Preset	删除字幕样式预设
+	List Caption Style Presets	列出字幕样式预设
