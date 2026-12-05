@@ -199,6 +199,21 @@ fn an_item_that_already_has_the_settings_is_left_alone_in_a_multi_item_edit() {
     assert_eq!(raw_of(&s, b), None);
 }
 
+/// With Reduce Noise on, the source is wrapped by the noise reduction, which did not pass the
+/// file's raw info on: Source Settings showed no as-shot temperature and tint.
+#[test]
+fn reduce_noise_keeps_the_as_shot_white_balance_in_source_settings() {
+    let dir = tmp_dir("raw-denoise");
+    let mut s = demo();
+    let id = import_folder(&mut s, &dir);
+    let plain = s.execute("media.rawInfo", json!({"item": id.0})).unwrap()["asShot"].clone();
+    assert!(plain["temperature"].is_number(), "{plain}");
+    s.execute("media.denoise", json!({"items": [id.0], "strength": 0.5})).unwrap();
+    assert!(s.project.item(id).unwrap().as_media().unwrap().interpret.denoise.is_some());
+    assert_eq!(s.execute("media.rawInfo", json!({"item": id.0})).unwrap()["asShot"], plain);
+    assert_eq!(s.execute("clip.sourceSettings", json!({"item": id.0})).unwrap()["asShot"], plain);
+}
+
 #[test]
 fn white_balance_from_the_as_shot_temperature() {
     let dir = tmp_dir("raw-wb");

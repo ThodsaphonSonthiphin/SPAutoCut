@@ -439,6 +439,12 @@ impl MediaSource for DenoisedSource {
     fn spherical(&self) -> Option<Spherical> {
         self.inner.spherical()
     }
+
+    /// The camera raw file's own white balance and ranges (Clip ▸ Source Settings…), as the
+    /// Upscale and Smooth Slow Motion copies pass them on.
+    fn raw_info(&self) -> Option<filmcraft_media::raw::RawInfo> {
+        self.inner.raw_info()
+    }
 }
 
 #[cfg(test)]
