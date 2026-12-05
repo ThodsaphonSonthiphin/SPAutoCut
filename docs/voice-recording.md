@@ -12,7 +12,7 @@ models (`IMG_3337.MOV`): Malayalam speech about 13 dB over a steady background, 
 for English and 9.3 s for Malayalam. It works, but every reading carries that room, and VoxCPM2
 speaks English from Malayalam speech. The voice lab ([below](#better-references-from-clips-you-already-have))
 finds and auditions better stretches in clips you already have — in the author's library (729
-clips) it found his voice in only three, and the best cuts, other stretches of the same session,
+clips) it found the author's voice in only three, and the best cuts, other stretches of the same session,
 gained little ([measured](../crates/tts/README.md#better-references-the-authors-library-measured-2026-10-21)).
 A recording made for the purpose is the way to a better clone.
 
@@ -134,8 +134,8 @@ printing voice-overs and the current Malayalam reference's own source clip score
 against a reference made from another session. Give stretches of such recordings as
 `--speaker-ref file@start-end` (their tone colour is averaged with the voice's reference) and,
 for clips you know are yours, a lower `--min-similarity`. On the author's library five stretches
-of his voice-overs as references lifted his Malayalam clips to 0.84–0.94, and the other clips
-over 0.80 were English (the measured run and the best picks per style: [crate README](../crates/tts/README.md#delivery-styles-the-authors-clips-and-his-narrations-measured-2026-10-28)).
+of the author's voice-overs as references lifted their Malayalam clips to 0.84–0.94, and the other clips
+over 0.80 were English (the measured run and the best picks per style: [crate README](../crates/tts/README.md#delivery-styles-the-authors-clips-and-narrations-measured-2026-10-28)).
 
 Each candidate's prosody is measured (`filmcraft_audio_dsp::prosody`: pitch level, pitch range
 from the 10th to the 90th percentile, pitch movement, energy variation over syllable peaks,
@@ -176,7 +176,7 @@ between the two readings shows whether the words survived.
 ## Measures
 
 - **Speaker similarity**: the cosine of OpenVoice V2 tone colours (1 = the same timbre). Over
-  the author's library (729 clips, 569 minutes): stretches of his own speech scored 0.85–0.95
+  the author's library (729 clips, 569 minutes): stretches of the author's own speech scored 0.85–0.95
   against the voice's reference, other people at most 0.80 — and the cloned voice itself, in a
   render's narration, 0.82–0.86, which is why renders and their copies are never looked at.
 - **Signal**: speech over the floor of the pauses around it (dB), clipping, a decay-time

@@ -10,7 +10,7 @@ and locations.
 Every command below is `filmcraft-cli` (`cargo build --release -p filmcraft-cli`, or the copy in
 the packaged app, `target/macos-package/bin/filmcraft-cli`). Every flag: `filmcraft-cli help`.
 The revision round in more depth (review notes, photos, places, the Malayalam style):
-[showcase-runbook.md](showcase-runbook.md). A different kind of video — a maker's build, with his
+[showcase-runbook.md](showcase-runbook.md). A different kind of video — a maker's build, with their
 own takes, a version counter and graphics after the build — is §10. How each piece works:
 [crates/autocut/README.md](../crates/autocut/README.md). For a quick vertical Short or Reel of
 any clips, without a showcase (`filmcraft-cli quick <folder>`: a template picked and filled from
@@ -279,7 +279,7 @@ Google Photos album) or pass `--video-url`.
 Another kind of video, built with the same tools on 2026-10-24: **"Akku Tesla"**, a toy Tesla
 Model 3 given working lights by an ESP32 board, in three versions (a web page, car-shaped
 controls, a touch remote), 5:51, Malayalam. What makes it different from the robots show: the
-maker speaks in some clips (his own takes are kept, not narrated over), the cloned voice narrates
+maker speaks in some clips (their own takes are kept, not narrated over), the cloned voice narrates
 the B-roll, the counter counts *versions* of one car, and graphics, callouts and effects go on
 after the build. The files of that build are in `~/Movies/AutoCut/Akku Tesla/`.
 
@@ -317,7 +317,7 @@ them from item numbers, [showcase-runbook.md](showcase-runbook.md)). The Akku Te
   lower third, and opens its `event`'s chapter.
 - **The maker's own takes**: a shot whose sound is the maker talking keeps it, raised with
   `"volume": 9` (dB over the level the mix gives the shots; 7 for shorter remarks), and its entry's
-  script line is `""` — no narration over him. Every other shot is `"mute": true`.
+  script line is `""` — no narration over the maker. Every other shot is `"mute": true`.
 - **Cloned narration** for the other entries: the Malayalam lines in `script.lines` (spoken,
   checked line by line by the Malayalam speech model; listen to samples first,
   [malayalam-narration.md](malayalam-narration.md)), an empty `intro` when the show opens on the
@@ -348,7 +348,7 @@ Akku Tesla extras, with what they needed:
 | what | command |
 |---|---|
 | the maker's takes a little lower in the final mix | `{"id": "clip.audioGain", "params": {"clips": [356, 382], "mode": "adjust", "db": -5}}` |
-| the music ducks under his voice | `{"id": "track.setAutoDuck", "params": {"track": "A3", "under": ["A1"], "amount": 10, "attack": 0.2, "release": 0.6}}` |
+| the music ducks under the maker's voice | `{"id": "track.setAutoDuck", "params": {"track": "A3", "under": ["A1"], "amount": 10, "attack": 0.2, "release": 0.6}}` |
 | callouts that follow the board, the phone page, the remote | `{"id": "track.label", "params": {"clip": 392, "box": [0.42, 0.24, 0.15, 0.38], "at": 79.4, "text": "XIAO ESP32-C3", "style": "callout", "accent": "#29E0FF", "wait": true}}` (`"style": "tag"` for a short one); `track.spotlight` dims around one |
 | effects on the opening shots and the hero shot | `{"id": "effects.apply", "params": {"clips": [369], "effect": "cr_light_sweep"}}` (also `cr_glitch`, `cr_chromatic_aberration`, `cr_tech_hud`) |
 | a speed ramp that keeps the shot's length | `{"id": "clip.speedRamp", "params": {"clips": [472], "preset": "hero", "fit": "length"}}` — `fit: "length"` plays more of the source (or eases the curve) instead of halving the clip and leaving a gap; `"preset": "none"` puts the speed back |

@@ -77,13 +77,13 @@ BETA").
 
 **Licence: GeneralUser GS License v2.0.** Use without restriction for music creation, private or
 commercial; free to use in software projects and to modify. The author notes that some samples came
-from other freely available SoundFonts and that he cannot be 100% sure where all of them originated
-(none, as far as he knows, from commercial packages or sample CDs). The engine shows the size, source,
+from other freely available SoundFonts and that they cannot be 100% sure where all of them originated
+(none, as far as they know, from commercial packages or sample CDs). The engine shows the size, source,
 the licence in full and that note before the user agrees (`music.soundfonts` → `licenseText`,
 `provenance`; the Generate Audio panel's consent box), downloads only with `consent: true` into
 `<data dir>/models/generaluser-gs/`, checks both files' SHA-256 and loads the font once before
-keeping it. The author asks websites not to link his download files directly; the app downloads from
-his repository, which he keeps for automated packaging.
+keeping it. The author asks websites not to link their download files directly; the app downloads from
+their repository, which they keep for automated packaging.
 
 ## Listening
 

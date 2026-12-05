@@ -40,7 +40,7 @@ default, writes Malayalam in Tamil script or translates it. Candidates that run 
 crate, openly licensed (no NC/ND), measured with `crates/tts/examples/ml_lab.rs` on an M3 Max GPU
 (character error rate after the check's normalisation, `filmcraft_tts::heard`):
 
-- **the reference clip**: the author's 9.3 s Malayalam reference, his own words typed by hand
+- **the reference clip**: the author's 9.3 s Malayalam reference, the author's own words typed by hand
   (code-mixed: "ഫൈവ് പോയിന്റ് ത്രീ ഫ്ലാഷ്, … ഫ്ലാഷ് ബേസിക്കലി ഒരു ലോവർ മോഡൽ ആണ്");
 - **FLEURS**: the first 30 utterances of FLEURS' Malayalam test split (Google, CC BY 4.0;
   read Wikipedia sentences, never committed);
@@ -177,7 +177,7 @@ timestamps, wrote a few words a window (one "word" lasted 22 s); chunked, the sa
 456 and 633 words at a mean confidence of 0.95.
 
 Live, the owner's two Malayalam talks (IMG_3337, 242 s; IMG_3338, 319 s; a phone filming a laptop
-screen while he talks), `filmcraft-cli rough-cut … --language ml` on the M3 Max with the GPU shared
+screen while they talk), `filmcraft-cli rough-cut … --language ml` on the M3 Max with the GPU shared
 with other jobs: 13.7 min for both; one speaker each (ECAPA); shot hint `voice` (speech, no face:
 right); fillers 13 and 17 (ആ, എന്ന് പറഞ്ഞാൽ and hesitations); no retakes (none was said); the rough
 cut keeps 541.4 of 561.4 s (23 pauses and 3 fillers cut, 28 pieces, every cut between words).
