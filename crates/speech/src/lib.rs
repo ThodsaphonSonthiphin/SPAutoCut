@@ -17,6 +17,9 @@
 //! - [`keep`]: keeping or silencing chosen speakers from who speaks when — overlapped stretches
 //!   found, the stretches to silence and their gain (`audio.keepSpeakers`); a model-free
 //!   cepstral embedder for when ECAPA is not there.
+//! - [`separate`]: two voices talking at once pulled apart around any two-speaker network
+//!   (windows, the voices' order kept across them, the full-band voices from the network's
+//!   8 kHz ones); [`sepformer`] (feature `separation`) is SepFormer on candle.
 //!
 //! See `docs/transcripts.md` for the user-facing behaviour and accuracy numbers.
 
@@ -29,6 +32,9 @@ pub mod fbank;
 pub mod keep;
 pub mod mel;
 pub mod models;
+pub mod separate;
+#[cfg(feature = "separation")]
+pub mod sepformer;
 pub mod silero;
 pub mod speakers;
 pub mod understand;

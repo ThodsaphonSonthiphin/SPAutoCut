@@ -41,6 +41,8 @@ pub enum ModelKind {
     VoiceActivity,
     /// Speaker embeddings: who is speaking (diarization, the narration voice gate).
     Speaker,
+    /// Speech separation: two voices talking at once pulled apart.
+    Separation,
 }
 
 /// A downloadable speech model.
@@ -390,6 +392,50 @@ static SUPPORT: &[ModelInfo] = &[
             83316686
         )],
     },
+    // SpeechBrain's SepFormer trained on Libri2Mix (clean LibriSpeech mixtures, CC BY 4.0;
+    // Apache-2.0 code and weights): two voices talking at once pulled apart, at 8 kHz.
+    ModelInfo {
+        id: SEPFORMER_MODEL,
+        name: "SepFormer speech separation (SpeechBrain, Libri2Mix)",
+        kind: ModelKind::Separation,
+        multilingual: true,
+        language: None,
+        description: "Speech separation (113 MB): pulls two people talking at once apart, so Keep Speakers can keep one voice through an overlap and Separate Voices can write each voice to its own file.",
+        license: "Apache-2.0 (SpeechBrain); trained on Libri2Mix (LibriSpeech, CC BY 4.0)",
+        license_url: "https://www.apache.org/licenses/LICENSE-2.0",
+        author: "SpeechBrain (Subakan, Ravanelli, Cornell, Bronzi and Zhong)",
+        source: "https://huggingface.co/speechbrain/sepformer-libri2mix",
+        files: &[
+            hf!(
+                "speechbrain/sepformer-libri2mix",
+                "eb43c5bfbb2aa654630adbf849373bcec0a20ed4",
+                "hyperparams.yaml",
+                "19b0c807be63a5767509c30adb5c0176688ff2d077fd9bb95d0cf188cbd4d4e5",
+                1471
+            ),
+            hf!(
+                "speechbrain/sepformer-libri2mix",
+                "eb43c5bfbb2aa654630adbf849373bcec0a20ed4",
+                "encoder.ckpt",
+                "740d082e75b92370bc12f176d5b5554f6383cf8bc607da8ac8a550255987ed4a",
+                17272
+            ),
+            hf!(
+                "speechbrain/sepformer-libri2mix",
+                "eb43c5bfbb2aa654630adbf849373bcec0a20ed4",
+                "masknet.ckpt",
+                "f54762647082a8fe75a1cacc6c3d463b967223fc77c836cc4fb8ca2a272d9a75",
+                113112646
+            ),
+            hf!(
+                "speechbrain/sepformer-libri2mix",
+                "eb43c5bfbb2aa654630adbf849373bcec0a20ed4",
+                "decoder.ckpt",
+                "05340634088efb00ec448f548af107d5d932057ea214dd64497f34106247e184",
+                17272
+            ),
+        ],
+    },
 ];
 
 /// The default model.
@@ -410,12 +456,15 @@ pub const SILERO_VAD: &str = "silero-vad";
 /// The speaker embedding model.
 pub const ECAPA_MODEL: &str = "ecapa-voxceleb";
 
+/// The speech separation model.
+pub const SEPFORMER_MODEL: &str = "sepformer-libri2mix";
+
 /// The recognisers.
 pub fn catalogue() -> &'static [ModelInfo] {
     CATALOGUE
 }
 
-/// The voice activity and speaker models.
+/// The voice activity, speaker and separation models.
 pub fn support() -> &'static [ModelInfo] {
     SUPPORT
 }
@@ -596,7 +645,7 @@ mod tests {
 
     #[test]
     fn support_models_are_pinned_and_permissive() {
-        for id in [SILERO_VAD, ECAPA_MODEL] {
+        for id in [SILERO_VAD, ECAPA_MODEL, SEPFORMER_MODEL] {
             let m = find_any(id).unwrap();
             assert!(find(id).is_none(), "{id} is not a recogniser");
             assert_ne!(m.kind, ModelKind::Recogniser);
@@ -609,6 +658,17 @@ mod tests {
             }
         }
         assert_eq!(find_any(SILERO_VAD).unwrap().size(), 1239748);
+        // the separation model: the release's four files, about 113 MB, at one commit
+        let sep = find_any(SEPFORMER_MODEL).unwrap();
+        assert_eq!(sep.kind, ModelKind::Separation);
+        assert_eq!(sep.files.iter().map(|f| f.name).collect::<Vec<_>>(), ["hyperparams.yaml", "encoder.ckpt", "masknet.ckpt", "decoder.ckpt"]);
+        assert_eq!(sep.size(), 1471 + 17272 + 113112646 + 17272);
+        assert!(
+            sep.files
+                .iter()
+                .all(|f| f.url.starts_with("https://huggingface.co/speechbrain/sepformer-libri2mix/resolve/eb43c5bfbb2aa654630adbf849373bcec0a20ed4/"))
+        );
+        assert!(support_file(std::path::Path::new("/nonexistent"), SEPFORMER_MODEL).is_none());
         assert!(support_file(std::path::Path::new("/nonexistent"), SILERO_VAD).is_none());
         assert!(support_file(std::path::Path::new("/nonexistent"), "whisper-base").is_none());
         // the new recognisers: turbo is the English option, IndicWhisper the Malayalam second opinion

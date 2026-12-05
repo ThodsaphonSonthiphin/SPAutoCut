@@ -3289,6 +3289,7 @@ version = "0.16.0"
 dependencies = [
  "candle-core",
  "candle-nn",
+ "filmcraft-audio-dsp",
  "filmcraft-project",
  "filmcraft-time",
  "rayon",

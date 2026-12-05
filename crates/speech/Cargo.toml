@@ -13,12 +13,16 @@ workspace = true
 default = []
 # Whisper inference via candle (pure Rust; Metal on macOS, else the CPU). Off by default (and in wasm builds).
 whisper = ["dep:candle-core", "dep:candle-nn"]
+# Speech separation with SepFormer via candle (pure Rust; Metal on macOS, else the CPU). Off by
+# default (and in wasm builds); the windowing and full-band code in `separate` is always built.
+separation = ["dep:candle-core", "dep:candle-nn"]
 # Model downloads over HTTPS (pure-Rust TLS: rustls + RustCrypto, OS certificate verification).
 download = ["dep:ureq", "dep:rustls", "dep:rustls-rustcrypto"]
 
 [dependencies]
 filmcraft-time = { workspace = true }
 filmcraft-project = { workspace = true }
+filmcraft-audio-dsp = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
