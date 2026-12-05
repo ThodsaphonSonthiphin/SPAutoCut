@@ -174,8 +174,14 @@ filmcraft-cli exec tts.pronunciation                      # the whole lexicon
 - Only cloned voices use it (Malayalam through IndicF5, English through VoxCPM2). A line whose
   words the lexicon changes is read again; every other line keeps its cached reading.
 
+- A Latin word neither table knows is written in Malayalam script by IndicXlit when that model
+  is downloaded (`tts.downloadCloneModel '{"model": "indicxlit-en-indic"}'`, 127 MB, MIT):
+  "nozzle" → "നോസിൽ", "firmware" → "ഫർമ്വെയർ". Your own entry for a word still wins.
+
 Measured (section "Steadiness, pronunciation and naturalness"): the same lines with their English
-words left in Latin letters and read through the lexicon.
+words left in Latin letters and read through the lexicon; and ("BigVGAN, IndicXlit and
+SPRING_F5") lines whose words the lexicon does not know: 17 of 50 words wrong without IndicXlit,
+none with it.
 
 ## 6. Listen, then narrate
 
@@ -573,7 +579,8 @@ its cached readings again; `=natural` reads at the speaker's own pace.
 reading, mostly letter names said in a row ("എ ഐ", "പി ഇ ടി ജി": a vowel between vowels is
 swallowed) and English words; the word check reads those lines again but cannot make the model
 say what it never says. Its pitch range is about half of the speaker's. Both are the model's. Models that
-could do better, none downloaded or tried (found by a web search on 2026-12-04; check each
+could do better (three of them — SPRING_F5, BigVGAN and IndicXlit — were downloaded and measured
+on 2026-12-05: the next section), none downloaded or tried when this was written (found by a web search on 2026-12-04; check each
 licence on its model card before any download):
 
 | Candidate | Licence (as stated) | Size | What it should fix |
@@ -588,6 +595,262 @@ Ruled out by licence or by what they are: IndicF5's recommended successor (no vo
 share-alike model licence), Indic Parler-TTS (no cloning), Malayalam F5-TTS fine-tunes and
 OmniVoice (non-commercial), VoxCPM2, Chatterbox and CosyVoice (no Malayalam).
 
+## BigVGAN, IndicXlit and SPRING_F5 (measured 2026-12-05)
+
+Three models the section above listed as untried, measured with the same lab
+(`crates/tts/examples/steady_lab.rs`), the same test lines and the same copy of the voice, on an
+Apple M3 Max GPU shared with other jobs. What each is, where it comes from and its licence:
+`filmcraft_tts::catalog::{BIGVGAN, INDICXLIT, SPRING_F5}`. None is bundled; each is a download of
+its own, made only when asked (`tts.downloadCloneModel`, below), and `tts.clonedVoices` lists
+them under `helpers` with size, source and licence.
+
+| Model | Download | Licence | What was decided |
+|---|---|---|---|
+| IndicXlit (`indicxlit-en-indic`) | 127 MB | MIT | **used whenever it is installed**: English words the lexicon does not know are written in Malayalam script before the voice reads them |
+| BigVGAN v2 (`bigvgan-v2-24khz`) | 450 MB | MIT | a choice (`FILMCRAFT_ML_VOCODER=bigvgan`), not the default |
+| SPRING_F5 (`spring-f5`) | 5.4 GB (needs IndicF5 too) | Apache-2.0 | a choice (`FILMCRAFT_ML_MODEL=spring-f5`), not the default |
+
+```sh
+filmcraft-cli exec tts.clonedVoices                      # "helpers": what each is, its size, source and licence
+filmcraft-cli exec tts.downloadCloneModel '{"model": "indicxlit-en-indic", "wait": true}'
+filmcraft-cli exec tts.downloadCloneModel '{"model": "bigvgan-v2-24khz", "wait": true}'
+filmcraft-cli exec tts.downloadCloneModel '{"model": "spring-f5", "wait": true}'
+FILMCRAFT_ML_VOCODER=bigvgan FILMCRAFT_ML_MODEL=spring-f5 filmcraft …   # read with them
+```
+
+### IndicXlit: English words the lexicon does not know
+
+IndicF5 cannot read Latin letters, and the lexicon knows about fifty words. IndicXlit (AI4Bharat's
+English → Indic transliteration model, an 11 M-parameter character transformer ported to candle,
+`filmcraft_tts::xlit`) writes any other English word in Malayalam script: "nozzle" → "നോസിൽ",
+"firmware" → "ഫർമ്വെയർ", "tripod" → "ട്രൈപോഡ്", "review" → "റിവ്യൂ", 40–100 ms a word on the CPU,
+each word once. The lexicon still comes first (your words, then the built-in table), a Malayalam
+suffix joins the written word as it joins a lexicon word ("sensor-ൽ" → "സെൻസറിൽ"), and acronyms
+and codes ("AI", "K1") stay the front end's. `tts.pronunciation '{"text": …}'` shows what a script
+would be read as, the transliterated words among the respelled ones, and says whether the model
+is installed.
+
+Eight lines whose English words are in the lexicon (`steady-ml-latin.txt`) and eight whose words
+are not (`steady-ml-latin2.txt`: nozzle, heat, tripod, order, sensor, sharp, project, finish,
+firmware, install, problem, gimbal, balance, simple, bracket, review, monitor), first readings,
+scored against the words meant:
+
+| Lines | Read | CER 1 | CER 2 | first start | words failing both |
+|---|---|---|---|---|---|
+| words in the lexicon | as written | 0.432 | 0.421 | 0.521 | 23 of 54 |
+| | through the lexicon | 0.138 | 0.107 | 0.111 | 4 of 54 |
+| | lexicon + IndicXlit | 0.138 | 0.107 | 0.111 | 4 of 54 (the same words: nothing is left for it) |
+| words not in the lexicon | as written | 0.405 | 0.404 | 0.490 | 18 of 50 |
+| | through the lexicon | 0.454 | 0.443 | 0.648 | 17 of 50 |
+| | **lexicon + IndicXlit** | **0.065** | **0.082** | **0.095** | **0 of 50** |
+
+It is used for Malayalam narration whenever it is installed; a line it changes is read again
+(the narration cache keys on the words read), every other line keeps its reading. For dubbing
+into other languages the same model writes Hindi, Tamil, Telugu, Kannada, Bengali, Marathi and
+fifteen more (`filmcraft_tts::xlit::installed(models_dir)`, then `Xlit::respell(text, "hi")` or
+`Xlit::word`): "subscribe" → "सब्सक्राइब", "video" → "வீடியோ".
+
+### BigVGAN: truer to the voice, not clearly better on IndicF5's readings
+
+The BigVGAN v2 generator (anti-aliased Snake activations; a community release trained on with the
+mel Vocos and F5-TTS use) ported to candle (`filmcraft_tts::f5`, Metal with the CPU as the
+fallback; 0.65–0.9 s a second of audio on the shared GPU, where Vocos takes a hundredth of a
+second).
+
+**The mel it expects is the mel IndicF5 writes**: 24 kHz, a 1024-point FFT, hop 256, 100 HTK
+bands, magnitudes, natural log. Two differences were found and measured. The floor: both vocoders
+were trained with magnitudes clamped at 1e-7, F5-TTS clamps at 1e-5; on the speaker's recordings
+the two floors give the same audio from either vocoder (no band of speech is under 1e-5). The
+timing: this release writes each frame's 256 samples half a hop late (the recordings' mel is
+nearest with the output moved 128 samples earlier: a mean log-mel difference of 0.24 unmoved,
+0.10 moved), so the port drops the first 128 samples. And where a mel stops, the generator's
+convolutions see zeros (a full-scale frame to it) and click, which kept the silence trim from
+seeing a quiet ending; the port decodes sixteen silent frames behind the last one and cuts them
+away.
+
+**The speaker's own recordings through the mel and back** (no generation: the vocoder's share;
+four clips, medians):
+
+| | wobble ¢ (each clip) | pitch movement st/s | jitter % | shimmer % | HNR dB | mel distance |
+|---|---|---|---|---|---|---|
+| the recordings | 26.9 (25.5, 26.6, 28.9, 26.9) | 10.3 | 0.88 | 5.04 | 12.1 | |
+| through Vocos | 33.5 (30.0, 33.5, 34.7, 33.2) | 12.7 | 1.04 | 4.31 | 12.9 | 0.125–0.142 |
+| through BigVGAN | 26.6 (26.6, 26.2, 25.4, 31.2) | 10.7 | 1.00 | 5.12 | 12.0 | 0.101–0.145 |
+
+BigVGAN gives the recordings back as they were; Vocos adds a quarter to the wobble and smooths
+the voice (less shimmer, more harmonics to noise than the speaker has).
+
+**Readings** (the 34 lines, seed 1, the same generated mels through each vocoder):
+
+| Reading | wobble ¢ | jitter % | shimmer % | HNR dB | shaky (median, worst tenth) | pitch range st | CER 1 | CER 2 | first start | words failing both |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Vocos, not steadied | 30.3 | 0.67 | 2.79 | 15.8 | 0.67, 0.79 | 2.69 | 0.098 | 0.098 | 0.082 | 14 of 263 |
+| BigVGAN, not steadied | 28.3 | 0.88 | 3.67 | 11.5 | 0.79, 0.93 | 2.74 | 0.083 | 0.083 | 0.069 | 12 of 263 |
+| **Vocos, steadied (the default)** | 25.4 | 0.66 | 2.78 | 15.8 | 0.63, 0.76 | 2.65 | 0.101 | 0.104 | 0.086 | 15 of 263 |
+| BigVGAN, steadied | 25.1 | 0.85 | 3.66 | 11.6 | 0.72, 0.81 | 2.74 | 0.084 | 0.085 | 0.073 | 13 of 263 |
+| the speaker's own speech | 26.9 | 0.88 | 4.5–5.0 | 12.1 | 0.85 | 5.1 | | | | |
+
+On IndicF5's mels BigVGAN takes two cents off the wobble, not the six it saves on real speech
+(most of a reading's wobble is in the mel IndicF5 writes), and the recognisers hear its readings a
+little better (a sixth fewer wrong characters). But it renders the voice with the roughness the
+speaker's own recordings have (jitter 0.88 %, harmonics to noise 11.5 dB) where Vocos renders it
+smoother than the speaker is (0.67 %, 15.8 dB), and by the lab's one number for "shaky" that is
+worse (0.79 against 0.67; the speaker: 0.85). Speaker similarity is the same (the cosine of ECAPA
+embeddings with one of the speaker's clips: 0.667 and 0.674). Whether the smoother or the truer
+voice sounds better is for the ear: **not clearly better, so Vocos stays the default** and BigVGAN
+is a choice (`FILMCRAFT_ML_VOCODER=bigvgan`; its readings have their own narration-cache keys).
+
+**The steadying is still needed** with either vocoder: it is what brings the wobble to the
+speaker's own (30.3 → 25.4 through Vocos, 28.3 → 25.1 through BigVGAN) and it costs nothing
+measured (the same jitter, shimmer, range and words). It stays on.
+
+### SPRING_F5: says more of the words, reads Latin letters, a rougher voice
+
+SPRING_F5 is F5-TTS Base trained on about 3 220 hours of 23 Indian languages and English. Its
+release is a 5.4 GB training checkpoint; `filmcraft_tts::f5::convert` reads it with the restricted
+pickle reader (after its SHA-256 is checked) and writes a release the F5 port loads.
+
+- **Architecture, vocabulary, mel**: the tensors are IndicF5's architecture exactly (22 blocks,
+  1024 wide, 16 heads, a 512-wide text embedding with four ConvNeXt blocks, 100 mel bands) with a
+  larger text table (3 413 tokens: F5-TTS's own vocabulary plus the Indian scripts; every
+  Malayalam letter the front end writes, Latin letters, Devanagari, Tamil; no zero-width joiners,
+  which the front end drops or keeps apart anyway). The mel is F5-TTS's, as IndicF5's. It ships
+  no vocoder: Vocos (IndicF5's copy) or BigVGAN.
+- **Two things differ, and neither shows in the shapes.** SPRING_F5 was trained with F5-TTS's
+  later code: the rotary position embedding turns every attention head (IndicF5's: the first
+  only) and the text embedding's padding is masked. Run IndicF5's way the same tensors speak
+  noise (CER 0.90). A converted release says which it is in a `flavor.json`
+  (`f5::config::Flavor`). And its own code speaks with the **trained** weights, not their moving
+  average (`use_ema=False`): the EMA copy reads rougher and loses more words (four lines: jitter
+  1.2–2.1 % against 0.8–0.9 %, CER up to 0.34–0.46 on one line against 0.05–0.07). The trained
+  weights are what is converted.
+
+**Malayalam** (the 34 lines, seed 1, after the same reference clip, both through Vocos, steadied):
+
+| | CER 1 | CER 2 | first start | words failing both | pitch range st | wobble ¢ | jitter % | shimmer % | HNR dB | shaky (median, worst) | similarity |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| IndicF5 (the default) | 0.104 | 0.101 | 0.061 | 15 of 263 | 2.65 | 25.4 | 0.66 | 2.77 | 15.7 | 0.62, 0.88 | 0.667 |
+| SPRING_F5 | **0.067** | **0.057** | **0.024** | **10 of 263** | **3.14** | 25.1 | 0.93 | 4.30 | 12.6 | 0.80, 1.23 | 0.670 |
+
+**English words inside Malayalam** (the two sets of eight lines):
+
+| Lines | Model, read | CER 1 | CER 2 | words failing both |
+|---|---|---|---|---|
+| words in the lexicon | IndicF5, as written | 0.432 | 0.421 | 23 of 54 |
+| | IndicF5, lexicon + IndicXlit | 0.138 | 0.107 | 4 of 54 |
+| | SPRING_F5, as written | 0.124 | 0.115 | 4 of 54 |
+| | SPRING_F5, lexicon + IndicXlit | 0.064 | 0.062 | 4 of 54 |
+| words not in the lexicon | IndicF5, as written | 0.405 | 0.404 | 18 of 50 |
+| | IndicF5, lexicon + IndicXlit | 0.065 | 0.082 | 0 of 50 |
+| | SPRING_F5, as written | 0.126 | 0.139 | 4 of 50 |
+| | SPRING_F5, lexicon + IndicXlit | 0.089 | 0.102 | 0 of 50 |
+
+SPRING_F5 reads Latin letters itself (it was trained on code-mixed speech): as written it loses
+4 words where IndicF5 loses 18–23. Written in Malayalam script first it loses fewer still, so
+the lexicon and IndicXlit stay in front of both.
+
+**English** (the 8 English lines; the cloned voice's Malayalam reference clip in front):
+
+| | CER | words wrong | pitch range st | jitter % | HNR dB | similarity to the speaker's Malayalam clip |
+|---|---|---|---|---|---|---|
+| the English voice (VoxCPM2, unchanged) | 0.017 | 1 of 95 | 4.91 | 0.88 | 15.5 | 0.315 |
+| IndicF5 | 0.765 | 85 of 95 | 2.81 | 0.68 | 12.6 | |
+| SPRING_F5 | 0.023 | 4 of 95 | 2.56 | 0.99 | 12.3 | 0.609 |
+
+IndicF5 cannot read English; SPRING_F5 reads it nearly as well as VoxCPM2, flatter, and in the
+voice of the Malayalam clip (the similarity is to that clip, which favours whatever continues
+it: a comparison across languages, not a verdict on the English voice). The English voice is not
+changed.
+
+**Other languages, in the cloned voice** (three or four original lines each, read as written
+after the Malayalam reference, heard by `whisper-large-v3-turbo`):
+
+| | Hindi | Tamil | Nepali |
+|---|---|---|---|
+| IndicF5 | 0.120 | 0.102 | 0.262 |
+| SPRING_F5 | **0.013** | 0.145 | 0.361 |
+
+Nepali is on SPRING_F5's model card (`ne`) and its vocabulary has every Devanagari letter of the
+test lines (IndicF5 was not trained on Nepali, and reads it as Devanagari). Both come out as
+recognisable Nepali; most of the error counted is the recogniser's, which writes Nepali in Hindi
+spellings and splits its words ("भिडियो" heard as "बिडियो", "साथीहरूलाई" as "साथ यह ले"), so
+four lines and this recogniser cannot rank the two. Nepali narration needs a Nepali front end
+(numbers and symbols spelled; the Malayalam one is not written for Devanagari) and a recogniser
+that can check it before it is a feature; the model is not what is missing. The languages SPRING_F5's card lists, for dubbing in the cloned voice
+(`catalog::SPRING_F5_LANGUAGES`): Assamese, Bengali, Bodo, Gujarati, Hindi, Kannada, Kashmiri,
+Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi,
+Tamil, Telugu, Urdu, Dogri, Rajasthani and English. Only Malayalam, Hindi, Tamil, Nepali and
+English were read here.
+
+**Why it is a choice, not the default.** It says more of the words (a third fewer wrong, a
+character error rate two fifths lower), starts its sentences better, moves its pitch more and
+reads English words; the voice is as like the speaker. But the owner's first complaint was a
+shaky voice, and SPRING_F5's readings are rougher cycle by cycle than IndicF5's (jitter 0.93 %
+against 0.66 %, one reading in ten over 1.0 on the lab's "shaky"; about the speaker's own
+recordings' level), and it is a 5.4 GB download that needs IndicF5 as well. That is a trade for
+the ear: listen to the samples. `FILMCRAFT_ML_MODEL=spring-f5` reads with it once it is
+downloaded (it is converted on first use, about a quarter of a minute; its readings have their
+own narration-cache keys). Through BigVGAN it is the roughest of the four combinations (six lines
+read as the app reads: "shaky" 1.05 against 0.77 through Vocos, 0.69 for IndicF5 through BigVGAN
+and 0.65 for the default), so the two choices are not for combining.
+
+### Naturalness: what widens the pitch range
+
+The speaker's range is about 5.1 semitones (4.2–5.5 in the three Malayalam clips); plain readings
+have 2.6. Twelve lines (the first twelve), IndicF5 through Vocos, one thing changed at a time:
+
+| Reading (seed 1) | pitch range st | wobble ¢ | shaky (median, worst) | jitter % | HNR dB | CER 1 | CER 2 | first start | words failing both |
+|---|---|---|---|---|---|---|---|---|---|
+| the default (plain, after the main clip) | 2.62 | 25.4 | 0.63, 0.81 | 0.67 | 15.9 | 0.137 | 0.125 | 0.072 | 6 of 88 |
+| guidance 1.5 (the default: 2) | 2.72 | 25.5 | 0.70, 0.77 | 0.80 | 15.8 | 0.110 | 0.109 | 0.062 | 4 |
+| guidance 2.5 | 2.47 | 25.3 | 0.66, 0.76 | 0.77 | 15.5 | 0.099 | 0.138 | 0.057 | 7 |
+| guidance 3 | 3.04 | 25.6 | 0.63, 0.70 | 0.72 | 14.9 | 0.105 | 0.110 | 0.060 | 5 |
+| no sway (the default: −1) | 2.32 | 25.4 | 0.61, 0.92 | 0.73 | 15.5 | 0.270 | 0.245 | 0.289 | 20 |
+| temperature 1.2 | 2.68 | 24.8 | 0.64, 0.80 | 0.68 | 15.6 | 0.115 | 0.109 | 0.045 | 6 |
+| expressiveness 1.4 | 3.26 | 31.0 | 0.70, 0.79 | 0.72 | 16.9 | 0.139 | 0.104 | 0.075 | 6 |
+| the speaker's own pace (`natural`) | 3.26 | 24.9 | 0.67, 0.92 | 0.80 | 15.5 | 0.075 | 0.063 | 0.018 | 1 |
+| not steadied | 2.63 | 30.8 | 0.69, 0.88 | 0.68 | 15.8 | 0.128 | 0.120 | 0.077 | 6 |
+| **after the *curious* clip** | **4.46** | 28.7 | 0.79, 0.94 | 0.90 | 14.1 | 0.112 | 0.113 | 0.047 | 6 |
+| **after the *amazed* clip** | **6.34** | 33.2 | 0.73, 0.90 | 0.84 | 14.7 | 0.090 | 0.092 | 0.086 | 5 |
+| after the *amazed* clip, expressiveness 1.4 | 5.92 | 34.8 | 0.74, 0.90 | 0.74 | 14.7 | 0.091 | 0.096 | 0.086 | 5 |
+| the speaker's own speech | 5.1 | 26.9 | 0.85 | 0.88 | 12.1 | | | | |
+
+- **The reference clip decides the tune.** After the voice's *curious* clip (its own range 5.5 st)
+  the same lines have 4.5 semitones, after the *amazed* one (5.1 st) 6.3, with the words heard
+  as well as after the main clip; the main clip (4.2 st) gives 2.6. A livelier clip costs
+  steadiness: the wobble goes with the range (28.7 and 33.2 cents; per semitone of range it is
+  the lowest of all, 5–6.5 cents; the speaker's own: 5.2).
+- **Guidance** 3 instead of 2 adds 0.4 semitones and loses no words; 1.5 and 2.5 add nothing.
+- **The speaker's own pace** adds 0.6 semitones and read these twelve lines best of all, on this
+  seed (the earlier finding stands: on another seed it loses sentence starts).
+- **Expressiveness** 1.4 (the reshaping after synthesis) adds 0.6 semitones and a fifth to the
+  wobble.
+- **No use:** the sampler's temperature (1.2: the same range), no sway (flatter, and three times
+  the wrong characters), and the steadying, which takes nothing from the range (2.63 without it,
+  2.62 with).
+
+**Another seed** (the same twelve lines, take 1):
+
+| Reading (another seed) | pitch range st | wobble ¢ | shaky (median, worst) | CER 1 | CER 2 | first start | words failing both |
+|---|---|---|---|---|---|---|---|
+| the default | 3.01 | 25.6 | 0.65, 0.84 | 0.153 | 0.149 | 0.128 | 6 of 88 |
+| guidance 2.5 | 3.25 | 25.6 | 0.63, 0.85 | 0.117 | 0.488 (one line misheard whole) | 0.042 | 5 |
+| guidance 3 | 3.45 | 25.8 | 0.66, 0.94 | 0.109 | 0.123 | 0.074 | 5 |
+| after the *curious* clip | 5.32 | 27.6 | 0.68, 1.00 | 0.096 | 0.071 | 0.022 | 3 |
+| after the *amazed* clip | 6.76 | 33.2 | 0.76, 1.35 | 0.087 | 0.110 | 0.061 | 2 |
+
+The clips hold on both seeds (the *curious* one: 4.5 and 5.3 semitones, the speaker's own range,
+and no more words lost than after the main clip); guidance 3 adds 0.4 on both and 2.5 does not
+hold. Guidance stays 2 for now: 24 readings are few for a change that reads every cached
+narration again, and it is a small step beside the clip's.
+
+**What to do with it.** The range is the clip's: a narration that should sound alive is read in
+a delivery whose reference is alive (`"delivery": "curious"` or `"amazed"` here; section 7 makes
+the others from the speaker's clips with `voice styles`), or the voice's main reference is made
+again from a livelier stretch (`tts.voiceReference`). The defaults are unchanged: which clip is
+"the voice" is the owner's to choose, and the samples have the same lines after the main and the
+curious clip.
+
 ## Files
 
 | File | What |
@@ -600,4 +863,6 @@ OmniVoice (non-commercial), VoxCPM2, Chatterbox and CosyVoice (no Malayalam).
 | `<data>/pronunciation.json` | the pronunciation lexicon: your words and how the voice reads them (`tts.pronunciation`) |
 | `<data>/narration-cache/` | readings, keyed by voice, reference, words and settings; a checked reading's report beside it (`<key>.json`) |
 | `<data>/models/whisper-medium-ml/` | the Malayalam speech model (the strict check) |
+| `<data>/models/indicxlit-en-indic/` | IndicXlit, when downloaded: English words written in Malayalam script |
+| `<data>/models/bigvgan-v2-24khz/`, `spring-f5/` | the other vocoder and the other model, when downloaded (`FILMCRAFT_ML_VOCODER`, `FILMCRAFT_ML_MODEL`) |
 | `<out>.narration-check.json` | a Malayalam showcase's narration as the strict check heard it |

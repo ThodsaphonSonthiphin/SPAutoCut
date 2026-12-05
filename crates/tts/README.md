@@ -47,6 +47,11 @@ clip behaviour: `crates/engine/src/narration.rs`.
 - `catalog` also pins the cloning packages: OpenVoice V2 `converter/config.json` and
   `checkpoint.pth` (131 MB, MIT, MyShell), and the two VoxCPM releases (below), downloaded by
   `tts.downloadCloneModel {"model": …}` after the user confirms size, source and licence.
+  `catalog::HELPERS` are the optional models cloned voices read better with, downloaded the same
+  way and listed by `tts.clonedVoices` under `helpers`: `BIGVGAN` (`bigvgan-v2-24khz`: 450 MB,
+  MIT), `INDICXLIT` (`indicxlit-en-indic`: a 127 MB archive, MIT) and `SPRING_F5` (`spring-f5`:
+  a 5.4 GB training checkpoint, Apache-2.0), each pinned to a commit or release and a SHA-256.
+  `catalog::verify` checks a file's size and SHA-256 before a pickle is read.
 
 - `voxcpm` (feature `voxcpm`): **VoxCPM zero-shot voice cloning** in pure Rust on candle — a
   port of the Apache-2.0 reference inference (OpenBMB, `src/voxcpm` at cce58a5). VoxCPM is a
@@ -102,6 +107,37 @@ clip behaviour: `crates/engine/src/narration.rs`.
     the first 64 channels (head 0) as the reference applies it, final AdaLN. Guidance's two
     passes run as one batch; the text embeddings are made once per utterance.
   - `vocos`: ConvNeXt backbone and ISTFT head.
+  - `bigvgan`: the **BigVGAN v2** generator (NVIDIA, MIT; the `cckm/bigvgan_melspec` release,
+    trained on with the mel Vocos and F5-TTS use), inference only: a 7-tap convolution to 1536
+    channels, six stages (transposed convolution ×4, ×4, ×2, ×2, ×2, ×2, then the mean of three AMP
+    blocks: kernels 3, 7, 11, dilations 1, 3, 5), SnakeBeta activations (`x + sin²(αx)/β`, α and β
+    stored as logarithms) applied anti-aliased (up ×2 through a 12-tap Kaiser-windowed sinc, the
+    activation, low-passed down ×2). The resampling is the same filter for every channel, so it
+    is sums of shifted copies of the tensor (two 6-tap polyphase branches up, twelve taps down:
+    element-wise kernels on Metal and the CPU, no grouped convolution with a group a channel);
+    the filter is computed and must equal the one the checkpoint stores. The checkpoint is a
+    PyTorch pickle read with the restricted reader after its size and SHA-256 are checked, weight
+    norm folded, every tensor's shape checked. Long mels are decoded in windows of 480 frames
+    with 48 frames of context. Two things the release needs: its output is half a hop late (the
+    first 128 samples are dropped), and it clicks where a mel stops (sixteen silent frames are
+    decoded behind the last one and cut). `f5::Vocoder`, `clone::VocoderChoice`:
+    `FILMCRAFT_ML_VOCODER=bigvgan` reads through it when it is installed (else, and when it
+    fails, Vocos); the narration cache keys its readings apart. Measured
+    ([docs/malayalam-narration.md](../../docs/malayalam-narration.md), "BigVGAN, IndicXlit and
+    SPRING_F5"): it gives the speaker's recordings back with their own pitch wobble (Vocos adds a
+    quarter) and its readings are heard a little better, but it renders IndicF5's mels rougher
+    than Vocos does; not clearly better, so a choice, not the default.
+  - `config::Flavor`, `convert`: **other F5-TTS releases**. F5-TTS's later code runs the same
+    tensors differently (the rotary embedding on every head, the text padding masked); a release
+    says so in a `flavor.json`, and without one is IndicF5's. `convert::release` makes a release
+    from a training checkpoint (the transformer's trained or EMA weights through the restricted
+    pickle reader, Vocos from an IndicF5 release); `convert::spring` does it for **SPRING_F5**
+    (SPRING Lab, Apache-2.0; 23 Indian languages and English) on first use: its trained weights,
+    as its own code speaks with, in the later flavor. `clone::ModelChoice`:
+    `FILMCRAFT_ML_MODEL=spring-f5` reads with it when it and IndicF5 are installed. Measured
+    (same section): a third fewer wrong words than IndicF5, English words read as written, a
+    wider pitch range, a rougher voice; a choice, not the default. `examples/f5_convert.rs`
+    converts any checkpoint for the lab (`FILMCRAFT_F5_RELEASE_DIR`).
   - `model`: references (RMS raised to 0.1 as the reference does, transcript ending `".  "`),
     the duration, and the sampler: seeded noise, 32 Euler steps on the sway schedule
     (`s = −1`), guidance 2, reference frames put back.
@@ -316,6 +352,23 @@ clip behaviour: `crates/engine/src/narration.rs`.
   script a word, a Malayalam respelling without Latin letters, at most 2 000 a language). The
   engine keeps the user's in `<data>/pronunciation.json` (`tts.pronunciation`) and applies it to
   what a cloned voice reads, so the narration cache keys on the respelled words.
+
+- `xlit` (feature `kokoro`): **IndicXlit** (AI4Bharat, MIT) on candle, on the CPU: English words
+  in Roman letters written in an Indian script. A fairseq character transformer (6 + 6 pre-norm
+  layers, 256 wide, 4 heads, sinusoidal positions, layer-normed embeddings; 11 M parameters); the
+  source is the target language's tag (`__ml__`), the word's letters and the end token, the tags
+  being the rows fairseq's multilingual task adds after each dictionary in the order of the
+  release's language list; beam search (5 beams, length-normalised) with the decoder's keys and
+  values kept per beam, 40–100 ms a word. The release is one archive: `unpack` takes the
+  checkpoint and the two dictionaries out of it (`miniz_oxide`), each checked against a pinned
+  SHA-256, and the checkpoint is read with the restricted pickle reader. `Xlit::word`,
+  `candidates`, `respell(text, language)` (markers, acronyms and codes kept) and
+  `installed(models_dir)` (the downloaded package, unpacked on first use) are the API; 21
+  languages (`TAGS`: `ml`, `hi`, `ta`, `te`, `kn`, `bn`, `mr`, …), for narration and for dubbing.
+  `lexicon::apply_with` hands it the Latin words of a Malayalam script the lexicon does not know
+  (a Malayalam suffix joins what it writes, as it joins a lexicon word); the engine does so
+  whenever the model is installed. Measured: on lines whose English words the lexicon does not
+  know, 17 of 50 words wrong with the lexicon alone, none with IndicXlit behind it.
 
 - `cache`: the **narration cache** — synthesized speech kept on disk so a script is read by a
   voice once, across sessions and rebuilds (a cloned voice runs at about 2.6× real time: a
