@@ -84,6 +84,23 @@ pub fn speech_plan(project: &Project, seq: &Sequence, dialogue: &str) -> SpeechP
     plan
 }
 
+/// How many enabled clips that carry the voice (`plan`: narrations, voice and dialogue tracks)
+/// have no file on disk. The original mix and its speech are then measured without them.
+pub fn voice_files_missing(project: &Project, seq: &Sequence, plan: &SpeechPlan) -> usize {
+    let mut n = 0usize;
+    for (k, t) in seq.audio_tracks.iter().enumerate() {
+        let whole = plan.mute_tracks.contains(&k) || plan.remove.contains(&k);
+        for it in t.items.iter().filter(|i| i.enabled && (whole || plan.mute_clips.contains(&i.id))) {
+            let gone = project.item(it.item).and_then(|x| x.as_media()).is_some_and(|m| match &m.media {
+                filmcraft_project::MediaRef::File { path } => !std::path::Path::new(path).exists(),
+                filmcraft_project::MediaRef::Generator(_) => false,
+            });
+            n = n.saturating_add(usize::from(gone));
+        }
+    }
+    n
+}
+
 /// The bed and what was measured making it.
 #[derive(Clone, Debug, Default)]
 pub struct Bed {

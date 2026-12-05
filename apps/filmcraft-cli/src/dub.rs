@@ -12,7 +12,7 @@ dub settings [--languages hi,ta,…] [--voice clone:<name>] [--engine hi=auto|in
 dub plan [--project p.fcproj] [--languages hi,ta,…] [--from S] [--to S] [--source auto|narration|captions|transcript]
          [--caption-track ID] [--source-language ml] [--glossary g.json] [--title T] [--out <folder>]
 dub make --out <folder> [the plan options] [--plan plan.json] [--voice clone:<name>] [--engine hi=auto]… [--vox-prompt P]
-         [--format m4a|wav] [--takes 1-6] [--no-check] [--dialogue auto|remove|mute|keep] [--max-stretch 1.15] [--original]
+         [--format m4a|wav] [--takes 1-6] [--no-check] [--dialogue auto|remove|mute|keep] [--max-stretch 1.15] [--loudness LUFS] [--original]
 dub check <folder>";
 
 /// The options shared by `plan` and `make`, as engine params.
@@ -21,7 +21,7 @@ fn pack_params(a: &Args, what: &str) -> Value {
     if let Some(l) = a.opt("--languages") {
         p["languages"] = json!(l.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>());
     }
-    for (opt, key) in [("--from", "from"), ("--to", "to"), ("--max-stretch", "maxStretch")] {
+    for (opt, key) in [("--from", "from"), ("--to", "to"), ("--max-stretch", "maxStretch"), ("--loudness", "loudness")] {
         if let Some(v) = a.opt(opt) {
             p[key] = json!(v.parse::<f64>().ok().filter(|x| x.is_finite()).unwrap_or_else(|| usage(format!("dub {what}: {opt} wants a number, not {v}"))));
         }
@@ -95,6 +95,7 @@ pub async fn run(a: &Args) {
         "--no-check",
         "--dialogue",
         "--max-stretch",
+        "--loudness",
         "--original",
         "--reset",
         "--project",

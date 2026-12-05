@@ -493,6 +493,8 @@ fn hostile_parameters_are_refused_before_anything_is_written() {
         json!({"out": o, "plan": {"no": "languages"}}),
         json!({"out": o, "plan": "/no/such/plan.json"}),
         json!({"out": o, "voxPrompt": "whisper"}),
+        json!({"out": o, "loudness": -3}),
+        json!({"out": o, "loudness": "loud"}),
         json!({"out": 5}),
         json!([1, 2]),
     ] {
@@ -544,4 +546,61 @@ fn a_line_that_cannot_shrink_is_sped_up_at_most_115_and_never_overlaps() {
     assert!(l1["late"].as_f64().unwrap() > 0.0);
     assert!(de["warnings"].to_string().contains("late"));
     assert!(out.join("de.m4a").exists());
+}
+
+/// Integrated loudness of a 24-bit stereo WAV written by a pack (44-byte header).
+fn wav24_lufs(path: &std::path::Path) -> f64 {
+    let b = std::fs::read(path).unwrap();
+    let rate = u32::from_le_bytes([b[24], b[25], b[26], b[27]]);
+    let (mut l, mut r) = (Vec::new(), Vec::new());
+    for (i, s) in b[44..].as_chunks::<3>().0.iter().enumerate() {
+        let v = (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0;
+        if i % 2 == 0 { l.push(v) } else { r.push(v) }
+    }
+    let mut m = filmcraft_audio_dsp::LoudnessMeter::new(f64::from(rate), 2);
+    m.process(&[&l, &r]);
+    m.integrated()
+}
+
+/// An old project restored without its narration's files: the voice is measured as silence, so
+/// the original mix's loudness is the bed's alone. The dubs then go to `loudness`, else −14 LUFS,
+/// and the manifest says why.
+#[test]
+fn missing_voice_files_take_the_given_loudness() {
+    let mut r = rig("missing-voice", &["Hello there, friends, and welcome.", "A second line to read."]);
+    let gone: Vec<String> =
+        r.s.project
+            .narrations
+            .keys()
+            .filter_map(|id| r.s.project.item(*id))
+            .filter_map(|i| i.as_media())
+            .filter_map(|m| match &m.media {
+                filmcraft_project::MediaRef::File { path } => Some(path.clone()),
+                filmcraft_project::MediaRef::Generator(_) => None,
+            })
+            .collect();
+    assert_eq!(gone.len(), 2);
+    for p in &gone {
+        std::fs::remove_file(p).unwrap();
+    }
+    let out = tmp("missing-voice-out");
+    let v =
+        r.s.execute("dub.make", json!({"out": out.to_string_lossy(), "languages": ["es"], "to": 8.0, "format": "wav", "loudness": -20.0, "wait": true}))
+            .unwrap();
+    let m = &v["outcome"];
+    assert_eq!(m["bed"]["voiceFilesMissing"], 2, "{m}");
+    assert_eq!(m["bed"]["targetLufs"], -20.0, "{m}");
+    assert!(m["notes"].to_string().contains("no file on disk"), "{m}");
+    let lufs = wav24_lufs(&out.join("es.wav"));
+    assert!((lufs + 20.0).abs() < 1.0, "{lufs}");
+    let out = tmp("missing-voice-default");
+    let v = r.s.execute("dub.make", json!({"out": out.to_string_lossy(), "languages": ["es"], "to": 8.0, "format": "wav", "wait": true})).unwrap();
+    assert_eq!(v["outcome"]["bed"]["targetLufs"], crate::dub::MISSING_VOICE_LUFS, "{}", v["outcome"]);
+    assert!(v["outcome"]["notes"].to_string().contains("give `loudness`"));
+    // with every file there, nothing is said and the original mix decides
+    let mut r = rig("voice-present", &["Hello there, friends, and welcome."]);
+    let out = tmp("voice-present-out");
+    let v = r.s.execute("dub.make", json!({"out": out.to_string_lossy(), "languages": ["es"], "to": 6.0, "format": "wav", "wait": true})).unwrap();
+    assert_eq!(v["outcome"]["bed"]["voiceFilesMissing"], 0);
+    assert_eq!(v["outcome"]["bed"]["targetLufs"], v["outcome"]["bed"]["originalLufs"]);
 }

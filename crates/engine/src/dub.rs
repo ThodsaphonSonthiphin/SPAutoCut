@@ -61,6 +61,9 @@ pub const MAX_TAKES: u32 = 6;
 pub const DEFAULT_TAKES: u32 = 3;
 /// Times a line that does not fit is asked for again, shorter.
 pub const MAX_SHORTER: u32 = 2;
+/// The dubs' loudness when the voice's own files are missing and no `loudness` is given, LUFS
+/// (YouTube's playback reference).
+pub const MISSING_VOICE_LUFS: f64 = -14.0;
 /// Lines read with both engines to choose between them.
 const ENGINE_TRIAL_LINES: usize = 3;
 /// Readings shorter than this are not compared with the voice (the speaker model is unreliable).
@@ -153,7 +156,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 // ------------------------------------------------------------------------------------- commands
 
 pub const PLAN_PARAMS: &str = r#"{"sequence":id?,"languages":["hi","ta",…]? (default: the settings' list, else the 26 defaults; dub.languages),"from":seconds?,"to":seconds? (the range; default the whole sequence),"source":"auto"|"narration"|"captions"|"transcript"="auto","captionTrack":id?,"sourceLanguage":"en"|"ml"|…? (when the lines do not say),"glossary":{"term":"spelling"}|["term"]?,"glossaryPath":file?,"title":str?,"out":folder? (plan.json there),"wait":bool=false}"#;
-pub const MAKE_PARAMS: &str = r#"{"out":folder,"sequence":id?,"languages":[code]?,"from":seconds?,"to":seconds?,"source":"auto"|"narration"|"captions"|"transcript"="auto","captionTrack":id?,"sourceLanguage":code?,"glossary":{"term":"spelling"}|["term"]?,"glossaryPath":file?,"title":str? (default: the sequence's name; translated into localizations.json),"description":str? (the video's description, translated too),"plan":file|{plan}? (a reviewed dub.plan: its translations),"voice":"clone:<name>"? (default: the settings', else the first natural clone),"engines":{"hi":"auto"|"indicf5"|"voxcpm"}?,"voxPrompt":"profile"|"reference"|"continuation"|"malayalamReference"|"malayalamContinuation"="profile","format":"m4a"|"wav"="m4a","takes":1..6=3,"check":"strict"|"off"="strict","dialogue":"auto"|"remove"|"mute"|"keep"="auto","maxStretch":1..1.3=1.15,"original":bool=false (also voice the video's own language),"wait":bool=false}"#;
+pub const MAKE_PARAMS: &str = r#"{"out":folder,"sequence":id?,"languages":[code]?,"from":seconds?,"to":seconds?,"source":"auto"|"narration"|"captions"|"transcript"="auto","captionTrack":id?,"sourceLanguage":code?,"glossary":{"term":"spelling"}|["term"]?,"glossaryPath":file?,"title":str? (default: the sequence's name; translated into localizations.json),"description":str? (the video's description, translated too),"plan":file|{plan}? (a reviewed dub.plan: its translations),"voice":"clone:<name>"? (default: the settings', else the first natural clone),"engines":{"hi":"auto"|"indicf5"|"voxcpm"}?,"voxPrompt":"profile"|"reference"|"continuation"|"malayalamReference"|"malayalamContinuation"="profile","format":"m4a"|"wav"="m4a","takes":1..6=3,"check":"strict"|"off"="strict","dialogue":"auto"|"remove"|"mute"|"keep"="auto","maxStretch":1..1.3=1.15,"loudness":-30..-8? (LUFS: the dubs' loudness; default the original mix's, or -14 when the voice's own files are missing: give the published video's),"original":bool=false (also voice the video's own language),"wait":bool=false}"#;
 
 pub fn commands() -> Vec<CommandSpec> {
     vec![
@@ -422,6 +425,8 @@ struct Job {
     check: bool,
     dialogue: String,
     max_stretch: f64,
+    /// The dubs' integrated loudness (LUFS) when given; else the original mix's.
+    loudness: Option<f64>,
     original: bool,
     out: Option<PathBuf>,
     plan: Option<Value>,
@@ -629,6 +634,10 @@ fn job_from(s: &Session, p: &Value, kind: Kind) -> Result<Job> {
         None => dub_audio::MAX_STRETCH,
         Some(v) => v.as_f64().filter(|x| x.is_finite() && (1.0..=1.3).contains(x)).ok_or_else(|| bad(cmd, "`maxStretch` is 1 to 1.3"))?,
     };
+    let loudness = match p.get("loudness").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(v.as_f64().filter(|x| x.is_finite() && (-30.0..=-8.0).contains(x)).ok_or_else(|| bad(cmd, "`loudness` is -30 to -8 (LUFS)"))?),
+    };
     let original = bool_p(p, "original").unwrap_or(false);
     let range = (Tick::from_seconds_f64(from), Tick::from_seconds_f64(to));
     Ok(Job {
@@ -652,6 +661,7 @@ fn job_from(s: &Session, p: &Value, kind: Kind) -> Result<Job> {
         check,
         dialogue,
         max_stretch,
+        loudness,
         original,
         out,
         plan,
@@ -1245,6 +1255,20 @@ fn make(
     let isolation = if plan.remove.is_empty() { None } else { crate::voice_fx::model().filter(|m| m.neural()) };
     let bed = dub_audio::make_bed(&job.project, q, range, &plan, &job.provider, isolation, &|| prog.cancel.load(Ordering::Relaxed), &mut |m| status(prog, m))?;
     dub_audio::advance(prog, 4);
+    // a voice whose files are gone was measured as silence: the original mix's loudness is then
+    // the bed's alone, too quiet a target
+    let missing = dub_audio::voice_files_missing(&job.project, q, &plan);
+    let target = match job.loudness {
+        Some(l) => l,
+        None if missing > 0 => MISSING_VOICE_LUFS,
+        None => bed.original_lufs,
+    };
+    if missing > 0 {
+        let hint = if job.loudness.is_none() { " (give `loudness`: the published video's)" } else { "" };
+        notes.push(format!(
+            "{missing} voice clip(s) have no file on disk, so the original mix was measured without them: the dubs are mixed to {target:.1} LUFS{hint}"
+        ));
+    }
     // each engine's readings are compared with the recording it reads after: VoxCPM's with the
     // voice's sample, IndicF5's with its Malayalam reference clip
     let gates = Gates {
@@ -1319,7 +1343,7 @@ fn make(
         });
         if speakable && !voiced.placed.is_empty() {
             status(prog, format!("Mixing {}", lang.name));
-            let (mixed, m) = dub_audio::mix(&bed, &track, bed.original_lufs);
+            let (mixed, m) = dub_audio::mix(&bed, &track, target);
             drop(track);
             let bytes = dub_audio::write_audio(&audio_path, &mixed, sr)?;
             files.push(file_name(&audio_path));
@@ -1368,7 +1392,7 @@ fn make(
         "voxPrompt": vox.id(),
         "translator": job.translator.as_ref().map(|t| t.id()),
         "source": source_json,
-        "bed": {"originalLufs": round3(bed.original_lufs), "speechLufs": round3(bed.speech_lufs), "notes": bed.notes},
+        "bed": {"originalLufs": round3(bed.original_lufs), "speechLufs": round3(bed.speech_lufs), "targetLufs": round3(target), "voiceFilesMissing": missing, "notes": bed.notes},
         "check": if job.check { "strict" } else { "off" },
         "takes": job.takes,
         "maxStretch": job.max_stretch,

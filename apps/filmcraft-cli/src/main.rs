@@ -377,7 +377,8 @@ SUBCOMMANDS
   dub plan [--languages hi,ta,…] [--from S] [--to S] [--source auto|narration|captions|transcript]
          [--caption-track ID] [--source-language ml] [--glossary g.json] [--title T] [--out DIR]
   dub make --out DIR [the plan options] [--plan plan.json] [--voice clone:<name>] [--format m4a|wav]
-         [--takes 3] [--no-check] [--dialogue auto|remove|mute|keep] [--max-stretch 1.15] [--original]
+         [--takes 3] [--no-check] [--dialogue auto|remove|mute|keep] [--max-stretch 1.15]
+         [--loudness LUFS] [--original]
   dub check DIR
                                 dub packs for YouTube's multi-language audio (docs/dubbing.md):
                                 the voice-over of the active sequence (its narration clips, else a
@@ -391,6 +392,8 @@ SUBCOMMANDS
                                 and README.txt (the YouTube Studio steps); `plan` is the dry run
                                 (plan.json, to review and give back with --plan); `check` checks
                                 a pack again. Nothing is uploaded and the project is not changed
+                                (--loudness: the dubs' LUFS, the published video's when the
+                                project's voice files are gone; default the original mix's)
   scenes analyze [media…] [--items 1,2] [--detail fast|full] [--fresh] [--download] [--sheet DIR]
                                 index clips (media.analyzeScenes, docs/scenes.md): the shots
                                 (TransNetV2, else the luma/histogram detector), each shot's
