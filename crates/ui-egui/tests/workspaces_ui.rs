@@ -401,3 +401,18 @@ fn save_rename_and_delete_through_the_dialogs() {
     assert!(d.app().ui.workspace_dialog.is_none(), "Close closes the dialog");
     let _ = std::fs::remove_dir_all(&data);
 }
+
+/// #2726: the built-in is named Lined Script, with upstream's menu command; AutoCut's command from
+/// when it was named Script still switches to it.
+#[test]
+fn the_lined_script_workspace_answers_to_its_new_and_its_old_command() {
+    let data = data_dir("lined-script");
+    let mut d = Driver::launch(&data);
+    assert_eq!(d.menu("window.workspace.linedscript", json!({}))["workspace"], "Lined Script");
+    assert!(d.shows(PanelKind::Script));
+    d.menu("window.workspace.editing", json!({}));
+    assert_eq!(d.workspace(), "Editing");
+    assert_eq!(d.menu("window.workspace.script", json!({}))["workspace"], "Lined Script");
+    assert_eq!(d.workspace(), "Lined Script");
+    let _ = std::fs::remove_dir_all(&data);
+}

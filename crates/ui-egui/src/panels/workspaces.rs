@@ -44,7 +44,10 @@ pub fn route(app: &mut FilmcraftApp, id: &str, params: &Value) -> Option<Result<
         }
         "rename" => rename(app, &arg("from").unwrap_or_default(), &arg("to").unwrap_or_default()),
         "delete" => delete(app, &arg("name").unwrap_or_default()),
-        key => match dock::names(&app.workspaces).into_iter().find(|n| slug(n) == key) {
+        key => match dock::names(&app.workspaces).into_iter().find(|n| slug(n) == key).or_else(|| {
+            // AutoCut's command for the built-in before it was named Lined Script (upstream #2726)
+            (key == "script").then(|| "Lined Script".to_string())
+        }) {
             Some(n) => {
                 app.set_workspace(&n);
                 Ok(json!({"workspace": n}))

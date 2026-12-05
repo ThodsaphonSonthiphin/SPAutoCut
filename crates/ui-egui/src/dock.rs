@@ -302,14 +302,15 @@ pub(crate) fn document_tab_drag(tabs: &[egui::Response], first: usize) -> Option
     None
 }
 
-pub const WORKSPACES: [&str; 10] = ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Script", "Learning", "Review", "All Panels"];
+pub const WORKSPACES: [&str; 10] =
+    ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Lined Script", "Learning", "Review", "All Panels"];
 
 /// The user's workspaces file, beside `preferences.json` in the data directory.
 pub const WORKSPACES_FILE: &str = "workspaces.json";
 
 /// Window ▸ Workspaces: the user's own workspaces and saved changes to the built-in ones, and the
 /// workspace in use (reopened at launch).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WorkspacePrefs {
     pub saved: Vec<SavedWorkspace>,
@@ -319,7 +320,22 @@ pub struct WorkspacePrefs {
     /// Premiere (upstream #2421). Reset to Saved Layout still returns to the saved layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<SavedWorkspace>,
+    /// Written once the built-in workspace is named `Lined Script` (upstream #2726; AutoCut named
+    /// it `Script` and showed it as Lined Script). A file without it predates that: see
+    /// [`WorkspacePrefs::name_lined_script`]. A missing field reads as false; new preferences
+    /// start true.
+    #[serde(default)]
+    pub lined_script_builtin: bool,
 }
+
+impl Default for WorkspacePrefs {
+    fn default() -> Self {
+        Self { saved: Vec::new(), current: String::new(), last: None, lined_script_builtin: true }
+    }
+}
+
+/// The user's own workspace saved as `Lined Script` before the built-in took that name.
+pub const RENAMED_CUSTOM_LINED_SCRIPT: &str = "Lined Script (custom)";
 
 /// A named layout. `layout` is a [`DockNode`] kept as JSON, so one unreadable entry (a panel a
 /// newer version added) doesn't lose the others.
@@ -355,7 +371,63 @@ impl WorkspacePrefs {
         }) else {
             return Self::default();
         };
-        serde_json::from_slice(&bytes).unwrap_or_default()
+        let mut prefs: Self = serde_json::from_slice(&bytes).unwrap_or_default();
+        prefs.name_lined_script();
+        // A file still on upstream's retired `Script` (or AutoCut's, already migrated above when
+        // unmarked) opens Lined Script; a saved `Script` is the user's own and stays theirs.
+        if prefs.current == "Script" && !prefs.saved.iter().any(|entry| entry.name == "Script") {
+            prefs.current = "Lined Script".into();
+            if let Some(last) = prefs.last.as_mut().filter(|last| last.name == "Script") {
+                last.name = prefs.current.clone();
+            }
+        }
+        prefs
+    }
+
+    /// A file from before the built-in was named `Lined Script` (no marker):
+    /// - the user's own workspace whose menu command is the built-in's new one
+    ///   (`window.workspace.linedscript`: "Lined Script", or any name with that slug) keeps its
+    ///   layout under a distinct name whose command is free, and stays current if it was
+    ///   (upstream #2726);
+    /// - AutoCut's built-in was named `Script` (never retired, as upstream's was in #5364), so a
+    ///   saved `Script` is saved changes to the built-in: it, the current workspace and the
+    ///   remembered layout take the new name.
+    ///
+    /// Preferences already marked are left alone.
+    fn name_lined_script(&mut self) {
+        if self.lined_script_builtin {
+            return;
+        }
+        self.lined_script_builtin = true;
+        let builtin = slug("Lined Script");
+        if self.saved.iter().any(|entry| slug(&entry.name) == builtin) {
+            let taken = |saved: &[SavedWorkspace], name: &str| saved.iter().any(|entry| slug(&entry.name) == slug(name));
+            let mut name = RENAMED_CUSTOM_LINED_SCRIPT.to_string();
+            let mut n = 2;
+            while taken(&self.saved, &name) {
+                name = format!("{RENAMED_CUSTOM_LINED_SCRIPT} {n}");
+                n += 1;
+            }
+            for entry in self.saved.iter_mut().filter(|entry| slug(&entry.name) == builtin) {
+                entry.name = name.clone();
+            }
+            if slug(&self.current) == builtin {
+                self.current = name.clone();
+            }
+            if let Some(last) = self.last.as_mut().filter(|last| slug(&last.name) == builtin) {
+                last.name = name;
+            }
+        }
+        let old = slug("Script");
+        for entry in self.saved.iter_mut().filter(|entry| slug(&entry.name) == old) {
+            entry.name = "Lined Script".into();
+        }
+        if slug(&self.current) == old {
+            self.current = "Lined Script".into();
+        }
+        if let Some(last) = self.last.as_mut().filter(|last| slug(&last.name) == old) {
+            last.name = "Lined Script".into();
+        }
     }
     pub fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
         if let Some(d) = path.parent() {
@@ -501,7 +573,9 @@ pub fn workspace(name: &str) -> DockNode {
             ),
             tabs(&[EssentialGraphics, Properties], 0),
         ),
-        "Script" => vsplit(
+        // Lined Script: the script fills the upper left, the monitors and the project beside it,
+        // and the timeline across the bottom
+        "Lined Script" => vsplit(
             Ratio(0.76),
             hsplit(Ratio(0.67), tabs(&[Script], 0), vsplit(Ratio(0.58), tabs(&[Source, Program, Text], 0), tabs(&[Project, MediaBrowser], 0))),
             bottom_editing(),
@@ -1049,6 +1123,65 @@ pub fn placeholder(ui: &mut egui::Ui, rect: Rect, t: &Tokens, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_legacy_workspace_sharing_the_lined_script_command_gets_a_free_one() {
+        let saved = |name: &str| SavedWorkspace { name: name.into(), ..Default::default() };
+        // A legacy custom "linedscript" shares the built-in's command id, and the first suffixed
+        // name's command is taken by "lined script (custom)".
+        let mut prefs = WorkspacePrefs {
+            saved: vec![saved("linedscript"), saved("lined script (custom)")],
+            current: "linedscript".into(),
+            last: Some(saved("linedscript")),
+            lined_script_builtin: false,
+        };
+        prefs.name_lined_script();
+        let names: Vec<&str> = prefs.saved.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["Lined Script (custom) 2", "lined script (custom)"]);
+        assert_eq!(prefs.current, "Lined Script (custom) 2");
+        assert_eq!(prefs.last.as_ref().map(|last| last.name.as_str()), Some("Lined Script (custom) 2"));
+        let slugs: std::collections::HashSet<String> = prefs.saved.iter().map(|entry| slug(&entry.name)).collect();
+        assert_eq!(slugs.len(), 2, "every saved workspace keeps its own menu command");
+        assert!(!slugs.contains(&slug("Lined Script")), "the built-in's command is free");
+        // Marked preferences are left alone, including saved changes to the built-in.
+        let mut marked = WorkspacePrefs { saved: vec![saved("Lined Script")], current: "Lined Script".into(), last: None, lined_script_builtin: true };
+        marked.name_lined_script();
+        assert_eq!(marked.saved[0].name, "Lined Script");
+    }
+
+    /// AutoCut named the built-in `Script`: a workspaces file written before it was renamed keeps
+    /// its saved changes to it, and reopens in it, under the new name. A user's own `Lined Script`
+    /// from then becomes `Lined Script (custom)` first.
+    #[test]
+    fn autocuts_script_workspace_reopens_as_lined_script_with_its_saved_changes() {
+        let dir = std::env::temp_dir().join(format!("filmcraft-ws-{}-{:?}", std::process::id(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(WORKSPACES_FILE);
+        let layout = serde_json::to_value(workspace("Editing")).unwrap();
+        let old = serde_json::json!({
+            "saved": [{"name": "Script", "layout": layout}, {"name": "Lined Script", "layout": layout}],
+            "current": "Script",
+            "last": {"name": "Script", "layout": layout}
+        });
+        std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+        let prefs = WorkspacePrefs::load(&path);
+        let names: Vec<&str> = prefs.saved.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["Lined Script", RENAMED_CUSTOM_LINED_SCRIPT]);
+        assert_eq!(prefs.current, "Lined Script");
+        assert_eq!(prefs.last.as_ref().map(|last| last.name.as_str()), Some("Lined Script"));
+        assert!(prefs.lined_script_builtin);
+        // written back marked, it is read as it is: a custom `Script` made later stays the user's
+        prefs.save(&path).unwrap();
+        let mut marked = WorkspacePrefs::load(&path);
+        marked.saved.push(SavedWorkspace { name: "Script".into(), layout: layout.clone(), floating: serde_json::Value::Null });
+        marked.save(&path).unwrap();
+        let again = WorkspacePrefs::load(&path);
+        assert!(again.saved.iter().any(|entry| entry.name == "Script"));
+        assert_eq!(again.current, "Lined Script");
+        assert!(is_builtin("Lined Script") && !is_builtin("Script"));
+        assert!(workspace("Lined Script").is_visible(PanelKind::Script), "the built-in shows the script");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn split_first_never_panics_on_tiny_areas() {

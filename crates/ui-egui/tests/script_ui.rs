@@ -41,7 +41,7 @@ impl Driver {
     // Keep script, source and bin visible together for the cross-panel editing gestures: the
     // Script workspace's layout (upstream builds the same tree by hand).
     fn arrange_script_panels(&mut self) {
-        self.harness.state_mut().ui.dock = filmcraft_ui_egui::dock::workspace("Script");
+        self.harness.state_mut().ui.dock = filmcraft_ui_egui::dock::workspace("Lined Script");
         self.frames(4);
     }
 
