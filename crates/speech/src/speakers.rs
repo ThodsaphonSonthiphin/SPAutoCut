@@ -57,11 +57,14 @@ pub struct Params {
     pub smooth: f64,
     /// Shortest turn, seconds.
     pub min_turn: f64,
+    /// Subtract the embeddings' mean before comparing them (features that are not speaker
+    /// embeddings, such as [`crate::keep::MfccEmbedder`]'s, share a large common part).
+    pub center: bool,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Self { window: 3.0, hop: 1.5, min_window: 0.4, threshold: 0.33, max_speakers: 6, min_share: 0.04, smooth: 0.75, min_turn: 0.6 }
+        Self { window: 3.0, hop: 1.5, min_window: 0.4, threshold: 0.33, max_speakers: 6, min_share: 0.04, smooth: 0.75, min_turn: 0.6, center: false }
     }
 }
 
@@ -222,6 +225,28 @@ pub fn cluster(embs: &[Vec<f32>], weights: &[f32], p: &Params) -> Vec<usize> {
     label
 }
 
+/// Subtract the mean embedding from each (embeddings of a length other than the first are left as
+/// they are).
+pub fn center(embs: &mut [Vec<f32>]) {
+    let d = embs.first().map_or(0, Vec::len);
+    let same: Vec<usize> = (0..embs.len()).filter(|&i| embs[i].len() == d).collect();
+    if same.is_empty() || d == 0 {
+        return;
+    }
+    let n = same.len() as f32;
+    let mut mean = vec![0f32; d];
+    for &i in &same {
+        for (m, v) in mean.iter_mut().zip(&embs[i]) {
+            *m += v / n;
+        }
+    }
+    for &i in &same {
+        for (v, m) in embs[i].iter_mut().zip(&mean) {
+            *v -= m;
+        }
+    }
+}
+
 /// Number labels in order of first appearance.
 fn renumber(label: &mut [usize]) {
     let mut order: Vec<usize> = Vec::new();
@@ -257,6 +282,9 @@ pub fn turns(audio: &[f32], segments: &[Range<usize>], embedder: &dyn Embedder, 
                 *slot = v.clone();
             }
         }
+    }
+    if p.center {
+        center(&mut embs);
     }
     let weights: Vec<f32> = wins.iter().map(|w| w.len() as f32).collect();
     let labels = cluster(&embs, &weights, p);

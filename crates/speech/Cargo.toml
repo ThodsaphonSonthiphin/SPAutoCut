@@ -48,5 +48,9 @@ required-features = ["whisper"]
 name = "smoke_speech"
 required-features = ["whisper"]
 
+[[example]]
+name = "speakers_lab"
+required-features = ["whisper"]
+
 [dev-dependencies]
 tempfile = "3.27"

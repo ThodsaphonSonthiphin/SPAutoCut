@@ -14,6 +14,9 @@
 //!   tightening of word bounds (keeps pauses out of words).
 //! - [`ecapa`] (feature `whisper`): ECAPA-TDNN speaker embeddings on candle ([`fbank`] is its
 //!   front end): neural speaker labels and the narration voice gate.
+//! - [`keep`]: keeping or silencing chosen speakers from who speaks when — overlapped stretches
+//!   found, the stretches to silence and their gain (`audio.keepSpeakers`); a model-free
+//!   cepstral embedder for when ECAPA is not there.
 //!
 //! See `docs/transcripts.md` for the user-facing behaviour and accuracy numbers.
 
@@ -23,6 +26,7 @@ pub mod diarize;
 #[cfg(feature = "whisper")]
 pub mod ecapa;
 pub mod fbank;
+pub mod keep;
 pub mod mel;
 pub mod models;
 pub mod silero;
