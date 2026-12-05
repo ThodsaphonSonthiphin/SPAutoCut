@@ -224,6 +224,14 @@ asset licensing. Generated tracks carry beat maps, so cuts and transitions land 
   (2 GB LRU) keyed on voice identity, model pins, reference bytes and check policy.
 - **Isolation** (`crates/voice`): DeepFilterNet 3 in pure Rust, consent-gated —
   `audio.isolateVoice/enhanceVoice/enhanceFile/downloadVoiceModel`, DSP Wiener fallback.
+- **Room echo** (`audio-dsp::wpe`): weighted prediction error de-reverberation, no model —
+  `audio.dereverb` (a copy of the media's sound mixed in by a DeReverb (WPE) effect, one undo
+  step), Essential Sound ▸ Reduce Reverb ▸ WPE, `audio.enhanceFile` mode `dereverb` (CLI
+  `audio dereverb`); best on a phone's two microphones and before Voice Isolation.
+- **Keep speakers** (`speech::keep`): `audio.keepSpeakers` / `audio.removeSpeakers` fade the other
+  voices down from who speaks when (transcript labels, ECAPA or a cepstral stand-in), Essential
+  Sound ▸ Keep Main Speaker, CLI `audio speakers`; stretches where two talk at once are reported,
+  not separated (a separation model is the next step, waiting for the user's OK).
 - **Dub packs** ([dubbing.md](dubbing.md)): the cloned voice reading a video's voice-over in up to 40
   languages for YouTube's multi-language audio (`dub.*`, File ▸ Export ▸ Dub Pack…).
 - Malayalam script tools: `script.lintMalayalam`, `autocut.malayalamScript`;

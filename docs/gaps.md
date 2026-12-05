@@ -236,8 +236,9 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
 ## G12. AI features
 
 - **Missing:** Generative Extend (needs a large video model; not reachable locally), media-intelligence search, caption translation, Auto Reframe beyond heuristics,
-  auto colour, Auto-Tag Audio Types, speaker separation (voice isolation keeps every voice), WPE
-  de-reverberation.
+  auto colour, Auto-Tag Audio Types, separating speakers who talk at the same time (needs a
+  model: SepFormer on Libri2Mix, Apache-2.0, ~113 MB, is the candidate, waiting for the user's OK;
+  [speech README](../crates/speech/README.md#keeping-speakers-2026-12-05)), WPE on the GPU.
 - **Have:** local Whisper transcription (off in releases, G19), Kokoro-82M text-to-speech
   narration (#278), scene edit detection, colour match, automatic privacy blur (Clip ▸ Auto
   Redact Faces and Plates…: YuNet / LPD-YuNet on candle, tracked masks, robots and screens told
@@ -255,7 +256,15 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
   Remove Object (`clip.removeObject`: the hole filled with what the other frames show, the rest
   painted by MI-GAN in WGSL on the GPU in key frames, so it holds still; 0.9–1.1 levels from the
   true background on a panning test movie where painting alone was 32–40), and the desktop app's
-  Download a Model dialog asking before any of these models is fetched.
+  Download a Model dialog asking before any of these models is fetched; de-reverberation by
+  weighted prediction error (Remove Room Echo, `audio.dereverb`, Essential Sound ▸ Reduce Reverb ▸
+  WPE, `audio.enhanceFile` mode `dereverb`, `filmcraft-cli audio dereverb`: no model; a copy
+  of the media's sound mixed in by a DeReverb (WPE) effect; SI-SDR +2.5–8.5 dB on a phone's two
+  microphones, +1.3–4.1 dB on one, best followed by Voice Isolation;
+  [audio-dsp README](../crates/audio-dsp/README.md#de-reverberation-wpe-wpe)), and keeping or
+  silencing speakers from who speaks when (`audio.keepSpeakers` / `audio.removeSpeakers`,
+  Essential Sound ▸ Keep Main Speaker, `filmcraft-cli audio speakers`: a Keep Speakers effect's
+  level keyframed down over the other voices; overlapped stretches reported, not separated).
 - **AI limits:** Object Mask follows a thing at 0.17–0.2 s a frame, keeps no outline where the thing is mostly hidden and stops when it is gone for 1.5 s;
   things touching something of their colour may take it with them. Remove Object leaves shadows
   the mask does not cover, and where nothing shows what is behind the thing it paints a soft guess

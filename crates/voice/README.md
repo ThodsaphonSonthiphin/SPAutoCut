@@ -58,14 +58,22 @@ little-endian f32), the comparison with libDF. `examples/voice_bench.rs` measure
 `--dump <dir>` writes `noisy.f32`; libDF's output is made outside this repository (a scratch
 crate on `deep_filter` with `tract`, as an external oracle only: never linked or shipped).
 
-## Next
+## De-reverberation and speakers (2026-12-05)
 
-- Speech isolation is speech against everything else: DeepFilterNet keeps every voice, so it
-  does not separate one speaker from a crowd talking.
-- De-reverberation by weighted prediction error (WPE) as a DeReverb mode: tried on 2026-10-22 as
-  an online (RLS) single-channel WPE inside DeReverb's STFT (2048 / hop 512 at 48 kHz, prediction
-  delay 4 frames, 8–24 taps, power weighting smoothed over bins and frames). The core recovers an
-  autoregressive bin (17.6 dB), but on a synthetic room (RT60 0.6 s, random-phase tail) it took
-  only 1.2–2.6 dB off the late tail where the spectral model takes 15 dB, so it was not shipped.
-  WPE needs a finer hop (≈8 ms), a longer prediction than one channel can estimate quickly, or
-  several microphones; DeepFilterNet already removes much of a room's tail on speech.
+`examples/dereverb_lab.rs` measures de-reverberation: the spectral DeReverb, offline WPE
+(`filmcraft_audio_dsp::wpe`), this crate's DeepFilterNet 3 and WPE then DeepFilterNet 3 on speech
+put in image-method rooms; the results are in the audio-dsp README ("De-reverberation (WPE)").
+WPE is what the earlier online attempt (2026-10-22: an RLS WPE inside DeReverb's STFT, 1.2–2.6 dB
+off a synthetic tail, not shipped) was not: offline, iterative, with the power averaged over
+neighbouring frames, and multichannel when the phone has two microphones; it runs as a copy of the
+media's sound (`audio.dereverb`) that a clip's DeReverb (WPE) effect mixes in.
+
+Two things this crate's model does that the lab found:
+
+- It keeps every voice. Keeping one speaker and fading the others is `audio.keepSpeakers`
+  (speaker labels, no separation; `filmcraft_speech::keep`); separating voices that overlap needs a
+  separation model (speech README, "Keeping speakers").
+- It silences speech recorded quieter than about −49 dBFS RMS: a reverberant clip at −45.5 dBFS
+  kept its speech, the same clip 4.4 dB quieter came out 30 dB down (SI-SDR −19 dB). Its input
+  normalisation or local-SNR stage treats the quiet speech as noise; level the sound first
+  (`audio.enhanceFile` restores WPE's output to the input's level before the model).

@@ -4,7 +4,9 @@ Real-time audio DSP for FilmCraft. Layer **L1**, no dependencies but the L0 time
 `Tick` beat maps), compiles for `wasm32-unknown-unknown`, no `unsafe`. Clean-room: written from the public standards
 (ITU-R BS.1770-4, EBU R128 / Tech 3341 / Tech 3342) and textbook DSP (RBJ cookbook biquads,
 Householder FDN, phase vocoder, spectral subtraction with the statistical late-reverberation
-model, WSOLA time stretching after Verhelst & Roelands, ICASSP 1993).
+model, WSOLA time stretching after Verhelst & Roelands, ICASSP 1993, weighted prediction error
+de-reverberation after Nakatani et al. 2010 and Yoshioka & Nakatani 2012, image-method rooms
+after Allen & Berkley 1979).
 
 ## Conventions
 
@@ -323,6 +325,118 @@ intonation, the timing and the timbre stay), and `steadying(wobble, target)` is 
 brings a wobble down to a target (0 when it is there already). Tested on pulse trains with known
 period jitter, amplitude shimmer, a glide (no jitter), a 9 Hz flutter (wobble), added noise (lower
 harmonics to noise), a fluttering voice steadied with its tune kept, and hostile audio and tracks.
+
+## De-reverberation (WPE) (`wpe`)
+
+`wpe::dereverberate(&[&[f32]], rate, &WpeParams)` takes a room's late reverberation out of planar
+audio by weighted prediction error (Nakatani et al., IEEE TASLP 18(7), 2010; Yoshioka &
+Nakatani, IEEE TASLP 20(10), 2012): in the STFT domain each bin's late reverberation is predicted
+from the frames at least `delay` back (`taps` of them, every channel) and subtracted, the
+prediction weighted by the inverse of the output's power, which is re-estimated from the output
+`iterations` times — the maximum-likelihood estimate under a time-varying Gaussian model of the
+dry speech. The delay keeps the direct sound and the early reflections; what goes is the tail that
+smears syllables. One channel or several (a phone's pair): with D channels and K taps each bin
+solves a K·D × K·D Hermitian system (Cholesky in f64, diagonal loading raised until it factors;
+a bin that never factors is left as it is). Bins run on scoped threads where the platform has them
+(one thread on the web). `WpeStream` processes long audio in blocks (30 s, cross-faded over 2 s;
+each block estimates its own filters, so a recorder moving between rooms is followed, and memory
+stays at one block's spectrum: ~2049 bins × 1,400 frames × channels × 8 bytes, 46 MB for a
+stereo block, however long the sound); the output does not depend on how the input is cut
+(tested bit-exact) and is the input's length, time-aligned. Hostile settings are errors,
+non-finite samples are silence. `room` makes the test rooms: image-method impulse responses
+(Allen & Berkley, JASA 65(4), 1979) of a shoebox with walls set by Sabine's formula, fractional
+delays by windowed sinc, a 30 Hz high-pass; `schroeder_rt60`, `drr_db`, `c50_db` measure them.
+
+**Defaults** (`WpeParams::for_rate`, measured at 48 kHz below): a 4096-sample frame (85 ms; the
+power of two nearest 85 ms at any rate) stepped by 1024, 10 taps (≈210 ms of the past) after a
+delay of 2 frames (≈43 ms of early sound kept), 3 iterations, each power averaged with the frames
+either side and floored at 1 % of its bin's mean. Against the first guess (1024 / 256, 10 taps,
+delay 3, no context, floor 10⁻⁴) on one microphone at RT60 0.6 s: SI-SDR against the direct path
+−3.55 → −2.66 dB (reverberant −3.94), late tail 0.3 → 2.7 dB lower; with two microphones +3.0 →
++5.2 dB. What mattered, one setting at a time (`examples/dereverb_lab.rs grid` in
+`filmcraft-voice`, English and Malayalam, three rooms, one and two microphones): longer frames
+(512 < 1024 < 2048 ≈ 4096), more taps (5 < 10 < 16 < 24 < 32, at a quadratic cost), a power
+averaged over neighbouring frames (with one microphone a single frame's |y|² weights the frames
+where the speech and its echo happen to cancel so heavily that the filter is driven to zero:
+on a synthetic autoregressive bin 10.7 dB recovered without context, 58 dB with ±1 frame), the
+1 % floor; the delay trades the direct-path SI-SDR for the early-reflection one; 1–5 iterations
+and 10–60 s blocks changed little.
+
+**Measured** (`examples/dereverb_lab.rs run`): 43 s of English speech (Kokoro, `kokoro-heart`)
+and 26 s of Malayalam (the cloned voice through IndicF5), 48 kHz, in a 6 × 4.5 × 3 m room 1.46 m
+from the microphone (a second one 14 cm away for the pair), pink noise 25 dB under the reverberant
+speech, −26 dBFS RMS. SI-SDR against the dry speech through the direct path / through the direct
+path and the first 50 ms; tail/burst: the energy 60–300 ms after speech stops against the energy
+while it speaks (20 ms frames); C50 of the effective response from the dry speech to the output
+(Welch cross-spectra, 2.7 s frames); English, mean over the microphones:
+
+| RT60 (C50 of the room) | method | 1 mic: SI-SDR direct / early | tail/burst | C50 eff | 2 mics: SI-SDR direct / early | tail/burst | C50 eff |
+|---|---|---|---|---|---|---|---|
+| 0.3 s (13.1 dB) | reverberant | 0.85 / 11.28 | −24.9 | 7.5 | 1.15 / 10.96 | −24.8 | 7.5 |
+| | spectral DeReverb, 50 % (Essential Sound's default) | 0.86 / 10.67 | −28.7 | 11.1 | 1.24 / 10.49 | −28.6 | 11.1 |
+| | **WPE** | **2.21 / 13.38** | −26.1 | 8.8 | **3.65 / 11.79** | −26.3 | 9.3 |
+| | DeepFilterNet 3 (Voice Isolation 80 %) | 1.15 / 11.42 | −38.2 | 14.2 | 1.51 / 11.30 | −36.9 | 14.2 |
+| | WPE then DeepFilterNet 3 | 2.34 / 12.46 | −45.0 | 17.1 | 3.53 / 10.41 | −56.0 | 20.6 |
+| 0.6 s (5.0 dB) | reverberant | −3.94 / 3.01 | −18.5 | 3.6 | −3.76 / 2.64 | −18.3 | 3.3 |
+| | spectral, 50 % | −3.19 / 4.72 | −23.0 | 7.2 | −2.84 / 4.50 | −22.8 | 6.9 |
+| | spectral, 100 %, RT60 given | −3.13 / 4.88 | −25.2 | 8.1 | −2.76 / 4.71 | −25.1 | 7.9 |
+| | **WPE** | **−2.66 / 5.36** | −21.2 | 5.2 | **1.45 / 7.08** | −23.4 | 7.9 |
+| | DeepFilterNet 3 | −2.95 / 4.75 | −27.3 | 8.1 | −2.75 / 4.27 | −26.1 | 7.7 |
+| | WPE then DeepFilterNet 3 | −1.96 / 6.62 | −31.8 | 9.9 | 1.60 / 6.71 | −43.5 | 16.1 |
+| 0.9 s (1.9 dB) | reverberant | −6.34 / −0.14 | −15.0 | 0.8 | −6.25 / −0.55 | −14.8 | 0.6 |
+| | spectral, 50 % | −5.29 / 1.71 | −18.6 | 4.3 | −5.03 / 1.43 | −18.4 | 4.1 |
+| | spectral, 100 %, RT60 given | −5.03 / 2.23 | −21.7 | 6.4 | −4.68 / 2.05 | −21.5 | 6.2 |
+| | **WPE** | **−4.75 / 2.26** | −17.2 | 2.1 | **−0.93 / 5.49** | −19.5 | 4.3 |
+| | DeepFilterNet 3 | −4.96 / 2.03 | −23.9 | 5.8 | −4.92 / 1.43 | −23.4 | 5.3 |
+| | WPE then DeepFilterNet 3 | −3.67 / 4.07 | −27.0 | 7.0 | −0.45 / 5.88 | −33.2 | 10.0 |
+
+Malayalam, SI-SDR direct, 1 mic / 2 mics: RT60 0.6 s reverberant −3.93 / −4.71, spectral 50 %
+−3.82 / −4.46, WPE **−0.89 / 3.18**, DeepFilterNet 3 −3.32 / −4.81, WPE then DeepFilterNet 3
+−0.74 / 2.51; RT60 0.9 s reverberant −6.67 / −7.44, WPE **−2.58 / 1.09** (26 s of speech is too
+little for the effective-response C50, which is left out).
+
+Recognisers, character error rate (%) of channel 1 (English: Whisper base; Malayalam:
+whisper-medium-ml, the app's Malayalam recogniser; the outputs cut at pauses into pieces, about
+5 s for Malayalam, which the voice barely pauses in). Dry speech: 0.2 % and 46.7 % (this
+recogniser on the cloned voice in short pieces is the floor here). Whisper large-v3-turbo read
+every English version at 0.3 %: rooms like these do not trouble it.
+
+| Room | mics | reverberant | spectral 50 % | spectral 100 % | WPE | DeepFilterNet 3 | WPE then DeepFilterNet 3 |
+|---|---|---|---|---|---|---|---|
+| English, RT60 0.6 s | 1 | 0.6 | 0.6 | 0.6 | 1.2 | 2.0 | **0.3** |
+| | 2 | 0.6 | 0.6 | 0.6 | **0.2** | 1.2 | 0.3 |
+| English, RT60 0.9 s | 1 | 3.2 | 1.7 | 2.3 | **1.4** | 4.8 | 3.2 |
+| | 2 | 3.2 | 1.7 | 2.3 | **0.3** | 3.6 | **0.3** |
+| Malayalam, RT60 0.6 s | 1 | **52.6** | 62.9 | 70.0 | 69.1 | 67.0 | 59.3 |
+| | 2 | 52.6 | 62.9 | 70.0 | **51.0** | 64.8 | 61.8 |
+| Malayalam, RT60 0.9 s | 1 | 74.1 | **69.3** | 76.4 | 71.4 | 76.7 | 72.1 |
+| | 2 | 74.1 | 69.3 | 76.4 | **60.9** | 90.6 | 72.3 |
+
+(At RT60 0.3 s every English version read at 0.2–0.3 %. Malayalam is 26 s of speech: a few words
+move the rate by several points, so read those rows as a ranking.)
+
+What it says: WPE is the method that brings the *signal* closest to the dry speech: with a
+phone's two microphones by 2.5–8.5 dB of SI-SDR (the pair lets the multichannel prediction cancel
+the room almost exactly), with one by 1.3–4.1 dB; with two it also gave the recognisers their
+lowest error in both languages, and with one it helped them in the longer room and not in the
+shorter. It takes off less of the late tail between words than the spectral DeReverb or
+DeepFilterNet (2–5 dB against 4–9), which suppress that tail by gain; the two kinds add: WPE then
+DeepFilterNet 3 has the highest SI-SDR, C50 and tail reduction in most rooms, while DeepFilterNet
+alone raised the recognisers' error everywhere. So the WPE choice in Reduce Reverb is for the
+voice itself (clarity, recognisers, a later isolation), the spectral one for a quieter tail
+between words.
+
+**Speed** (`cargo test --release -p filmcraft-audio-dsp wpe_speed -- --ignored --nocapture`, 60 s
+at 48 kHz, Apple Silicon under a load of ~35 from other builds): one channel 10× real time on one
+thread, 47× on all; two channels 4× / 21×. An hour of phone stereo takes about three minutes on
+the CPU this way. No GPU path yet: WPE's cost is the per-bin correlation sums (K·D)² per frame and
+2049 small solves per iteration; a WGSL kernel for the sums (one workgroup per bin) with the
+solves on the CPU is the planned route if hour-long clips need it.
+
+**Found on the way:** Voice Isolation (DeepFilterNet 3) silences speech recorded quieter than
+about −49 dBFS RMS (a −45.5 dBFS reverberant clip kept its speech, the same clip at −50 dBFS came
+out 30 dB down, SI-SDR −19 dB): `audio.enhanceFile` puts WPE's output back to the level it came
+in at before the voice model for that reason; quiet clips themselves still meet it.
 
 ## Audio synchronisation (`sync`)
 

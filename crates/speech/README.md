@@ -13,6 +13,8 @@ model handling: [docs/transcripts.md](../../docs/transcripts.md).
   `whisper`; MFCC clustering as the fallback).
 - `understand`: segments, pauses, fillers (English and Malayalam), hesitations and retakes of a
   talking clip (`media.understandSpeech`).
+- `keep`: keep or silence chosen speakers from who speaks when, with where two talk at once
+  (`audio.keepSpeakers`, `audio.removeSpeakers`; "Keeping speakers" below).
 
 Both features are off by default and are never enabled for wasm (`cargo xtask wasm` checks the
 crate without them).
@@ -122,6 +124,86 @@ several speakers above 0.35, while two of Kokoro's male voices are as alike as 0
 below 0.5; 0.33 on 3 s windows splits no real speaker and separates every voice but those two.
 Different voices (the owner against Kokoro's, and Kokoro voices of the other sex) measure
 0.06–0.13 median, 0.38 at most.
+
+## Keeping speakers (2026-12-05)
+
+`keep` keeps or silences chosen speakers of a recording from who speaks when, with no separation
+model — what `audio.keepSpeakers` / `audio.removeSpeakers` write into clips as a Keep Speakers
+effect's level:
+
+- **Who speaks when**: the transcript's labelled words (`turns_from_words`, words of one speaker
+  under 0.6 s apart joined) when the media has them, else `speakers::turns` over the speech
+  (Silero when downloaded) with ECAPA-TDNN, or without it `MfccEmbedder`: the mean and spread of
+  MFCC 1–19 over a window's voiced frames, mean-centred over the recording
+  (`speakers::Params::center`) so the clustering compares speakers, not the microphone.
+- **Where two talk at once** (`overlaps`): 1 s windows every 0.25 s inside the turns, embedded;
+  each speaker's centre is the mean of the windows wholly inside its turns; a window close to two
+  centres (the second at least 0.35 similar, within 0.2 of the first) marks its middle half;
+  marks closer than a step join, stretches under 0.3 s are dropped.
+- **What to silence** (`plan`): the other speakers' turns, less the kept speakers' turns, less the
+  overlaps unless they are to go too; gaps under 0.15 s closed, stretches under 0.2 s left.
+- **Gain** (`gain_keyframes`): 0 dB, down to the depth over the first `fade` of each stretch, up
+  over its last, so the kept speech either side is never lowered.
+
+**Measured** (`examples/speakers_lab.rs`, ECAPA on the GPU): two Kokoro voices reading
+different texts, cut into utterances at their pauses and dealt into alternating turns 0.2–0.6 s
+apart, 16 kHz; then the same with 30 % of the turn changes overlapping the previous turn by
+0.5–1.5 s. Keeping one voice (depth −60 dB, 40 ms fades): SI-SDR of the result against the kept
+voice alone, and how much of each voice is left (energy):
+
+| Mix | Labels | Labelling error | Keep | SI-SDR | Kept voice | Other voice |
+|---|---|---|---|---|---|---|
+| heart + michael, no overlap (78 s) | ECAPA or cepstral | 0.0 % | A | 2.0 → **61.4 dB** | **±0.00 dB** | **−59.4 dB** |
+| | | | B | −2.0 → 57.8 dB | ±0.00 dB | −59.8 dB |
+| heart + michael, 30 % of changes overlap (65 s, 7.2 s of both) | the true turns: the best silencing by turns can do | — | A | 2.0 → 7.1 dB | ±0.00 dB | −5.1 dB |
+| | ECAPA | 7.5 % | A (the main one) | 2.0 → 5.4 dB | −0.22 dB | −4.7 dB |
+| | | | B | −2.0 → 1.8 dB | −1.39 dB | −10.2 dB |
+| | cepstral | 11.7 % | A | 2.0 → 2.8 dB | −1.25 dB | −7.6 dB |
+| heart + sarah (two female voices), 30 % overlap (62 s, 7.6 s of both) | the true turns | — | A | −1.2 → 4.0 dB | ±0.00 dB | −5.2 dB |
+| | ECAPA | 47.6 % (one speaker found) | — | nothing silenced | | |
+| | cepstral | 8.2 % | A | −1.2 → 1.8 dB | −0.85 dB | −6.4 dB |
+
+With turns that do not overlap, the kept voice is untouched and the other one goes by the full
+depth. Where they overlap, silencing by turns leaves the other voice in every overlapped stretch
+(about 5 dB is all that can come out at this much overlap, with perfect labels), and the labels
+themselves slip around the overlaps; ECAPA came within 1.7 dB of the true turns. Two voices
+talking over each other are as far as this method goes: a separation model is the next step
+(below). The overlap finder (1 s windows; second speaker ≥ 0.25, within 0.25 of the first) found
+4 stretches, 2.0 s, on the heart + michael mix: 60 % of what it marked was overlapped, but that
+was 17 % of the overlapped speech (stricter settings found nothing, the cepstral features
+nothing at all): an embedding of two voices stays close to the louder one, so the report lists
+some overlaps, not all. ECAPA merged the two female voices once they overlapped (its 0.33
+threshold), where the cepstral stand-in kept them apart.
+
+### Separating overlapping speech: the models (research, 2026-12-05; nothing downloaded)
+
+Overlapped stretches can only be pulled apart by a separation network. The survey looked for
+code *and* weights under permissive licences, and at the training data, because the data's terms
+bind whoever trained the weights whatever the card's tag says: WHAM! noise is CC BY-NC 4.0 and
+WSJ0 (wsj0-2mix) an LDC corpus for research only, so weights trained on either are not safe to
+ship in a monetised user's app (Asteroid's own cards mark them "research only"); LibriSpeech and
+AMI are CC BY 4.0.
+
+| Model | Code / weights | Trained on (licence) | Size | Rate | Reported | Port to candle | Verdict |
+|---|---|---|---|---|---|---|---|
+| SepFormer, `speechbrain/sepformer-libri2mix` | Apache-2.0 / Apache-2.0 | Libri2Mix clean, no WHAM! noise (CC BY 4.0) | ~26 M parameters, 113 MB | 8 kHz | 20.6 dB SI-SNRi, Libri2Mix | low–medium: conv encoder, 2 × (8 + 8) transformer layers, transposed-conv decoder | **ok** |
+| SepFormer `wsj02mix` / `whamr` / `whamr16k` | Apache-2.0 / Apache-2.0 | WSJ0 (LDC) + WHAM! (NC) | same | 8 / 16 kHz | 22.4 WSJ0-2mix; 13.7 WHAMR! | same | no (data) |
+| MossFormer2_SS_16K (ClearerVoice) | Apache-2.0 / Apache-2.0 | "open-sourced and private data", unnamed | 55.7 M, 670 MB | 16 kHz | 22.0 WSJ0-2mix, 16.7 Libri2Mix, 17.4 WHAM! | medium–high: gated attention, FSMN | risky: data unknown |
+| Conv-TasNet, `JorisCos/ConvTasNet_Libri2Mix_sepclean_16k` (Asteroid) | MIT / CC BY-SA | Libri2Mix clean (CC BY 4.0) | ~5 M, 20 MB | 16 kHz | 15.2 dB SI-SDRi, Libri2Mix | low: convolutions | ok (share-alike) |
+| Asteroid `sepnoisy` / DPRNN on WHAM! | MIT / CC BY-SA | WHAM! (NC) / WSJ0 | ~20 MB | 16 / 8 kHz | 12.6 / 19.3 | low | no ("research only") |
+| TIGER, `JusperLee/TIGER-speech` | MIT or Apache / Apache-2.0 | EchoSet: LibriSpeech + WHAM! + Matterport3D rooms | 0.8 M | 16 kHz | 13.7 EchoSet, 18.0 noisy Libri2Mix | medium | no (data) |
+| pyannote `separation-ami-1.0` (PixIT) | MIT / MIT (gated) | AMI meetings (CC BY 4.0) on WavLM-large (GigaSpeech in pretraining: non-commercial terms) | 1.28 GB | 16 kHz | AMI WER 38.3 → 31.7 % | high: WavLM-large + BiLSTM | grey (WavLM's data) |
+| SPMamba, TF-Locoformer, SepReformer, TF-GridNet | Apache / MIT | WSJ0-2mix, WHAM!, WHAMR! | — | 8 kHz | 22–24 WSJ0-2mix | medium–high (Mamba, BLSTM) | no (weights) |
+
+**Recommendation: SepFormer on Libri2Mix** (<https://huggingface.co/speechbrain/sepformer-libri2mix>;
+`masknet.ckpt` 113 MB, `encoder.ckpt` and `decoder.ckpt` 17 kB each, `hyperparams.yaml`; Apache-2.0;
+the PyTorch pickles converted to safetensors offline, never unpickled in the app). It is the only
+strong model whose code, weights and data are all clean, and a plain transformer stack candle
+already has. Its limits: 8 kHz (use its separated low band as masks for the 48 kHz sound rather
+than its output), and clean, echo-free training mixtures — WPE first, and expect less in loud rooms.
+Later, the same architecture retrained at 16 kHz on open noise and rooms would give the WHAMR!
+models' robustness without their data. Runner-up: Conv-TasNet 16 kHz (20 MB, CC BY-SA, ~5 dB
+lower). The download waits for the user's OK.
 
 ## Whisper large-v3-turbo (2026-10-22)
 
