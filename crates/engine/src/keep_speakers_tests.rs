@@ -170,6 +170,16 @@ fn files_are_processed_straight() {
     let r = s.execute(KEEP, json!({"path": input.to_string_lossy(), "out": out.to_string_lossy()})).unwrap();
     assert!(out.exists());
     assert_eq!(r["media"][0]["main"], 1, "{r}");
+    // without the separation model overlaps stay as they are, and the result says so
+    let m = &r["media"][0];
+    assert!(["kept", "separated"].contains(&m["overlapMethod"].as_str().unwrap()), "{m}");
+    assert!(m["separated"].is_array());
+    for o in ["keep", "separate"] {
+        let r = s.execute(KEEP, json!({"path": input.to_string_lossy(), "out": out.to_string_lossy(), "overlaps": o})).unwrap();
+        assert!(r["media"][0]["overlapMethod"].is_string());
+    }
+    let r = s.execute(KEEP, json!({"path": input.to_string_lossy(), "out": out.to_string_lossy(), "overlaps": "silence"})).unwrap();
+    assert_eq!(r["media"][0]["overlapMethod"], "silenced");
     let a = s.execute(KEEP, json!({"path": input.to_string_lossy(), "analyse": true})).unwrap();
     assert_eq!(a["media"][0]["speakers"].as_array().unwrap().len(), 2);
     assert!(s.execute(KEEP, json!({"path": input.to_string_lossy()})).is_err(), "no out");
@@ -201,4 +211,27 @@ fn hostile_parameters_are_refused() {
     assert!(s.execute(REMOVE, json!({"clips": [c.0]})).is_err(), "remove needs speakers");
     assert!(s.execute(KEEP, json!({})).is_err(), "nothing selected");
     assert!(s.execute(KEEP, json!({"clips": [987_654]})).is_err());
+}
+
+/// A real conversation (`FILMCRAFT_KEEP_LIVE_WAV`, two voices with overlaps) with the models in
+/// the data folder: the overlaps are separated in the file written, and `overlaps: "keep"` leaves
+/// them.
+#[test]
+fn a_file_keeps_its_speaker_through_overlaps_when_live() {
+    let Some(input) = std::env::var_os("FILMCRAFT_KEEP_LIVE_WAV") else { return };
+    let dir = std::env::temp_dir().join(format!("filmcraft-speakers-live-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("kept.wav");
+    let mut s = Session::default();
+    let p = json!({"path": input.to_string_lossy(), "out": out.to_string_lossy()});
+    let r = s.execute(KEEP, p.clone()).unwrap();
+    let m = &r["media"][0];
+    println!("{m}");
+    assert_eq!(m["overlapMethod"], "separated", "{m}");
+    assert!(!m["separated"].as_array().unwrap().is_empty());
+    let mut keep = p.clone();
+    keep["overlaps"] = json!("keep");
+    let r = s.execute(KEEP, keep).unwrap();
+    assert_eq!(r["media"][0]["overlapMethod"], "kept");
+    let _ = std::fs::remove_dir_all(&dir);
 }

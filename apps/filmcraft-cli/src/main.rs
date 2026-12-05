@@ -364,8 +364,9 @@ SUBCOMMANDS
          --remove 2] [--depth -60] [--overlaps keep|silence]
                                 keep the main speaker (or the ones named) and fade the other
                                 voices down by --depth dB (audio.keepSpeakers / removeSpeakers);
-                                stretches where two talk at once stay (--overlaps silence: go) and
-                                are listed; --analyse only says who speaks how long
+                                where two talk at once the kept voice is separated from the other
+                                when the separation model is installed (--overlaps keep: both stay,
+                                silence: both go); --analyse only says who speaks how long
   audio separate <media file> [--folder <dir>] [--dereverb] [--band hybrid|masks|upsampled]
          [--download]
                                 two people talking at once pulled apart into <name> (voice 1).wav

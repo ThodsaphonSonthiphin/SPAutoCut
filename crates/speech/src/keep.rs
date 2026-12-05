@@ -1,12 +1,13 @@
-//! Keep or silence chosen speakers of a recording, from speaker labels alone (no separation
-//! model): who speaks when ([`crate::speakers`], or a transcript's labelled words), where two
-//! speak at once ([`overlaps`]), and the gain that leaves the kept speakers and lowers the rest
-//! ([`plan`], [`gain_keyframes`]).
+//! Keep or silence chosen speakers of a recording, from speaker labels: who speaks when
+//! ([`crate::speakers`], or a transcript's labelled words), where two speak at once
+//! ([`overlaps`]), and the gain that leaves the kept speakers and lowers the rest ([`plan`],
+//! [`gain_keyframes`]).
 //!
-//! Overlapped speech cannot be pulled apart this way: a stretch where a kept and a silenced
-//! speaker talk together is either kept (both heard) or silenced (both lost). [`overlaps`] finds
-//! those stretches so they can be reported, from short windows' speaker embeddings: a window
-//! whose embedding is close to two speakers' centres (the second at least
+//! Overlapped speech cannot be pulled apart by gain alone: a stretch where a kept and a silenced
+//! speaker talk together is either kept (both heard) or silenced (both lost) — unless a separation
+//! network pulls it apart ([`separate_overlaps`], [`kept_signal`]: the voice closer to the kept
+//! speakers' turns stays). [`overlaps`] finds those stretches, from short windows' speaker
+//! embeddings: a window whose embedding is close to two speakers' centres (the second at least
 //! [`OverlapParams::second`] similar, within [`OverlapParams::margin`] of the first) is taken as
 //! both talking. Measured on mixtures of two synthetic voices (`examples/speakers_lab.rs`, crate
 //! README: "Keeping speakers"): what it reports is mostly right, but it finds only a small part
@@ -352,6 +353,260 @@ pub fn gain_at(keys: &[(f64, f64)], t: f64) -> f32 {
         (None, None) => 0.0,
     };
     10f64.powf(db / 20.0) as f32
+}
+
+// ------------------------------------------------------------------ separation through overlaps
+
+/// One overlapped stretch with its voices pulled apart by a separation network
+/// ([`separate_overlaps`]).
+#[derive(Clone, Debug)]
+pub struct SeparatedOverlap {
+    /// The overlap, 16 kHz samples of the analysed audio.
+    pub range: Range<usize>,
+    /// The stretch separated around it (the overlap and some context), 16 kHz samples.
+    pub span: Range<usize>,
+    /// The two voices of `span` at the network's rate, the kept speakers' first.
+    pub voices: [Vec<f32>; 2],
+    /// How much more the chosen voice is like the kept speakers than the other voice is (the
+    /// difference of their scores: cosine to the kept speakers' centre less cosine to the
+    /// others'). Small margins are guesses.
+    pub margin: f32,
+}
+
+/// Seconds of context separated either side of an overlap.
+const CONTEXT: f64 = 2.0;
+/// Shortest stretch separated, seconds (a network needs to hear each voice for a while).
+const MIN_SPAN: f64 = 6.0;
+/// Longest overlap separated, seconds (longer ones are left as they are).
+const MAX_OVERLAP: f64 = 30.0;
+/// Windows of each speaker's turns embedded for its centre.
+const CENTRE_WINDOWS: usize = 12;
+/// The least [`SeparatedOverlap::margin`] a voice is kept by in [`kept_signal`]: below it the
+/// choice is a guess and the stretch stays as it is.
+pub const MIN_MARGIN: f32 = 0.1;
+
+/// `x` (16 kHz) through the network's band and back: what an 8 kHz voice can be compared with.
+fn band_limited(x: &[f32], rate: u32) -> Vec<f32> {
+    let low = filmcraft_audio_dsp::resample::resample_sinc(x, SAMPLE_RATE, rate);
+    let mut y = filmcraft_audio_dsp::resample::resample_sinc(&low, rate, SAMPLE_RATE);
+    y.resize(x.len(), 0.0);
+    y
+}
+
+/// The overlaps of `a`, separated by `sep` when a speaker is to go (not in `keep`): each stretch
+/// with context either side (at least [`MIN_SPAN`] s), its two voices
+/// ordered so the first is the one whose `embedder` embedding is closer to the kept speakers'
+/// turns than to the others' (both band-limited to the network's band; `center` as
+/// [`crate::speakers::Params::center`]). `audio` is mono 16 kHz.
+pub fn separate_overlaps(
+    audio: &[f32],
+    a: &Analysis,
+    keep: &[usize],
+    sep: &dyn crate::separate::Separator,
+    embedder: &dyn Embedder,
+    center: bool,
+) -> Result<Vec<SeparatedOverlap>, SpeechError> {
+    let sr = SAMPLE_RATE as usize;
+    let rate = sep.rate();
+    let to_s = |n: usize| (n as f64 * f64::from(rate) / f64::from(SAMPLE_RATE)).round() as usize;
+    // every overlap, when someone is to go (which turn an overlap is labelled with says little:
+    // both talk there)
+    if keep.is_empty() || a.turns.iter().all(|t| keep.contains(&t.speaker)) {
+        return Ok(Vec::new());
+    }
+    let stretches: Vec<Range<usize>> = a
+        .overlaps
+        .iter()
+        .map(|r| r.start.min(audio.len())..r.end.min(audio.len()))
+        .filter(|r| !r.is_empty() && r.len() <= (MAX_OVERLAP * sr as f64) as usize)
+        .collect();
+    if stretches.is_empty() {
+        return Ok(Vec::new());
+    }
+    // each side's centre: windows of its longest turns, band-limited like the voices
+    let win = (1.5 * sr as f64) as usize;
+    let pick = |mine: bool| -> Vec<Vec<f32>> {
+        let mut turns: Vec<&Turn> = a.turns.iter().filter(|t| keep.contains(&t.speaker) == mine).collect();
+        turns.sort_by_key(|t| std::cmp::Reverse(t.end.saturating_sub(t.start)));
+        let mut out = Vec::new();
+        for t in turns {
+            let (s, e) = (t.start.min(audio.len()), t.end.min(audio.len()));
+            let mut at = s;
+            while at + win <= e && out.len() < CENTRE_WINDOWS {
+                // not inside an overlap
+                if !a.overlaps.iter().any(|o| o.start < at + win && at < o.end)
+                    && let Some(x) = audio.get(at..at + win)
+                {
+                    out.push(band_limited(x, rate));
+                }
+                at += win;
+            }
+            if out.len() >= CENTRE_WINDOWS {
+                break;
+            }
+        }
+        out
+    };
+    let (kept_w, other_w) = (pick(true), pick(false));
+    if kept_w.is_empty() || other_w.is_empty() {
+        return Ok(Vec::new());
+    }
+    // separate each stretch with context
+    let mut found = Vec::new();
+    for r in &stretches {
+        let ctx = (CONTEXT * sr as f64) as usize;
+        let (mut s, mut e) = (r.start.saturating_sub(ctx), (r.end + ctx).min(audio.len()));
+        let min = (MIN_SPAN * sr as f64) as usize;
+        while e - s < min && (s > 0 || e < audio.len()) {
+            s = s.saturating_sub(sr / 4);
+            e = (e + sr / 4).min(audio.len());
+        }
+        let Some(x) = audio.get(s..e) else { continue };
+        let x8 = filmcraft_audio_dsp::resample::resample_sinc(x, SAMPLE_RATE, rate);
+        let mut res = sep.separate_batch(&[&x8])?;
+        let Some(voices) = res.pop() else { continue };
+        found.push((r.clone(), s..e, voices));
+    }
+    // the voices' embeddings over the overlap itself, with the centres' windows
+    let (nk, no) = (kept_w.len(), other_w.len());
+    let mut clips: Vec<Vec<f32>> = kept_w.into_iter().chain(other_w).collect();
+    let mut voice_at = Vec::new();
+    for (r, span, voices) in &found {
+        let (a8, b8) = (to_s(r.start - span.start), to_s(r.end - span.start));
+        for v in voices {
+            let part = v.get(a8.min(v.len())..b8.min(v.len())).unwrap_or(&[]);
+            let mut up = filmcraft_audio_dsp::resample::resample_sinc(part, rate, SAMPLE_RATE);
+            up.resize(r.len(), 0.0);
+            voice_at.push(clips.len());
+            clips.push(up);
+        }
+    }
+    let refs: Vec<&[f32]> = clips.iter().map(Vec::as_slice).collect();
+    let mut embs = embedder.embed_many(&refs)?;
+    if center {
+        crate::speakers::center(&mut embs);
+    }
+    let units: Vec<Vec<f32>> = embs.iter().map(|e| unit(e)).collect();
+    let mean = |r: Range<usize>| -> Vec<f32> {
+        let dim = units.first().map_or(0, Vec::len);
+        let mut c = vec![0f32; dim];
+        for u in units.get(r).unwrap_or(&[]) {
+            for (x, y) in c.iter_mut().zip(u) {
+                *x += y;
+            }
+        }
+        unit(&c)
+    };
+    let (kc, oc) = (mean(0..nk), mean(nk..nk + no));
+    let dot = |a: &[f32], b: &[f32]| -> f32 { a.iter().zip(b).map(|(x, y)| x * y).sum() };
+    let mut out = Vec::new();
+    for (k, (r, span, voices)) in found.into_iter().enumerate() {
+        let score = |j: usize| -> f32 {
+            let Some(u) = voice_at.get(2 * k + j).and_then(|&i| units.get(i)) else { return 0.0 };
+            dot(u, &kc) - dot(u, &oc)
+        };
+        let (s0, s1) = (score(0), score(1));
+        let [v0, v1] = voices;
+        let (voices, margin) = if s1 > s0 { ([v1, v0], s1 - s0) } else { ([v0, v1], s0 - s1) };
+        out.push(SeparatedOverlap { range: r, span, voices, margin });
+    }
+    Ok(out)
+}
+
+/// `audio` (one channel at `rate`, the analysed audio's time) with the gain keyframes `keys`
+/// (seconds, dB) applied and, over each separated overlap whose choice is clear (margin at least
+/// [`MIN_MARGIN`]), the kept voice in its place (full band by `band` from this channel's own
+/// sound, under the same gain), crossfaded over `fade` seconds inside the overlap's edges.
+pub fn kept_signal(
+    audio: &[f32],
+    rate: u32,
+    keys: &[(f64, f64)],
+    overlaps: &[SeparatedOverlap],
+    net_rate: u32,
+    band: crate::separate::Band,
+    fade: f64,
+) -> Vec<f32> {
+    let fr = f64::from(rate.max(1));
+    let mut out: Vec<f32> = audio.iter().enumerate().map(|(i, v)| if v.is_finite() { v * gain_at(keys, i as f64 / fr) } else { 0.0 }).collect();
+    let at = |n: usize| -> usize { ((n as f64 / f64::from(SAMPLE_RATE)) * fr).round() as usize };
+    let fade = if fade.is_finite() { (fade.clamp(0.001, 2.0) * fr) as usize } else { (0.04 * fr) as usize };
+    for o in overlaps.iter().filter(|o| o.margin >= MIN_MARGIN) {
+        let (s, e) = (at(o.span.start).min(audio.len()), at(o.span.end).min(audio.len()));
+        let (a, b) = (at(o.range.start).clamp(s, e), at(o.range.end).clamp(s, e));
+        if b <= a {
+            continue;
+        }
+        let Some(mix) = audio.get(s..e) else { continue };
+        let [kept, _] = crate::separate::full_band(mix, rate, [&o.voices[0], &o.voices[1]], net_rate, band);
+        let f = fade.min((b - a) / 2).max(1);
+        for i in a..b {
+            let w = ((i - a).min(b - 1 - i) as f32 / f as f32).min(1.0);
+            let (Some(d), Some(k)) = (out.get_mut(i), kept.get(i - s)) else { continue };
+            let g = gain_at(keys, i as f64 / fr);
+            *d += w * (k * g - *d);
+        }
+    }
+    out
+}
+
+/// Where two voices talk at once, from a separation network rather than embeddings: `audio`
+/// (mono 16 kHz) separated whole ([`crate::separate::separate`], its default windows), and the
+/// 20 ms frames where the quieter voice is within `within_db` of the louder and above the
+/// recording's speech floor (40 dB under its loudest frame, −80 dBFS at least) are overlapped;
+/// gaps under 0.2 s are closed and stretches under 0.3 s dropped. 16 kHz sample ranges. Measured
+/// on two synthetic voices taking turns (crate README): 95–98 % of the overlapped speech found,
+/// 46–65 % of what it marks overlapped (the rest one voice leaking into the other output), where
+/// the embeddings found a fifth or less.
+pub fn overlaps_by_separation(audio: &[f32], sep: &dyn crate::separate::Separator, within_db: f32) -> Result<Vec<Range<usize>>, SpeechError> {
+    let rate = sep.rate();
+    if audio.is_empty() || rate == 0 {
+        return Ok(Vec::new());
+    }
+    let x8 = filmcraft_audio_dsp::resample::resample_sinc(audio, SAMPLE_RATE, rate);
+    let ([v0, v1], _) = crate::separate::separate(sep, &x8, &crate::separate::WindowParams::default(), &mut |_| true)?;
+    let frame = (rate as usize / 50).max(1);
+    let db = |x: &[f32]| -> f32 { 10.0 * (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32 + 1e-12).log10() };
+    let (e0, e1, em): (Vec<f32>, Vec<f32>, Vec<f32>) = {
+        let (mut a, mut b, mut m) = (Vec::new(), Vec::new(), Vec::new());
+        for ((c0, c1), cm) in v0.chunks(frame).zip(v1.chunks(frame)).zip(x8.chunks(frame)) {
+            a.push(db(c0));
+            b.push(db(c1));
+            m.push(db(cm));
+        }
+        (a, b, m)
+    };
+    let floor = (em.iter().copied().fold(f32::NEG_INFINITY, f32::max) - 40.0).max(-80.0);
+    let within = if within_db.is_finite() { within_db.clamp(0.0, 60.0) } else { 15.0 };
+    let to16 = |f: usize| -> usize { (f as u64 * frame as u64 * u64::from(SAMPLE_RATE) / u64::from(rate)) as usize };
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let gap = (0.2 * f64::from(SAMPLE_RATE)) as usize;
+    for (f, (a, b)) in e0.iter().zip(&e1).enumerate() {
+        let (lo, hi) = (a.min(*b), a.max(*b));
+        if lo > floor && lo > hi - within {
+            let (s, e) = (to16(f), to16(f + 1).min(audio.len()));
+            match out.last_mut() {
+                Some(l) if s <= l.end + gap => l.end = e,
+                _ => out.push(s..e),
+            }
+        }
+    }
+    let min = (0.3 * f64::from(SAMPLE_RATE)) as usize;
+    out.retain(|r| r.len() >= min);
+    Ok(out)
+}
+
+/// The stretches of `a` and `b` together, sorted, those that touch or overlap joined.
+pub fn union_ranges(a: &[Range<usize>], b: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut all: Vec<Range<usize>> = a.iter().chain(b).filter(|r| !r.is_empty()).cloned().collect();
+    all.sort_by_key(|r| r.start);
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for r in all {
+        match out.last_mut() {
+            Some(l) if r.start <= l.end => l.end = l.end.max(r.end),
+            _ => out.push(r),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

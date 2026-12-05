@@ -4,9 +4,13 @@
 //! come from here.
 //!
 //! ```text
-//! cargo run -p filmcraft-speech --features whisper --release --example speakers_lab -- \
+//! cargo run -p filmcraft-speech --features whisper,separation --release --example speakers_lab -- \
 //!     <models dir> <out dir> <a.wav> <b.wav> [overlap share 0..1 = 0.3] [seed]
 //! ```
+//!
+//! Built with `separation` and with SepFormer in `<models dir>`, it also keeps each voice through
+//! the overlaps by separating them ([`keep::separate_overlaps`], [`keep::kept_signal`]): with the
+//! overlaps the finder reports, and with the true ones (what a perfect finder would give).
 //!
 //! Each voice (mono WAV, any rate) is cut into utterances at its pauses (energy); turns
 //! alternate A, B, A… with 0.2–0.6 s between, and a share of the changes overlap the previous
@@ -161,6 +165,52 @@ fn active(x: &[f32]) -> Vec<bool> {
     e.iter().map(|v| *v > loud * 1e-4).collect()
 }
 
+/// The stretches where both voices are active (10 ms frames), 16 kHz samples, at least 0.3 s.
+fn both_active(aa: &[bool], ab: &[bool]) -> Vec<std::ops::Range<usize>> {
+    let f = SR / 100;
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    for (k, (x, y)) in aa.iter().zip(ab).enumerate() {
+        if *x && *y {
+            match out.last_mut() {
+                Some(l) if l.end + 5 * f >= k * f => l.end = (k + 1) * f,
+                _ => out.push(k * f..(k + 1) * f),
+            }
+        }
+    }
+    out.retain(|r| r.len() >= 3 * SR / 10);
+    out
+}
+
+/// Keep `who` (a found speaker) through the overlaps of `an` with SepFormer; prints SI-SDR.
+#[cfg(feature = "separation")]
+#[allow(clippy::too_many_arguments)]
+fn separated(
+    sep: &filmcraft_speech::sepformer::SepFormer,
+    emb: &dyn Embedder,
+    center: bool,
+    mix: &[f32],
+    an: &Analysis,
+    who: usize,
+    kept: &[f32],
+    label: &str,
+) -> Result<Vec<f32>, String> {
+    let n = mix.len();
+    let plan = keep::plan(an, &[who], true, 0.2);
+    let keys = keep::gain_keyframes(&plan.mute, 0.0, n as f64 / SR as f64, -60.0, 0.04);
+    let ovs = keep::separate_overlaps(mix, an, &[who], sep, emb, center).map_err(|e| e.to_string())?;
+    let y = keep::kept_signal(mix, SAMPLE_RATE, &keys, &ovs, filmcraft_speech::separate::NETWORK_RATE, filmcraft_speech::separate::Band::Hybrid, 0.04);
+    let secs: f64 = ovs.iter().map(|o| o.range.len() as f64 / SR as f64).sum();
+    let margins: Vec<f32> = ovs.iter().map(|o| o.margin).collect();
+    println!(
+        "  keep {label} through the overlaps, separated: SI-SDR {:.1} → {:.1} dB; {} stretches, {secs:.1} s; margins {:?}",
+        si_sdr(mix, &kept[..n]),
+        si_sdr(&y, &kept[..n]),
+        ovs.len(),
+        margins.iter().map(|m| (m * 100.0).round() / 100.0).collect::<Vec<_>>()
+    );
+    Ok(y)
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (Some(models), Some(out), Some(a_path), Some(b_path)) = (args.first(), args.get(1), args.get(2), args.get(3)) else {
@@ -221,6 +271,41 @@ fn main() -> Result<(), String> {
         truth.len(),
         share * 100.0
     );
+    let true_overlaps = both_active(&aa, &ab);
+    #[cfg(feature = "separation")]
+    let sepformer = filmcraft_speech::sepformer::load_cached(Path::new(models));
+    // where two talk at once, by the separation network itself
+    #[cfg(feature = "separation")]
+    let sep_overlaps: Vec<std::ops::Range<usize>> = match &sepformer {
+        Some(sep) => {
+            let mut best = Vec::new();
+            for within in [10.0f32, 15.0, 20.0] {
+                let t0 = std::time::Instant::now();
+                let ov = keep::overlaps_by_separation(&mix, sep.as_ref(), within).map_err(|e| e.to_string())?;
+                let mut hit = vec![false; aa.len()];
+                for r in &ov {
+                    for f in r.start / (SR / 100)..(r.end / (SR / 100)).min(hit.len()) {
+                        hit[f] = true;
+                    }
+                }
+                let tp = (0..hit.len()).filter(|&f| hit[f] && aa[f] && ab[f]).count();
+                let found = hit.iter().filter(|x| **x).count();
+                println!(
+                    "separation's overlaps (within {within} dB): {} found, {:.1} s; precision {:.0} %, recall {:.0} %; {:.1} s",
+                    ov.len(),
+                    found as f64 / 100.0,
+                    100.0 * tp as f64 / found.max(1) as f64,
+                    100.0 * tp as f64 / both.max(1) as f64,
+                    t0.elapsed().as_secs_f64()
+                );
+                if within == 15.0 {
+                    best = ov;
+                }
+            }
+            best
+        }
+        None => Vec::new(),
+    };
     let silero = filmcraft_speech::vad::load_silero(Path::new(models));
     let segs = filmcraft_speech::vad::speech_segments(&mix, silero.as_deref(), &silero::SegmentParams::default()).0;
     let mut embedders: Vec<(&str, Box<dyn Embedder>, speakers::Params)> = Vec::new();
@@ -278,6 +363,12 @@ fn main() -> Result<(), String> {
                     10.0 * (energy(&gk) / energy(&kept[..n]).max(1e-30)).log10(),
                     10.0 * (energy(&go) / energy(&oth[..n]).max(1e-30)).log10()
                 );
+                #[cfg(feature = "separation")]
+                if let Some(sep) = &sepformer {
+                    let an_true = Analysis { talk: vec![0.0; 2], turns: truth.clone(), overlaps: true_overlaps.clone() };
+                    let label = format!("{} (true turns and overlaps)", ["A", "B"][who]);
+                    separated(sep, emb.as_ref(), p.center, &mix, &an_true, who, kept, &label)?;
+                }
             }
         }
         let o = OverlapParams::default();
@@ -325,6 +416,20 @@ fn main() -> Result<(), String> {
                 plan.mixed.len()
             );
             write_wav(&out.join(format!("{}-keep-{}.wav", name.to_lowercase(), label.replace([' ', ','], "-"))), &y).map_err(|e| e.to_string())?;
+            #[cfg(feature = "separation")]
+            if let Some(sep) = &sepformer
+                && keep_overlaps
+            {
+                let y = separated(sep, emb.as_ref(), p.center, &mix, &an, k, kept, &format!("{label} (found overlaps)"))?;
+                write_wav(&out.join(format!("{}-keep-{}-separated.wav", name.to_lowercase(), label.replace([' ', ','], "-"))), &y)
+                    .map_err(|e| e.to_string())?;
+                let an_true = Analysis { overlaps: true_overlaps.clone(), ..an.clone() };
+                separated(sep, emb.as_ref(), p.center, &mix, &an_true, k, kept, &format!("{label} (true overlaps)"))?;
+                let an_sep = Analysis { overlaps: sep_overlaps.clone(), ..an.clone() };
+                let y = separated(sep, emb.as_ref(), p.center, &mix, &an_sep, k, kept, &format!("{label} (separation's overlaps)"))?;
+                write_wav(&out.join(format!("{}-keep-{}-separation-overlaps.wav", name.to_lowercase(), label.replace([' ', ','], "-"))), &y)
+                    .map_err(|e| e.to_string())?;
+            }
         }
     }
     Ok(())

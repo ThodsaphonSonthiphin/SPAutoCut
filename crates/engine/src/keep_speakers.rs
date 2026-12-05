@@ -1,11 +1,14 @@
 //! Keep or silence chosen speakers of clips, from who speaks when (`filmcraft_speech::keep`):
-//! the other speakers' stretches are faded down by a Keep Speakers effect's keyframed level. No
-//! separation model: where a kept and a silenced speaker talk at once, both stay (or both go,
+//! the other speakers' stretches are faded down by a Keep Speakers effect's keyframed level.
+//! Where a kept and a silenced speaker talk at once, a file (`path` and `out`) keeps the kept
+//! voice alone when the separation model is installed (`overlaps: "separate"`, the default:
+//! SepFormer pulls the stretch apart and the voice closer to the kept speakers' turns stays,
+//! [`filmcraft_speech::keep::separate_overlaps`]); otherwise, and in clips, both stay (or both go,
 //! `overlaps: "silence"`), and those stretches are reported.
 //!
 //! | command | does |
 //! |---|---|
-//! | `audio.keepSpeakers` | job: keep `speakers` (default `"main"`, the one who talks most; or 1-based numbers as the labels say, or names from the media's transcript) in audio clips (`clips`, default the selection; a video clip's linked audio) and lower everyone else's stretches by `depth` dB (−60) with `fade` s ramps (0.04) inside them, as keyframes of a Keep Speakers effect first in each clip's chain; one undo step when the analysis is done (`wait: true` waits). With `path` and `out`: the same on a media file's sound, written to a .wav. `analyse: true` only reports |
+//! | `audio.keepSpeakers` | job: keep `speakers` (default `"main"`, the one who talks most; or 1-based numbers as the labels say, or names from the media's transcript) in audio clips (`clips`, default the selection; a video clip's linked audio) and lower everyone else's stretches by `depth` dB (−60) with `fade` s ramps (0.04) inside them, as keyframes of a Keep Speakers effect first in each clip's chain; one undo step when the analysis is done (`wait: true` waits). With `path` and `out`: the same on a media file's sound, written to a .wav, where two talk at once the kept voice separated from the other when the separation model is installed (`overlaps`: `separate`, the default; `keep` both; `silence` both). `analyse: true` only reports |
 //! | `audio.removeSpeakers` | the same, silencing `speakers` (required) and keeping the rest |
 //!
 //! Who speaks when: the media's transcript's speaker labels when it has them (the names the Text
@@ -42,6 +45,10 @@ const MAX_OUTCOMES: usize = 32;
 const MIN_MUTE: f64 = 0.2;
 /// Words of one speaker closer than this are one turn, seconds.
 const WORD_BRIDGE: f64 = 0.6;
+/// How close the quieter separated voice must come to the louder for a stretch to count as both
+/// talking (dB; measured, crate README "Keeping speakers through overlaps").
+#[cfg(feature = "separation")]
+const SEPARATION_WITHIN_DB: f32 = 15.0;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -62,6 +69,8 @@ struct Settings {
     depth: f64,
     fade: f64,
     keep_overlaps: bool,
+    /// Separate the overlaps where the model allows (files).
+    separate: bool,
     max_speakers: usize,
 }
 
@@ -94,12 +103,13 @@ fn settings(cmd: &str, p: &Value) -> Result<Settings> {
     let depth = num("depth", -96.0, 0.0, -60.0)?;
     let fade = num("fade", 0.005, 0.5, 0.04)?;
     let max_speakers = num("maxSpeakers", 1.0, 10.0, 6.0)? as usize;
-    let keep_overlaps = match str_p(p, "overlaps") {
-        None | Some("keep") => true,
-        Some("silence") => false,
-        Some(o) => return Err(bad(cmd, format!("`overlaps` is keep or silence, not {o:?}"))),
+    let (keep_overlaps, separate) = match str_p(p, "overlaps") {
+        None | Some("separate") => (true, true),
+        Some("keep") => (true, false),
+        Some("silence") => (false, false),
+        Some(o) => return Err(bad(cmd, format!("`overlaps` is separate, keep or silence, not {o:?}"))),
     };
-    Ok(Settings { picks, remove, depth, fade, keep_overlaps, max_speakers })
+    Ok(Settings { picks, remove, depth, fade, keep_overlaps, separate, max_speakers })
 }
 
 /// One media's analysis to run: its sound from media time `start`, the transcript's turns.
@@ -479,20 +489,80 @@ fn file(p: &Value, cmd: &str, path: &str, set: &Settings) -> Result<Value> {
     }
     let out = out.unwrap_or_default();
     let (keys, _) = keyframes(&f, set);
+    // where a kept and a silenced speaker talk at once: the kept voice alone, when the model is
+    // there (the network finds its own overlaps too, so this runs whenever someone is silenced)
+    let someone_goes = kept(&f, set).0.len() < f.analysis.talk.len();
+    let separated = if set.separate && set.keep_overlaps && someone_goes { separate_overlaps(&mono, &f, set) } else { Ok(Vec::new()) };
+    let (separated, why) = match separated {
+        Ok(v) => (v, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
     let channels = (a.channels as usize).clamp(1, 8);
     let frames = (secs * f64::from(FILE_RATE)).ceil() as usize;
     let buf = src.audio(0, frames, FILE_RATE).map_err(|e| bad(cmd, format!("{path}: {e}")))?;
+    let per: Vec<Vec<f32>> = (0..channels)
+        .map(|c| {
+            let mut x: Vec<f32> = buf.channels.get(c).or(buf.channels.first()).map(|x| x.iter().take(frames).copied().collect()).unwrap_or_default();
+            x.resize(frames, 0.0);
+            keep::kept_signal(&x, FILE_RATE, &keys, &separated, filmcraft_speech::separate::NETWORK_RATE, filmcraft_speech::separate::Band::Hybrid, set.fade)
+        })
+        .collect();
     let mut inter = Vec::with_capacity(frames * channels);
     for i in 0..frames {
-        let g = keep::gain_at(&keys, i as f64 / f64::from(FILE_RATE));
-        for c in 0..channels {
-            let v = buf.channels.get(c).or(buf.channels.first()).and_then(|x| x.get(i)).copied().unwrap_or(0.0);
-            inter.push(if v.is_finite() { v * g } else { 0.0 });
+        for ch in &per {
+            inter.push(ch.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0));
+        }
+    }
+    if let Some(m) = rep.as_object_mut() {
+        let r2 = |v: f64| (v * 100.0).round() / 100.0;
+        let sr = f64::from(filmcraft_speech::SAMPLE_RATE);
+        m.insert(
+            "overlapMethod".into(),
+            json!(if !set.keep_overlaps {
+                "silenced"
+            } else if !separated.is_empty() {
+                "separated"
+            } else {
+                "kept"
+            }),
+        );
+        m.insert(
+            "separated".into(),
+            json!(
+                separated
+                    .iter()
+                    .map(|o| json!({"start": r2(o.range.start as f64 / sr), "end": r2(o.range.end as f64 / sr), "margin": r2(f64::from(o.margin))}))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        if let Some(w) = why.filter(|_| set.separate) {
+            m.insert("separation".into(), json!(w));
         }
     }
     let data = filmcraft_export::write_wav(&inter, channels as u16, FILE_RATE, filmcraft_export::SampleFormat::Int24).map_err(|e| bad(cmd, e))?;
     filmcraft_format::atomic_write(std::path::Path::new(out), &data).map_err(|e| bad(cmd, format!("{out}: {e}")))?;
     Ok(json!({"path": path, "out": out, "bytes": data.len(), "media": [rep]}))
+}
+
+/// The overlaps of `f` with silenced speakers pulled apart (SepFormer), the kept speakers' voice
+/// first; an error says why not (no model, not built in).
+#[cfg(feature = "separation")]
+fn separate_overlaps(mono: &[f32], f: &Found, set: &Settings) -> std::result::Result<Vec<keep::SeparatedOverlap>, String> {
+    let dir = models().ok_or("no data directory for the models")?;
+    let sep = filmcraft_speech::sepformer::load_cached(&dir)
+        .ok_or_else(|| format!("the separation model is not installed ({})", crate::separate_voices::DOWNLOAD))?;
+    let (keep_ids, _) = kept(f, set);
+    let (emb, p, _) = embedder(Some(dir.as_path()), set.max_speakers);
+    let _gpu = if sep.on_gpu() { crate::motion_graphics::gpu("keeping speakers through overlaps", std::time::Duration::from_secs(30 * 60))? } else { None };
+    // the network finds far more of the overlapped speech than the embeddings (crate README)
+    let found = keep::overlaps_by_separation(mono, &*sep, SEPARATION_WITHIN_DB).map_err(|e| e.to_string())?;
+    let an = keep::Analysis { overlaps: keep::union_ranges(&f.analysis.overlaps, &found), ..f.analysis.clone() };
+    keep::separate_overlaps(mono, &an, &keep_ids, &*sep, emb.as_ref(), p.center).map_err(|e| e.to_string())
+}
+
+#[cfg(not(feature = "separation"))]
+fn separate_overlaps(_: &[f32], _: &Found, _: &Settings) -> std::result::Result<Vec<keep::SeparatedOverlap>, String> {
+    Err("speech separation is not built into this version".into())
 }
 
 fn keep_speakers(s: &mut Session, p: &Value) -> Result<Value> {
@@ -509,7 +579,7 @@ pub fn outcome_json(s: &Session, job: u64) -> Option<Value> {
 }
 
 pub fn commands() -> Vec<CommandSpec> {
-    let params = r#"{"clips":[id]?,"clip":id?,"speakers":"main"|n|str|[…]="main","depth":-96..0=-60,"fade":0.005..0.5=0.04,"overlaps":"keep"|"silence"="keep","maxSpeakers":1..10=6,"analyse":bool=false,"wait":bool=false,"path":str?,"out":"….wav"?}"#;
+    let params = r#"{"clips":[id]?,"clip":id?,"speakers":"main"|n|str|[…]="main","depth":-96..0=-60,"fade":0.005..0.5=0.04,"overlaps":"separate"|"keep"|"silence"="separate","maxSpeakers":1..10=6,"analyse":bool=false,"wait":bool=false,"path":str?,"out":"….wav"?}"#;
     vec![
         CommandSpec { id: KEEP, label: "Keep Speakers", menu: &[], shortcut: None, params, enabled: always, run: keep_speakers, journal: true },
         CommandSpec { id: REMOVE, label: "Remove Speakers", menu: &[], shortcut: None, params, enabled: always, run: remove_speakers, journal: true },

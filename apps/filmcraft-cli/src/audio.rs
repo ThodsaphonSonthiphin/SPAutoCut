@@ -14,7 +14,7 @@ const USAGE: &str = "\
 audio enhance <media file> --out <file.wav|file.m4a> [--amount 0-100] [--lufs -16|mix|none] [--bitrate 160] [--download]
 audio isolate <media file> --out <file.wav|file.m4a> [--amount 0-100] [--lufs -16|mix|none] [--bitrate 160] [--download]
 audio dereverb <media file> --out <file.wav|file.m4a> [--isolate|--enhance] [--lufs -16|mix|none] [--bitrate 160]
-audio speakers <media file> (--out <file.wav> | --analyse) [--keep main|1,2|name | --remove 2] [--depth -60] [--overlaps keep|silence]
+audio speakers <media file> (--out <file.wav> | --analyse) [--keep main|1,2|name | --remove 2] [--depth -60] [--overlaps separate|keep|silence]
 audio separate <media file> [--folder <dir>] [--dereverb] [--band hybrid|masks|upsampled] [--download]
 audio model [--download]";
 
