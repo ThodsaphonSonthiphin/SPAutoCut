@@ -1016,7 +1016,7 @@ Still-image improvements from upstream craft-libs, ported into AutoCut's own cra
 ## Update 2026-12-04 (AV240–AV243, dub packs for YouTube multi-language audio)
 
 - **Dub packs** ([dubbing.md](dubbing.md)): a finished sequence's voice-over in the languages of
-  its subtitles (25 by default, a list the user keeps in `dub settings`), translated by the local
+  its subtitles (26 by default, Nepali included, a list the user keeps in `dub settings`), translated by the local
   Ollama model within each line's time budget, read by the user's cloned voice (VoxCPM2; IndicF5
   for Indian languages; both measured for Hindi), every reading heard back by Whisper and
   compared with the voice by ECAPA, fitted (shorter first, then at most 1.15× faster, never over
@@ -1028,3 +1028,14 @@ Still-image improvements from upstream craft-libs, ported into AutoCut's own cra
   (`captions.insert`), `youtube.localize` (`videos.update` with `localizations`), CLI
   `youtube captions|localize`; the permission comes from `youtube auth --captions`. The audio
   tracks themselves go in through Studio: the Data API has no call for them.
+
+## Update 2026-12-05 (release 0.16.0)
+
+- **Release 0.16.0** (tag `autocut-v0.16.0`): the updates since release 0.15.0 — AV175–AV176
+  (HEVC RExt conformance), AV177–AV219 (upstream sync to 4 December: markers, Lined Script,
+  camera raw Source Settings, HLG to SDR, project import and more; record in
+  `plan/upstream-sync-2026-12-04.md`), AV220–AV222 (Edit Marker dialog), AV225–AV236 (steadier,
+  better-spoken Malayalam narration, IndicXlit, BigVGAN and SPRING_F5 choices, the voice seed
+  check), AV240–AV245 (dub packs, 26 languages), AV260–AV270 (upstream follow-ups and loose
+  ends), AV275–AV276 (candle 0.11.1), AV280–AV284 (WPE room-echo removal, Keep Speakers, Voice
+  Isolation for quiet speech). Notes in [autocut-releases.md](autocut-releases.md).

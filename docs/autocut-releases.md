@@ -2,6 +2,89 @@
 
 Newest first. Each release is tagged `autocut-v<version>` on [moheshmohan/AutoCut](https://github.com/moheshmohan/AutoCut/releases) (the `v<version>` tags in a clone that also fetches upstream are FilmCraft's own); its downloads are on the release page. How a release is cut: [releasing.md](releasing.md) (FilmCraft's process; AutoCut's macOS build is `packaging/macos/package.sh` with `AUTOCUT_APP_NAME=AutoCut`).
 
+## 0.16.0 — 5 December 2026
+
+Your voice in 26 languages, a steadier and better-spoken Malayalam narration, cleaner vlog
+sound, and upstream FilmCraft's work up to 4 December.
+
+### Download
+
+- **macOS, Apple silicon:** `autocut-0.16.0-macos-aarch64.dmg` (the app) and
+  `filmcraft-cli-0.16.0-macos-aarch64.zip` (the command line and MCP server). Ad-hoc signed, not
+  notarized: the first time, right-click AutoCut.app and choose **Open**.
+- Windows, Linux and Intel Macs: build from source.
+
+### What's new
+
+**Dub packs: a voice-over in 26 languages** ([dubbing.md](dubbing.md))
+- File ▸ Export ▸ Dub Pack… (`dub.*`, `filmcraft-cli dub`, MCP `dub_pack`) translates a video's
+  voice-over with a local model, reads it in the narration's own cloned voice (VoxCPM2, IndicF5
+  for Indian languages and Nepali), fits each line to its moment over the video's music and
+  effects, hears every line back, and writes an audio track and subtitles per language with the
+  Studio steps.
+- 26 languages by default: en, ml, hi, ta, te, kn, bn, mr, ne, ar, es, pt, fr, de, it, ru, ja,
+  ko, zh, id, tr, vi, th, pl, nl, fil.
+- `youtube captions` / `youtube localize` put the subtitles and the translated titles on a
+  video (`youtube auth --captions` once). Audio tracks go up in YouTube Studio: the API has no
+  call for them.
+
+**Malayalam narration**
+- Steadier: readings are steadied to the speaker's own pitch wobble, and long silences are
+  capped.
+- Better spoken: the strict check reads a line again for one wrong word; a pronunciation
+  lexicon (`tts.pronunciation`) respells words; and **IndicXlit** (127 MB, MIT; downloaded with
+  `tts.downloadCloneModel`) writes English words left in Latin letters in Malayalam script, so
+  they are pronounced (0 of 50 test words wrong, against 17 before).
+- Two choices to try: BigVGAN (`FILMCRAFT_ML_VOCODER=bigvgan`) and SPRING_F5
+  (`FILMCRAFT_ML_MODEL=spring-f5`, fewer wrong words, a little rougher). The default is unchanged.
+- **Voice seed:** a reading script by delivery (warm, curious, amazed, excited, explaining,
+  calm), `voice check-seed` (go or no-go for a fresh recording, with a fix per problem) and
+  `voice seed` (from the recording to an audition in one step) ([voice-recording.md](voice-recording.md)).
+
+**Vlog sound**
+- **Remove Room Echo** (`audio.dereverb`, Essential Sound ▸ Reduce Reverb ▸ WPE): weighted
+  prediction error de-reverberation, stereo-aware, as a copy of the sound beside the media that
+  the clip mixes in. Never writes over the source.
+- **Keep Speakers** (`audio.keepSpeakers` / `audio.removeSpeakers`, Essential Sound ▸ Keep Main
+  Speaker): fades down everyone but the chosen speakers, from who speaks when; overlaps are
+  reported.
+- 7.1 sources fold down to 5.1 instead of losing the side channels.
+
+**From upstream FilmCraft** (to 4 December; [sync record](../plan/upstream-sync-2026-12-04.md))
+- Edit Marker dialog with shared custom colours; Lined Script documents, panel and workspace;
+  camera raw Source Settings for DNG and CinemaDNG (and CinemaDNG in MXF); reusable caption
+  track style presets; value-graph keyframes in Effect Controls.
+- File ▸ Import brings another FilmCraft project into the open one; media paths are stored
+  relative to the project file.
+- iPhone HLG converts to SDR as phones show it; the macOS window is colour-matched on
+  wide-gamut displays; 10- and 12-bit video uploads to the GPU as its codes.
+- Playback waits for its first frames for a time you set, keeps a short queue on a slow source,
+  and the decoded-frame memory grows with the Mac's RAM; scopes are computed off the UI thread;
+  background jobs run at lower priority.
+- E-AC-3 7.1 in MP4 and Matroska plays all eight channels; Dolby Vision MP4s open; FCPXML and
+  FCP7 XML nested clips keep their sound.
+
+**Decoding**
+- HEVC matches the HM reference on all 49 JCT-VC range-extension conformance streams (extended
+  precision, CABAC bypass alignment, 16-bit samples).
+
+**Fixes**
+- Voice Isolation no longer silences quietly recorded speech (under about −49 dBFS it came out
+  30 dB down).
+- Settings ▸ OK saves again after a failed save; a refreshed CinemaDNG folder stays a clip;
+  Source Settings shows the as-shot white balance with Reduce Noise on.
+- All the speech, voice, scene, vision and music models moved to candle 0.11.1, which takes the
+  zip library past security advisory GHSA-m665-v7pm-7grj; every model gives the same results.
+
+### Known limits
+
+- Only the macOS Apple-silicon build is published, and it isn't notarized.
+- Dub audio tracks have to be added in YouTube Studio by hand; 26 subtitle tracks cost more
+  than a day's default YouTube API quota, so the last ones go up on a second run the next day.
+- Voices that overlap can't be separated yet (Keep Speakers works on whole stretches).
+- The voice seed check's thresholds were set on simulated recordings.
+- Built without the optional Japanese interface fonts (craft-fonts).
+
 ## 0.15.0 — 25 November 2026
 
 Camera footage without hardware, explainers from a script, and more tools behind the generation
