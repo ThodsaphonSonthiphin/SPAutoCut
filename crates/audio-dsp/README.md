@@ -433,10 +433,11 @@ the CPU this way. No GPU path yet: WPE's cost is the per-bin correlation sums (K
 2049 small solves per iteration; a WGSL kernel for the sums (one workgroup per bin) with the
 solves on the CPU is the planned route if hour-long clips need it.
 
-**Found on the way:** Voice Isolation (DeepFilterNet 3) silences speech recorded quieter than
+**Found on the way:** Voice Isolation (DeepFilterNet 3) silenced speech recorded quieter than
 about −49 dBFS RMS (a −45.5 dBFS reverberant clip kept its speech, the same clip at −50 dBFS came
 out 30 dB down, SI-SDR −19 dB): `audio.enhanceFile` puts WPE's output back to the level it came
-in at before the voice model for that reason; quiet clips themselves still meet it.
+in at before the voice model for that reason. Fixed in the model the same day (AV284, the voice
+crate's README): quiet clips now keep their speech too.
 
 ## Audio synchronisation (`sync`)
 

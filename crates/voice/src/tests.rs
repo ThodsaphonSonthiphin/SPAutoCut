@@ -252,6 +252,31 @@ fn the_real_model_cleans_speech() {
     }
 }
 
+/// A quietly recorded voice comes through: speech-like sound at −55 dBFS RMS in faint noise keeps
+/// its level, as at a normal level. Before the fix (2026-12-05) it came out about 30 dB down: the
+/// log floor of the network's features hid the bands, so every frame was taken for noise.
+#[test]
+fn the_real_model_keeps_quiet_speech() {
+    let Some(dir) = models() else { return };
+    let model: Arc<dyn VoiceModel> = Arc::new(crate::load(&dir).unwrap());
+    let s = speech_like(SR, 8.0, 41);
+    let rms = |v: &[f32]| (v.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / v.len().max(1) as f64).sqrt();
+    let skip = 2 * SR as usize;
+    for target_db in [-25.0f64, -55.0] {
+        let g = (10f64.powf(target_db / 20.0) / rms(&s)) as f32;
+        let faint = noise(44, s.len(), 10f64.powf((target_db - 30.0) / 20.0) as f32);
+        let mix: Vec<f32> = s.iter().zip(&faint).map(|(a, b)| a * g + b).collect();
+        let mut fx = VoiceIsolation::with_model(SR, 1, Some(model.clone()));
+        fx.set_param("intensity", 100.0);
+        fx.reset();
+        let mut ch = vec![mix.clone()];
+        process_offline(&mut fx, &mut ch);
+        let change = 20.0 * (rms(&ch[0][skip..]) / rms(&mix[skip..])).log10();
+        eprintln!("DeepFilterNet 3, speech at {target_db} dBFS: level {change:+.1} dB");
+        assert!(change > -6.0, "speech at {target_db} dBFS came out {change:.1} dB down");
+    }
+}
+
 /// libDF's output for the same input, frame by frame (`noisy.f32`, `enhanced.f32`: mono 48 kHz
 /// little-endian f32, made with DeepFilterNet's `DfTract` at its defaults, no attenuation limit).
 #[test]

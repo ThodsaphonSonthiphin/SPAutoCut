@@ -73,7 +73,12 @@ Two things this crate's model does that the lab found:
 - It keeps every voice. Keeping one speaker and fading the others is `audio.keepSpeakers`
   (speaker labels, no separation; `filmcraft_speech::keep`); separating voices that overlap needs a
   separation model (speech README, "Keeping speakers").
-- It silences speech recorded quieter than about −49 dBFS RMS: a reverberant clip at −45.5 dBFS
-  kept its speech, the same clip 4.4 dB quieter came out 30 dB down (SI-SDR −19 dB). Its input
-  normalisation or local-SNR stage treats the quiet speech as noise; level the sound first
-  (`audio.enhanceFile` restores WPE's output to the input's level before the model).
+- It silenced speech recorded quieter than about −49 dBFS RMS: a reverberant clip at −45.5 dBFS
+  kept its speech, the same clip 4.4 dB quieter came out 30 dB down (SI-SDR −19 dB). The cause is
+  the fixed floor (`1e-10`) under the log band powers of the network's features: in a quiet
+  recording it swallows the bands and every frame looks like noise. Fixed the same day: the
+  network is shown the sound brought up towards −35 dBFS RMS (a gain that follows the recording's
+  level over about 3 s, 1× to 100×, `df3::QUIET_TARGET_MS`), while its band gains and deep filter,
+  both scale-free, work on the sound as it is. Sound at or above −35 dBFS is untouched, so the
+  output still matches libDF there (`the_real_model_keeps_quiet_speech`,
+  `a_quiet_recording_gives_the_network_the_same_features`).
