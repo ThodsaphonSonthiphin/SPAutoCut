@@ -127,8 +127,16 @@ impl Session {
                 continue;
             }
             let Ok(file) = self.media.follow(path) else { continue };
-            // Opened the way import opens it, so the info is what a new import would get.
-            match self.media.open_file(&file, &*self.services) {
+            // Opened the way import opens it, so the info is what a new import would get. An image
+            // sequence (a CinemaDNG folder, numbered stills) is stored by its first frame: that
+            // file changing is the sequence changing, and opening the frame alone would turn the
+            // item into a still.
+            let opened = if m.info.kind == filmcraft_media::MediaKind::ImageSequence {
+                crate::media_pool::open_image_sequence(&file, &*self.services, m.info.frame_rate(), &it.name)
+            } else {
+                self.media.open_file(&file, &*self.services)
+            };
+            match opened {
                 Ok(src) => {
                     let mut info = src.info().clone();
                     if info.kind == filmcraft_media::MediaKind::Still

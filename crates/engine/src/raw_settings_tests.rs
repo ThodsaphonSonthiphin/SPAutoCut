@@ -439,6 +439,32 @@ fn assert_cached_raw_development(s: &Session, id: ItemId, expected: f32) {
     }
 }
 
+/// AV213's report: a CinemaDNG folder is stored by its first frame, so when that frame changed,
+/// Refresh opened the one frame and the item became a still (one picture, a still's duration).
+#[test]
+fn a_cinemadng_folder_whose_first_frame_changed_is_refreshed_as_a_sequence() {
+    let dir = tmp_dir("raw-folder-refresh");
+    let mut s = demo();
+    let id = import_folder(&mut s, &dir);
+    let info = |s: &Session| s.project.item(id).unwrap().as_media().unwrap().info.clone();
+    let before = info(&s);
+    assert_eq!(before.kind, filmcraft_media::MediaKind::ImageSequence);
+    s.execute("clip.sourceSettings", json!({"items": [id.0], "exposure": 1.0})).unwrap();
+    assert_eq!(s.execute("media.refreshChanged", json!({})).unwrap()["refreshed"], json!([]));
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    std::fs::write(dir.join("A001_C003_000000.dng"), frame(0.05)).unwrap();
+    assert_eq!(s.execute("media.refreshChanged", json!({})).unwrap()["refreshed"], json!([id.0]));
+    let after = info(&s);
+    assert_eq!(after.kind, filmcraft_media::MediaKind::ImageSequence, "the folder stays a clip, not a still");
+    assert_eq!((after.duration, after.frame_rate()), (before.duration, before.frame_rate()));
+    // the new first frame, the folder's other frames, still developed with the item's settings
+    for (i, want) in [(0, 0.05), (1, level(1)), (2, level(2))] {
+        let c = full_res_rgb(&s, id, i);
+        assert!((c[0] - 2.0 * want as f32).abs() < 3e-3, "frame {i}: {c:?}");
+    }
+    assert_eq!(raw_of(&s, id).unwrap().exposure, 1.0);
+}
+
 #[test]
 fn refreshed_raw_clip_reuses_the_open_source_with_its_development_settings() {
     let dir = tmp_dir("raw-refresh");
