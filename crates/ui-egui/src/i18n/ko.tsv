@@ -4092,3 +4092,7 @@
 	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE는 백그라운드에서 만드는 소리 사본에서 실내 울림을 제거합니다. 그때까지 클립은 그대로 재생됩니다.
 	Keep Main Speaker	주 화자 유지
 	Other voices faded out	다른 목소리는 페이드 아웃
+# Separate Voices (speech separation commands)
+	Separate Voices	목소리 분리
+	Speech Separation Model Status	화자 분리 모델 상태
+	Download Speech Separation Model	화자 분리 모델 다운로드

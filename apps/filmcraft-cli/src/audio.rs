@@ -1,7 +1,9 @@
 //! `audio …`: voice isolation, the one-knob voice boost and the room's echo taken out straight on
 //! a file ([`filmcraft_engine::voice_fx`]: `audio.enhanceFile`, `audio.voiceModelStatus`,
-//! `audio.downloadVoiceModel`), and speakers kept or silenced in a file
-//! ([`filmcraft_engine::keep_speakers`]: `audio.keepSpeakers`, `audio.removeSpeakers`).
+//! `audio.downloadVoiceModel`), speakers kept or silenced in a file
+//! ([`filmcraft_engine::keep_speakers`]: `audio.keepSpeakers`, `audio.removeSpeakers`), and two
+//! voices talking at once separated into a file each ([`filmcraft_engine::separate_voices`]:
+//! `audio.separateVoices`, `audio.separationModelStatus`, `audio.downloadSeparationModel`).
 
 use serde_json::{Value, json};
 
@@ -13,6 +15,7 @@ audio enhance <media file> --out <file.wav|file.m4a> [--amount 0-100] [--lufs -1
 audio isolate <media file> --out <file.wav|file.m4a> [--amount 0-100] [--lufs -16|mix|none] [--bitrate 160] [--download]
 audio dereverb <media file> --out <file.wav|file.m4a> [--isolate|--enhance] [--lufs -16|mix|none] [--bitrate 160]
 audio speakers <media file> (--out <file.wav> | --analyse) [--keep main|1,2|name | --remove 2] [--depth -60] [--overlaps keep|silence]
+audio separate <media file> [--folder <dir>] [--dereverb] [--band hybrid|masks|upsampled] [--download]
 audio model [--download]";
 
 fn model_line(st: &Value) -> String {
@@ -44,6 +47,9 @@ pub async fn run(a: &Args) {
         "--depth",
         "--overlaps",
         "--analyse",
+        "--folder",
+        "--dereverb",
+        "--band",
     ];
     if let Some(o) = a.unknown_opt(&allowed) {
         usage(format!("audio: unknown option {o}\n{USAGE}"));
@@ -51,6 +57,9 @@ pub async fn run(a: &Args) {
     let mut b = Backend::open(a);
     if what == "speakers" {
         return speakers(a, &mut b).await;
+    }
+    if what == "separate" {
+        return separate(a, &mut b).await;
     }
     let mut st = b.exec("audio.voiceModelStatus", json!({})).await.unwrap_or_else(|e| fail(format!("audio: {e}")));
     if st["installed"] != json!(true) && a.flag("--download") {
@@ -113,6 +122,50 @@ pub async fn run(a: &Args) {
             }
         }
         other => usage(format!("audio: unknown {other:?}\n{USAGE}")),
+    }
+}
+
+/// `audio separate <file>`: the file's two voices, each to a file beside it (or in `--folder`).
+/// The separation model is downloaded only with `--download`.
+async fn separate(a: &Args, b: &mut Backend) {
+    let input = a.pos(2).unwrap_or_else(|| usage(format!("audio separate: which file?\n{USAGE}")));
+    let st = b.exec("audio.separationModelStatus", json!({})).await.unwrap_or_else(|e| fail(format!("audio separate: {e}")));
+    if st["installed"] != json!(true) {
+        let what = format!(
+            "{} ({:.0} MB, {}; from {})",
+            st["name"].as_str().unwrap_or("the separation model"),
+            st["missingBytes"].as_f64().unwrap_or(0.0) / 1e6,
+            st["license"].as_str().unwrap_or(""),
+            st["source"].as_str().unwrap_or("")
+        );
+        if !a.flag("--download") {
+            fail(format!("audio separate: the separation model is not installed; add --download for {what}"));
+        }
+        diag(format_args!("audio separate: downloading {what}"));
+        b.exec("audio.downloadSeparationModel", json!({"wait": true})).await.unwrap_or_else(|e| fail(format!("audio separate: download: {e}")));
+    }
+    let mut p = json!({"path": absolute(input), "wait": true, "dereverb": a.flag("--dereverb")});
+    if let Some(f) = a.opt("--folder") {
+        p["folder"] = json!(absolute(f));
+    }
+    if let Some(band) = a.opt("--band") {
+        p["band"] = json!(band);
+    }
+    match b.exec("audio.separateVoices", p).await {
+        Ok(v) => {
+            for m in v["outcome"]["made"].as_array().into_iter().flatten() {
+                let files: Vec<&str> = m["voices"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                diag(format_args!(
+                    "audio separate: {} in {:.1} s on the {} ({} windows)",
+                    files.join(" and "),
+                    m["seconds"].as_f64().unwrap_or(0.0),
+                    if m["gpu"] == json!(true) { "GPU" } else { "CPU" },
+                    m["windows"]
+                ));
+            }
+            print(a, &v);
+        }
+        Err(e) => fail(format!("audio separate: {e}")),
     }
 }
 

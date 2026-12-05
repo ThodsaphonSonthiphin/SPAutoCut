@@ -4071,3 +4071,7 @@
 	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE menghapus gema ruangan dari salinan suara yang dibuat di latar belakang; sampai saat itu klip diputar apa adanya.
 	Keep Main Speaker	Pertahankan Pembicara Utama
 	Other voices faded out	Suara lain diredam
+# Separate Voices (speech separation commands)
+	Separate Voices	Pisahkan suara
+	Speech Separation Model Status	Status model pemisahan suara
+	Download Speech Separation Model	Unduh model pemisahan suara

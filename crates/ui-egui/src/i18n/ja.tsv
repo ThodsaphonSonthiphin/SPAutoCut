@@ -4649,3 +4649,7 @@
 	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE はバックグラウンドで作成する音声のコピーから部屋の残響を取り除きます。それまではクリップはそのまま再生されます。
 	Keep Main Speaker	主な話者を残す
 	Other voices faded out	ほかの声はフェードアウト
+# Separate Voices (speech separation commands)
+	Separate Voices	声を分離
+	Speech Separation Model Status	話者分離モデルの状態
+	Download Speech Separation Model	話者分離モデルをダウンロード

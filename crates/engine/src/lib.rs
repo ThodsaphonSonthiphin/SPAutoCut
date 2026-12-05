@@ -139,6 +139,7 @@ pub mod scene_models;
 pub mod scenes;
 pub mod scopes;
 pub mod script_commands;
+pub mod separate_voices;
 pub mod sequence_extras;
 pub mod sequence_tools;
 pub mod settings;
@@ -736,6 +737,8 @@ pub struct Session {
     pub dereverbs: dereverb::Dereverbs,
     /// Keep / Remove Speakers analyses (`audio.keepSpeakers`) written into clips when they finish.
     pub keep_speakers: keep_speakers::KeepJobs,
+    /// Separate Voices jobs (`audio.separateVoices`): what the finished ones wrote.
+    pub separations: separate_voices::Separations,
     /// Smooth Slow Motion jobs (`media.interpolate`) whose copies are attached when they finish.
     pub interpolations: interpolate::Interpolations,
     /// Remove Object jobs (`clip.removeObject`) whose copies are attached when they finish.
@@ -945,6 +948,7 @@ impl Session {
             upscales: Default::default(),
             dereverbs: Default::default(),
             keep_speakers: Default::default(),
+            separations: Default::default(),
             interpolations: Default::default(),
             removals: Default::default(),
             cutouts: Default::default(),

@@ -366,6 +366,12 @@ SUBCOMMANDS
                                 voices down by --depth dB (audio.keepSpeakers / removeSpeakers);
                                 stretches where two talk at once stay (--overlaps silence: go) and
                                 are listed; --analyse only says who speaks how long
+  audio separate <media file> [--folder <dir>] [--dereverb] [--band hybrid|masks|upsampled]
+         [--download]
+                                two people talking at once pulled apart into <name> (voice 1).wav
+                                and (voice 2).wav beside the file (audio.separateVoices;
+                                SepFormer, 113 MB, Apache-2.0, fetched only with --download);
+                                --dereverb takes a room's echo out first
   dub languages | settings [--languages hi,ta,…] [--voice clone:<name>] [--engine hi=auto]…
   dub plan [--languages hi,ta,…] [--from S] [--to S] [--source auto|narration|captions|transcript]
          [--caption-track ID] [--source-language ml] [--glossary g.json] [--title T] [--out DIR]

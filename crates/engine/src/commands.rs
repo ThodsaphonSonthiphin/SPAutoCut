@@ -4045,6 +4045,7 @@ fn build() -> Vec<CommandSpec> {
     v.extend(crate::voice_fx::commands());
     v.extend(crate::dereverb::commands());
     v.extend(crate::keep_speakers::commands());
+    v.extend(crate::separate_voices::commands());
     v.extend(crate::auto_duck::commands());
     v.extend(crate::adjustment_clip::commands());
     v.extend(crate::loudness::commands());

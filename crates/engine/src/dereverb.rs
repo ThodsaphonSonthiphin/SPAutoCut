@@ -430,7 +430,7 @@ fn make_copy(w: &Work, prog: &filmcraft_export::Progress) -> std::result::Result
 }
 
 /// A 32-bit float WAV written as it goes; the sizes go in at the end.
-struct WavOut {
+pub(crate) struct WavOut {
     file: std::io::BufWriter<std::fs::File>,
     channels: usize,
     rate: u32,
@@ -438,7 +438,7 @@ struct WavOut {
 }
 
 impl WavOut {
-    fn create(path: &Path, channels: usize, rate: u32) -> std::result::Result<WavOut, String> {
+    pub(crate) fn create(path: &Path, channels: usize, rate: u32) -> std::result::Result<WavOut, String> {
         use std::io::Write;
         let f = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut file = std::io::BufWriter::new(f);
@@ -446,7 +446,7 @@ impl WavOut {
         Ok(WavOut { file, channels, rate, frames: 0 })
     }
 
-    fn write(&mut self, planar: &[Vec<f32>]) -> std::result::Result<(), String> {
+    pub(crate) fn write(&mut self, planar: &[Vec<f32>]) -> std::result::Result<(), String> {
         use std::io::Write;
         let n = planar.iter().map(Vec::len).min().unwrap_or(0);
         let mut bytes = Vec::with_capacity(n * self.channels * 4);
@@ -461,7 +461,7 @@ impl WavOut {
         Ok(())
     }
 
-    fn finish(mut self) -> std::result::Result<(), String> {
+    pub(crate) fn finish(mut self) -> std::result::Result<(), String> {
         use std::io::{Seek, Write};
         let header = wav_header(self.frames, self.channels, self.rate);
         self.file.flush().map_err(|e| e.to_string())?;

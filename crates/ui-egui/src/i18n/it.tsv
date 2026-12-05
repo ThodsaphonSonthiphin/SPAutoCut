@@ -4097,3 +4097,7 @@
 	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE toglie l'eco della stanza da una copia del suono, creata in background; fino ad allora la clip suona così com'è.
 	Keep Main Speaker	Mantieni il parlante principale
 	Other voices faded out	Le altre voci vengono attenuate
+# Separate Voices (speech separation commands)
+	Separate Voices	Separa le voci
+	Speech Separation Model Status	Stato del modello di separazione delle voci
+	Download Speech Separation Model	Scarica il modello di separazione delle voci

@@ -4290,3 +4290,7 @@
 	WPE takes the room's echo out of a copy of the sound, made in the background; the clip plays as it is until then.	WPE 会从后台生成的声音副本中去除房间回声；在此之前剪辑按原样播放。
 	Keep Main Speaker	保留主要说话人
 	Other voices faded out	其他声音淡出
+# Separate Voices (speech separation commands)
+	Separate Voices	分离人声
+	Speech Separation Model Status	语音分离模型状态
+	Download Speech Separation Model	下载语音分离模型
