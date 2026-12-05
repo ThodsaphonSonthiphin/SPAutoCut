@@ -101,11 +101,17 @@ that never pass are listed in the manifest (`checks.unclear`).
    for narration or voice-over silenced; tracks of Dialogue clips (speech baked in with the
    room) run through voice isolation (DeepFilterNet 3, offline) and the voice subtracted
    (`dialogue: remove`, the default when the model is installed), or muted (`mute`, and when it
-   is not), or kept (`keep`).
+   is not), or kept (`keep`). Narration clips are only ever silenced, never run through voice
+   isolation: on a track with a plain name, the track counts as dialogue only for its other
+   clips.
 6. **Mix and files.** The voice track is set as loud as the original speech was, laid over the
    bed, and the whole matched to the original mix's integrated loudness with a −1 dBTP
    limiter, exactly the range's length in samples. The subtitles follow where each line was
    placed.
+   - When the voice's own files are missing (an old project restored without its narration),
+     the original mix measures as the bed alone. The pack says how many voice clips have no
+     file (`bed.voiceFilesMissing`) and mixes to `loudness` (CLI `--loudness`), which should be
+     the published video's; without it, to −14 LUFS. `bed.targetLufs` records the level used.
 
 ## Limits
 
