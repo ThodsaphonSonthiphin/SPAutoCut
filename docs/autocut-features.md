@@ -230,8 +230,17 @@ asset licensing. Generated tracks carry beat maps, so cuts and transitions land 
   `audio dereverb`); best on a phone's two microphones and before Voice Isolation.
 - **Keep speakers** (`speech::keep`): `audio.keepSpeakers` / `audio.removeSpeakers` fade the other
   voices down from who speaks when (transcript labels, ECAPA or a cepstral stand-in), Essential
-  Sound ▸ Keep Main Speaker, CLI `audio speakers`; stretches where two talk at once are reported,
-  not separated (a separation model is the next step, waiting for the user's OK).
+  Sound ▸ Keep Main Speaker, CLI `audio speakers`; in clips, stretches where two talk at once are
+  reported; on a file (`path`, `out`) the kept voice is separated through them when the
+  separation model is installed (`overlaps: "separate"`, the default; +1–6 dB SI-SDR on synthetic
+  conversations, +8–13 dB when the turns and overlaps are known exactly).
+- **Separate voices** (`speech::sepformer`, `speech::separate`): SepFormer (SpeechBrain,
+  Libri2Mix; Apache-2.0, 113 MB, consent-gated) on candle, Metal first (real-time factor 0.18;
+  CPU 1.06) — `audio.separateVoices` writes "<name> (voice 1).wav" and "(voice 2).wav" beside the
+  media (never over a file; `dereverb` first in rooms; `band` hybrid, masks or upsampled for the
+  sound above the model's 4 kHz band), `audio.separationModelStatus`, `audio.downloadSeparationModel`,
+  CLI `audio separate`, MCP `separate_voices`. 16–25 dB better than the mixture on distinct
+  synthetic voices; two near-identical voices barely come apart.
 - **Dub packs** ([dubbing.md](dubbing.md)): the cloned voice reading a video's voice-over in up to 40
   languages for YouTube's multi-language audio (`dub.*`, File ▸ Export ▸ Dub Pack…).
 - Malayalam script tools: `script.lintMalayalam`, `autocut.malayalamScript`;

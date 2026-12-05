@@ -556,7 +556,7 @@ pub fn kept_signal(
 /// gaps under 0.2 s are closed and stretches under 0.3 s dropped. 16 kHz sample ranges. Measured
 /// on two synthetic voices taking turns (crate README): 95–98 % of the overlapped speech found,
 /// 46–65 % of what it marks overlapped (the rest one voice leaking into the other output), where
-/// the embeddings found a fifth or less.
+/// the embeddings found a quarter or less.
 pub fn overlaps_by_separation(audio: &[f32], sep: &dyn crate::separate::Separator, within_db: f32) -> Result<Vec<Range<usize>>, SpeechError> {
     let rate = sep.rate();
     if audio.is_empty() || rate == 0 {

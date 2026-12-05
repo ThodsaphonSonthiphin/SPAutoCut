@@ -14,9 +14,16 @@ model handling: [docs/transcripts.md](../../docs/transcripts.md).
 - `understand`: segments, pauses, fillers (English and Malayalam), hesitations and retakes of a
   talking clip (`media.understandSpeech`).
 - `keep`: keep or silence chosen speakers from who speaks when, with where two talk at once
-  (`audio.keepSpeakers`, `audio.removeSpeakers`; "Keeping speakers" below).
+  (`audio.keepSpeakers`, `audio.removeSpeakers`; "Keeping speakers" below), and the kept voice
+  separated through those stretches ("Keeping speakers through overlaps").
+- `separate`, `sepformer` (feature `separation`): two voices talking at once pulled apart —
+  SepFormer on candle, windows for long audio, the full-band voices from its 8 kHz ones
+  (`audio.separateVoices`; "Separating overlapping speech" below). Limits: the model hears 8 kHz
+  and was trained on clean read speech (Libri2Mix), so it does best on two distinct voices in a
+  quiet room; take a room's echo out first (WPE, `dereverb: true`); near-identical voices barely
+  come apart, and which file holds whom is the model's choice, not a speaker label.
 
-Both features are off by default and are never enabled for wasm (`cargo xtask wasm` checks the
+The features are off by default and are never enabled for wasm (`cargo xtask wasm` checks the
 crate without them).
 
 - `Transcriber::hear`: the words of a clip as plain text in one language, no word times — what
@@ -284,6 +291,63 @@ The network's own low band beats masking the mixture there (it is not limited to
 bin), and the masked high band gives back what upsampling cannot (Kokoro's voices carry a lot
 above 4 kHz, which caps the upsampled voices at 10–15 dB). Hybrid is the default of
 `audio.separateVoices`; masks is the choice when the two files must add up to the sound.
+
+### Keeping speakers through overlaps (2026-12-05)
+
+With SepFormer installed, keeping speakers no longer has to keep or lose both voices where two
+talk at once:
+
+- **Where** (`keep::overlaps_by_separation`): the network separates the whole recording (default
+  windows) and the 20 ms frames where the quieter of its two voices comes within 15 dB of the
+  louder, above the speech floor, are taken as both talking (gaps under 0.2 s closed, stretches
+  under 0.3 s dropped). It finds nearly all of the overlapped speech where the embedding finder
+  (`keep::overlaps`) finds a quarter or less; what it marks besides is mostly one voice leaking into
+  the other output, which costs little (below).
+- **Who** (`keep::separate_overlaps`): each overlap, with 2 s either side (6 s at least), is
+  separated again on its own; each of the two voices is embedded (ECAPA, else the cepstral
+  stand-in) over the overlap and compared with the kept speakers' and the others' centres (up to
+  12 windows of 1.5 s from their longest turns, outside the overlaps), all band-limited to the
+  network's 4 kHz so the comparison is fair; the voice more like the kept speakers than the other
+  voice is (by at least `keep::MIN_MARGIN`, 0.1) is kept.
+- **The sound** (`keep::kept_signal`): the gain keyframes as before, and over each overlap the
+  kept voice in place of the mixture (made full band by the hybrid method, under the same gain),
+  crossfaded over the fade inside the overlap's edges.
+
+`audio.keepSpeakers` / `audio.removeSpeakers` with `path` and `out` do this by default
+(`overlaps: "separate"`; the overlaps of both finders together; `overlapMethod` and `separated`
+in the result say what happened); without the model, or with `overlaps: "keep"`, both voices
+stay as before. **Clips are unchanged**: a clip plays its own sound through the Keep Speakers
+effect's gain, and playing a separated voice in its overlaps needs a copy of the sound mixed in at
+the source, as Remove Room Echo does; that is the next step.
+
+**Measured** with `examples/speakers_lab.rs` (features `whisper,separation`) on the mixes of
+"Keeping speakers": two Kokoro voices reading different texts, cut at their pauses into
+alternating turns, 30 % of the changes overlapping by 0.5–1.5 s. SI-SDR of the result against the
+kept voice alone; "found" overlaps are what each finder reports, "true" the frames where both
+voices are active:
+
+| Mix (both at once) | Labels | Keep | Turns only | + embedding finder's overlaps separated | + the network's overlaps | + true overlaps |
+|---|---|---|---|---|---|---|
+| heart + michael, 69 s (6.3 s) | ECAPA (7.6 % error) | main | 1.9 → 6.2 dB | 6.7 dB (11 % found) | **8.4 dB** (95 % found, 65 % precise) | 10.5 dB |
+| | | B | −1.9 → 3.9 dB | 4.2 dB | 5.0 dB | 8.2 dB |
+| | cepstral (5.6 %) | main (B) | −1.9 → 3.3 dB | 3.3 dB (none found) | **6.2 dB** | 7.0 dB |
+| | the true turns | A | 1.9 → 8.2 dB | | | **16.9 dB** |
+| | | B | −1.9 → 5.1 dB | | | **12.7 dB** |
+| sarah + puck, 62 s (3.1 s) | ECAPA (4.1 %) | main | 1.9 → 7.7 dB | 8.3 dB (24 % found) | **12.0 dB** (98 % found, 46 % precise) | 17.9 dB |
+| | cepstral (4.1 %) | main | 1.9 → 7.0 dB | 7.0 dB (none found) | **12.6 dB** | 17.9 dB |
+| | the true turns | A | −1.9 → 5.3 dB | | | **16.1 dB** |
+| | | B | 1.9 → 11.9 dB | | | **25.3 dB** |
+
+With the true turns, separating the overlaps adds 8–13 dB: the other voice is gone from them, not
+just left at its level. With the labels as found, the network's overlap finder adds 1–6 dB over
+turns alone, a quarter to three quarters (about half) of what the true overlaps give; the rest is
+lost to the labels slipping around the overlaps and to its false marks, where a voice alone is
+split and put back. The choice of voice was clear in every true overlap (margins 0.43–2.6); in
+the network's extra marks it was sometimes close to a guess (0.0–0.15), and below 0.1 the
+stretch is left as it is. The separation pass costs a real-time factor of about 0.18 on Metal on
+top of the analysis. Two near-identical voices (the female pairs of the port's measurements)
+separate poorly, and ECAPA merged heart and sarah into one speaker ("Keeping speakers"), so then
+nothing is kept or separated.
 
 ## Whisper large-v3-turbo (2026-10-22)
 

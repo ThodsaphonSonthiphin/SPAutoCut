@@ -236,9 +236,10 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
 ## G12. AI features
 
 - **Missing:** Generative Extend (needs a large video model; not reachable locally), media-intelligence search, caption translation, Auto Reframe beyond heuristics,
-  auto colour, Auto-Tag Audio Types, separating speakers who talk at the same time (needs a
-  model: SepFormer on Libri2Mix, Apache-2.0, ~113 MB, is the candidate, waiting for the user's OK;
-  [speech README](../crates/speech/README.md#keeping-speakers-2026-12-05)), WPE on the GPU.
+  auto colour, Auto-Tag Audio Types, keeping one voice through an overlap in clips (files do;
+  clips need a separated copy mixed in at the source, as Remove Room Echo's), separation at 16 kHz
+  and of noisy, echoing rooms (the model is 8 kHz, trained on clean read speech), WPE on the
+  GPU.
 - **Have:** local Whisper transcription (off in releases, G19), Kokoro-82M text-to-speech
   narration (#278), scene edit detection, colour match, automatic privacy blur (Clip ▸ Auto
   Redact Faces and Plates…: YuNet / LPD-YuNet on candle, tracked masks, robots and screens told
@@ -264,7 +265,13 @@ platforms** G4, G9, G17; **performance** G16; **ecosystem** G11; **measurement**
   [audio-dsp README](../crates/audio-dsp/README.md#de-reverberation-wpe-wpe)), and keeping or
   silencing speakers from who speaks when (`audio.keepSpeakers` / `audio.removeSpeakers`,
   Essential Sound ▸ Keep Main Speaker, `filmcraft-cli audio speakers`: a Keep Speakers effect's
-  level keyframed down over the other voices; overlapped stretches reported, not separated).
+  level keyframed down over the other voices; overlapped stretches reported in clips, and in a
+  file the kept voice separated through them), and separating two people who talk at once
+  (`audio.separateVoices`, `filmcraft-cli audio separate`, MCP `separate_voices`: SepFormer on
+  Libri2Mix, Apache-2.0, 113 MB, on candle with Metal, downloaded on consent; 16–25 dB SI-SNR
+  improvement on distinct synthetic voices, little on near-identical ones; each voice to a file
+  beside the media, the sound above its 4 kHz band (it hears 8 kHz audio) shared out by masks;
+  [speech README](../crates/speech/README.md#separating-overlapping-speech-the-port-measured-2026-12-05)).
 - **AI limits:** Object Mask follows a thing at 0.17–0.2 s a frame, keeps no outline where the thing is mostly hidden and stops when it is gone for 1.5 s;
   things touching something of their colour may take it with them. Remove Object leaves shadows
   the mask does not cover, and where nothing shows what is behind the thing it paints a soft guess
