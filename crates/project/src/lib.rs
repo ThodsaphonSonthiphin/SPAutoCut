@@ -186,6 +186,10 @@ impl Label {
     }
 }
 
+/// Item metadata key of a Project panel Freeform stack: the decimal id of the stack's first item
+/// (a native project import gives it the item's new id).
+pub const FREEFORM_STACK: &str = "Freeform Stack";
+
 /// Where an item's pixels/samples come from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum MediaRef {

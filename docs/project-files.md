@@ -42,6 +42,27 @@ writing them is `crates/format` (`filmcraft-format`); the engine's `file.*` comm
   and with it the real picture size; a file that merely comes back at its old path does not
   change it. `null` anywhere else is a damaged file.
 
+### Reuse work from another project
+
+Choose **File ▸ Import…** and select a `.fcproj`, or import it from the Media Browser. Its bins
+and items appear in the current Project panel bin. Open an imported sequence from that panel to
+edit its tracks, effects, transitions, keyframes and graphics. The current project's name,
+settings, notes, taste profile and open tabs stay as they are. Each imported project is one undo
+step. Transcripts, narrations, source graphics, search bins, LUTs, and AutoCut's speech and scene
+analyses and motion tracks come along, re-keyed to their new ids.
+
+Media and proxy paths are read relative to the imported project's own file (a project and the
+media beside it can be imported from anywhere), and the original files are used in place. Missing
+originals and proxies are listed under File ▸ Link Media…. The imported project file and its media
+are left untouched. When the current project is saved, those paths are stored relative to its own
+file where they can be.
+
+Use `file.import {paths: ["source.fcproj"], bin?}` through automation or
+`filmcraft-cli --project destination.fcproj --save import source.fcproj` from the shell. The
+result lists new timeline ids in `sequences`; each native-project entry under `documents` has
+`path`, `items`, `sequences` and `missingMedia`. Media Browser drags (`mediaBrowser.import
+includeProjects:false`) and Paste leave project files out.
+
 ### Schema history
 
 | Version | Since | Shape |
@@ -447,7 +468,7 @@ Create Proxies dialog ids: `proxies.preset.<id>`, `proxies.destination`, `proxie
 ### Ingest settings
 
 `project.ingestSettings {enabled, action: copy|transcode|createProxies|copyAndCreateProxies,
-destination?, preset?}` (Project Settings ▸ Ingest) acts on every `file.import`:
+destination?, preset?}` (Project Settings ▸ Ingest) acts on media files directly imported with `file.import`:
 
 - **copy** copies the file to the destination (default `<media folder>/Ingested Media`), checks the
   copy's fingerprint against the original, and then uses the copy;

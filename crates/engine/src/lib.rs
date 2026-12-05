@@ -110,6 +110,7 @@ pub mod pillars;
 pub mod presets;
 pub mod previews;
 pub mod privacy_check;
+mod project_import;
 pub mod project_manager;
 pub mod project_panel;
 pub mod project_tools;
@@ -1506,6 +1507,7 @@ impl Session {
         self.history.merge_key = None;
         self.history.record("undo", &label);
         let cur = std::mem::replace(&mut self.project, prev);
+        self.fix_media_after_history_change(&cur);
         self.history.redo.push((label.clone(), cur));
         self.fix_state();
         self.bump();
@@ -1517,10 +1519,29 @@ impl Session {
         self.history.merge_key = None;
         self.history.record("redo", &label);
         let cur = std::mem::replace(&mut self.project, next);
+        self.fix_media_after_history_change(&cur);
         self.history.undo.push((label.clone(), cur));
         self.fix_state();
         self.bump();
         Some(label)
+    }
+
+    /// Undo and redo can take media items away (an import undone) or bring them back. Forget the
+    /// opened sources of items that are gone, since a later import can reuse their ids, and
+    /// rescan missing media so File ▸ Link Media… lists what the project holds now (upstream
+    /// #4281). AutoCut's history keeps no command origin, so this runs whenever the set of media
+    /// items changed.
+    fn fix_media_after_history_change(&mut self, previous: &Project) {
+        let gone: Vec<ItemId> =
+            previous.items.iter().filter(|(id, it)| it.as_media().is_some() && !self.project.items.contains_key(id)).map(|(id, _)| *id).collect();
+        let came = self.project.items.iter().any(|(id, it)| it.as_media().is_some() && !previous.items.contains_key(id));
+        if gone.is_empty() && !came {
+            return;
+        }
+        for id in gone {
+            self.media.remove(id);
+        }
+        relink::refresh(self);
     }
 
     /// Drop dangling references after undo/redo/delete.

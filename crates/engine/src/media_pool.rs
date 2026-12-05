@@ -306,6 +306,11 @@ impl MediaPool {
         }
     }
 
+    /// Whether `path` is a stored path of a loaded document ([`Self::add_stored`]).
+    pub(crate) fn has_stored_path(&self, path: &str) -> bool {
+        self.stored.read().unwrap_or_else(|e| e.into_inner()).contains_key(path)
+    }
+
     /// Forget the stored paths (a new project).
     pub fn clear_stored(&self) {
         self.stored.write().unwrap_or_else(|e| e.into_inner()).clear();

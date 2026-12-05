@@ -436,16 +436,19 @@ struct Folder {
 }
 
 /// The files the browser shows in `dir` and its sub-folders, as a tree; `None` when the tree
-/// holds none (or `budget` folders were walked already).
-fn walk_folder(services: &dyn Services, dir: &str, depth: usize, budget: &mut usize) -> Option<Folder> {
+/// holds none (or `budget` folders were walked already). `include_projects: false` leaves
+/// FilmCraft project files out (a drag carries media clips).
+fn walk_folder(services: &dyn Services, dir: &str, depth: usize, budget: &mut usize, include_projects: bool) -> Option<Folder> {
     *budget = budget.checked_sub(1)?;
     let entries = list(services, dir, "all").ok()?;
     let mut folder = Folder { name: base_name(dir), files: Vec::new(), subs: Vec::new() };
     for e in entries {
         if !e.is_dir {
-            folder.files.push(e.path);
+            if include_projects || !crate::project_import::is_project_file(&e.path) {
+                folder.files.push(e.path);
+            }
         } else if depth < FOLDER_IMPORT_MAX_DEPTH
-            && let Some(sub) = walk_folder(services, &e.path, depth + 1, budget)
+            && let Some(sub) = walk_folder(services, &e.path, depth + 1, budget, include_projects)
         {
             folder.subs.push(sub);
         }
@@ -499,7 +502,8 @@ fn import_folder(s: &mut Session, folder: &Folder, parent: Option<u64>, out: &mu
 /// `mediaBrowser.import {paths?, bin?, imageSequence?}`: imports files. A folder becomes a bin
 /// named after it (in `bin`) holding its files, and each sub-folder a bin inside that, as in
 /// Premiere; the result then also lists the new `bins`. Import as Image Sequence takes the first
-/// file instead.
+/// file instead. A FilmCraft project merges into the open one; `includeProjects: false` (drags,
+/// which carry media clips) leaves project files out.
 fn import(s: &mut Session, p: &Value) -> Result<Value> {
     let paths = paths_p(s, p);
     if paths.is_empty() {
@@ -507,6 +511,8 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let seq = bool_p(p, "imageSequence").unwrap_or(s.prefs.media_browser.import_as_image_sequence);
     let bin = u64_p(p, "bin");
+    let include_projects = bool_p(p, "includeProjects").unwrap_or(true);
+    let keep = |path: &str| include_projects || !crate::project_import::is_project_file(path);
     let mut files = Vec::new();
     let mut folders = Vec::new();
     let mut empty = Vec::new();
@@ -514,15 +520,17 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     for path in paths {
         let is_dir = matches!(s.services.list_entries(&path), Some(Ok(_))) && kind_of(&path).is_none();
         if !is_dir {
-            files.push(path);
+            if keep(&path) {
+                files.push(path);
+            }
         } else if seq {
             // an image sequence: the folder's frames
             match list(&*s.services, &path, "all") {
-                Ok(entries) => files.extend(entries.into_iter().filter(|e| !e.is_dir).map(|e| e.path)),
+                Ok(entries) => files.extend(entries.into_iter().filter(|e| !e.is_dir && keep(&e.path)).map(|e| e.path)),
                 Err(_) => files.push(path),
             }
         } else {
-            match walk_folder(&*s.services, &path, 0, &mut budget) {
+            match walk_folder(&*s.services, &path, 0, &mut budget, include_projects) {
                 Some(f) => folders.push(f),
                 None => empty.push(path),
             }
@@ -702,7 +710,7 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             r#"{"fileTypes":"all|video|audio|image|project|caption|<ext>"?,"view":"list|thumbnails"?,"columns":[str]?,"importAsImageSequence":bool?,"hoverScrub":bool?,"thumbnailSize":f32?}"#,
             settings,
         ),
-        c("mediaBrowser.import", "Import", r#"{"paths":[str]?,"bin":binId?,"imageSequence":bool?}"#, import),
+        c("mediaBrowser.import", "Import", r#"{"paths":[str]?,"bin":binId?,"imageSequence":bool?,"includeProjects":bool=true}"#, import),
         CommandSpec {
             id: "mediaBrowser.openInSource",
             label: "Open In Source Monitor",

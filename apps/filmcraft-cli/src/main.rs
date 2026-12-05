@@ -109,7 +109,7 @@ SUBCOMMANDS
                                 AutoCut QA report (or --qa-report), with secrets and the home folder
                                 taken out; capped at 8 MiB. Default folder: <data dir>/Feedback/…
                                 With --bridge, the running app's bundle (its playback and GPU too)
-  import <file>...              import media into the project
+  import <file>...              import media or FilmCraft projects into the current project
   export <out> [--preset name] [--format f] [--range r] [--start s --end s] [--settings json]
          [--gpu-rendering auto|off]
          [--scale f] [--quality 0-100] [--no-audio] [--queue] [--allow-offline]

@@ -1641,6 +1641,18 @@ fn build() -> Vec<CommandSpec> {
             let detect = !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
             let mut reused: Vec<u64> = Vec::new();
             for path in paths {
+                // A project file merges into this one (its bins, items and sequences), even when
+                // image sequences or reuse are asked for (upstream #4281).
+                if crate::project_import::is_project_file(&path) {
+                    match crate::project_import::import(s, &path, bin) {
+                        Ok(r) => {
+                            sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
+                            reports.push(r);
+                        }
+                        Err(e) => errors.push(e.to_string()),
+                    }
+                    continue;
+                }
                 if reuse
                     && !as_sequence
                     && let Some(id) = already_imported(s, &path)
