@@ -25,6 +25,9 @@
 //!   shift, a question's rise, emphasis) and expressiveness features (F0 range and movement,
 //!   energy variation, syllable rate, voiced fraction, final contour).
 //! * [`sync`] — offset between two recordings of one event (GCC-PHAT, sample-accurate).
+//! * [`wpe`] — de-reverberation by weighted prediction error (delayed linear prediction per
+//!   STFT bin, iteratively re-estimated power; mono and multi-channel, in blocks for long audio);
+//!   [`room`] makes image-method room impulse responses to measure it with.
 //! * [`resample`] — streaming, block-invariant rate conversion for playback on a device at another rate.
 //! * [`stretch`] — time stretch that keeps pitch (WSOLA, renderable from any position): Speed/Duration's
 //!   Maintain Audio Pitch.
@@ -59,12 +62,14 @@ pub mod oversample;
 pub mod prosody;
 pub mod remix;
 pub mod resample;
+pub mod room;
 pub mod sfx;
 mod smooth;
 pub mod stretch;
 pub mod structure;
 pub mod sync;
 pub mod synth;
+pub mod wpe;
 
 pub use effects::{Category, EffectInfo, create_effect, effect_info, effects};
 pub use loudness::{LoudnessMeter, normalize_gain_db};
