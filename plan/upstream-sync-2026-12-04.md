@@ -180,3 +180,70 @@ settings are v18), so project files are not exchanged by schema number.
   translated by agents and want a native read.
 - Source Settings was tested on synthetic DNG and MXF files only.
 - With Reduce Noise on, the Source Settings dialog can't show a file's as-shot temperature and tint.
+
+## Follow-up, 5 December
+
+### Upstream triage, `98d72eb35..d69e50cb1`
+
+39 non-merge commits. The next upstream review starts at `d69e50cb1`.
+
+| Commit | What | Port / skip |
+|---|---|---|
+| `5eced3b36` | Playback: the wait for the first frames after Play is a setting (#3705) | Ported, AV260 |
+| `dfc0035ae` | Decoded-frame (GOP) budget scales with the host's RAM (#1181) | Ported, AV261 (macOS added) |
+| `eb951529f`, `56c746284`, `489264140`, `d7a701c48`, `dd57fd6f2` | Import FilmCraft projects into the current project (#4281) | Ported, AV262 |
+| `0a3ce70d4` | Restore the Lined Script workspace (#2726) | Reconciled, AV263 |
+| `291b9c920` | Settings OK writes the preferences again after a failed save (#5460) | Ported (the plain bug fix), AV264 |
+| `e956fde67` | Duplicate and Simplify Sequence give the copy its own ids | Already in the fork (AV222, `5842848bd`) |
+| `01973914c` | Pin the craft suite's surfaces to the app's palette (#5395) | Skipped: it themes upstream's craft-ui framework (`RootEnv`, `craft_theme`), which draws upstream's dock. The fork draws its own dock and uses craft-ui only for docking layout logic, and its in-process EffectCraft is render-only (no craft-ui or craft-theme) |
+| `7fb92b9ae` | candle 0.11.1 | Skipped: comes after the voice lane's candle work |
+| `ac8cafcb0`, `cf6dfaedc`, `2387c3e8a`, `a2e65e692`, `aaa5d3d3f`, `09163570d`, `f4c8b34f9` | ArtCraft Launcher agent switch and Settings ▸ AI Integrations (#5460) | Skipped: upstream-product specific; the fork has no AI Integrations page |
+| `74296bbaf`, `f8bd5465d`, `08a7a89be`, `d8a36d49e`, `c8b85ce84`, `96923925c`, `515019b54`, `150837461`, `a5a59cc71`, `7795b5820`, `4edefde18`, `0f46e87cf`, `44803bcf1`, `0204f5bbb` | NVENC AV1 export, CQP/VBR multipass rate control, lookahead, their docs and tests | Skipped: Windows/Linux NVIDIA only |
+| `dd36226c1`, `9063575b5` | i18n for those rate-control and AV1 strings (bs, cs, pl, sv, tr) | Skipped with them |
+| `daffa2385`, `3020020e0`, `7ef9173bb`, `a8d8cbd41` | FreeBSD packaging docs, nightly signing fixture, Windows UI test stack docs, contributors | Skipped: packaging, CI, docs, contributors |
+
+### Results
+
+Ported on 5 December 2026 in the upkeep lane, from `5842848bd`.
+
+| Commit | Port | Source |
+|---|---|---|
+| `166107146` AV260 | Settings ▸ Playback ▸ Wait for playback frames (0.1–2 s, 0.5 s default) | `5eced3b36` |
+| `1baeaa66c` AV261 | Decoded-frame budget 1 / 1.5 / 2.5 GiB by RAM; macOS asks `sysctl hw.memsize` (no FFI) | `dfc0035ae` |
+| `aadaf991c` AV262 | File ▸ Import of a `.fcproj` merges it; its relative media paths resolve against its own file | `eb951529f`, `56c746284`, `489264140`, `d7a701c48`, `dd57fd6f2` |
+| `696a51fc9` AV263 | The built-in workspace is named Lined Script (`window.workspace.linedscript`); AutoCut's `Script` files migrate | `0a3ce70d4` |
+| `3c8118e34` AV264 | Settings OK retries a failed save | `291b9c920` (without AI Integrations) |
+| `ad9756aa3` AV265 | 7.1 sources fold to 5.1 (side and back pairs at −3 dB into Ls/Rs) | the fork's own (after AV205) |
+| `580c50e43` AV266 | FCP7 XML: a nested sequence cut off at the depth limit and imported higher up is used by its clips | the fork's own (FCP7 counterpart of AV210) |
+| `238edae33` AV267 | Caption track style preset strings in the 12 catalogs | the fork's own (after AV200) |
+| `58be4dc15` AV268 | A refreshed CinemaDNG folder (image sequence) stays a sequence | the fork's own (after AV213) |
+| `bb31d1102` AV269 | Reduce Noise passes the camera raw info on (Source Settings shows as-shot white) | the fork's own (after AV213) |
+
+Unused ids: AV271–AV274 (AV270 is this record's commit).
+
+The lane gate (`cargo xtask ci --changed --base 5842848bd`, then `layers` and `assets`) passed on
+the final tree; the full `cargo xtask ci` was not run.
+
+### Behaviour changes
+
+- Settings ▸ Playback has *Wait for playback frames* (0.5 s as before; 0.1 s starts Play sooner,
+  dropping frames that are not ready).
+- On a Mac with 16 GB the decoded-frame cache may hold 1.5 GiB, from 32 GB 2.5 GiB (was 1 GiB);
+  `perf.stats cacheBudgetMB` reports the budget in use.
+- File ▸ Import, the Media Browser and `file.import` take `.fcproj` files and merge them (one undo
+  step); Paste and Media Browser drags leave project files out. Undo and redo of any change that
+  adds or removes media items rescan missing media.
+- The built-in workspace's name is Lined Script and its menu command `window.workspace.linedscript`
+  (`window.workspace.script` still switches to it). A workspaces file from before keeps its
+  saved Script changes under the new name; a custom workspace saved as Lined Script becomes
+  *Lined Script (custom)*.
+- 7.1 sources on 5.1 tracks, on stereo tracks and in the Source Monitor fold down instead of
+  dropping the side pair (5.1 tracks) or everything but L/R (stereo tracks, Source Monitor).
+  Correlated full-scale side and back content folds to +3 dB in the floating-point mix (not clamped).
+- FCP7 XML imports can hold nested chains deeper than 64 where the document itself imports the
+  deeper sequence higher up.
+
+### Uncertain
+
+- The 12 catalogs' new strings (playback wait, project import, caption presets) were translated
+  by an agent and want a native read.
