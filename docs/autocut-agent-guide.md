@@ -238,7 +238,8 @@ class FC:
 | clean up a voice recording file | `audio enhance` / `audio isolate` | DeepFilterNet with `--download`, else DSP |
 | "this video in Hindi / Spanish / all our languages", "dub it" | `dub plan`, review, then `dub make` (MCP `dub_pack`) | the user's cloned voice in each language, with subtitles and translated titles; works on older projects ([§9 Dub packs](#dub-packs-the-video-in-other-languages)) |
 | "take the room echo out" | `audio dereverb` / `exec audio.dereverb {clips}` / MCP `remove_room_echo` | WPE; a copy beside the media, never over it (§6.9) |
-| "keep only my voice", "fade the other person out" | `audio speakers` / `exec audio.keepSpeakers {clips}` / MCP `keep_speakers` | voices talking at once are kept or silenced together, not separated yet (§6.9) |
+| "keep only my voice", "fade the other person out" | `audio speakers` / `exec audio.keepSpeakers {clips}` / MCP `keep_speakers` | on a file the kept voice is separated through overlaps once the separation model is installed; in clips overlaps are kept or silenced whole (§6.9) |
+| "pull the two voices apart", "separate the speakers" | `audio separate <file>` / `exec audio.separateVoices {clips}` / MCP `separate_voices` | SepFormer: one file per voice beside the media (§6.9) |
 | "is this recording good enough for a new voice?" | `voice check-seed <recording> --script builtin`, then `voice seed` | go or no-go with a fix per problem (§10) |
 | "the clips of X" from the whole library (birthday cake, a beach day, the red car) | `photos pick --meaning "X"` | FrameAtlas finds them by meaning, the picker ticks exactly those (§4) |
 | a RAEA composition brought in as an editable edit | `exec composition.import {source, output, place?, wait: true}` | its footage and sounds become real clips, each drawn layer a clip of its own ([raea-workflow.md](raea-workflow.md)) |
@@ -959,10 +960,20 @@ tts.create {text, voice: "clone:mohesh-natural", language: "en-US"|"ml-IN", deli
 - **One speaker:** `audio.keepSpeakers {clips, speakers: "main" (or a number, a name or a list),
   depth: -60, overlaps: "keep" (or "silence"), wait: true}` keyframes a Keep Speakers effect's
   level from who speaks when; `audio.removeSpeakers` works the other way round, and
-  `analyse: true` only says who speaks how long. Stretches where two people talk at once are
-  listed in the answer and kept (or silenced) whole: pulling two voices apart needs a
-  separation model that is not in the app yet. For a file: `filmcraft-cli audio speakers f.mp4
-  --out f.wav [--keep main]`.
+  `analyse: true` only says who speaks how long. In clips, stretches where two people talk at
+  once are listed in the answer and kept (or silenced) whole. On a file (`path`, `out`; CLI
+  `filmcraft-cli audio speakers f.mp4 --out f.wav [--keep main]`) the kept voice is separated
+  through them once the separation model is installed (`overlaps: "separate"`, the default).
+- **Two voices apart:** `audio.separateVoices {clips (or path), folder?, dereverb?, band?,
+  wait: true}` (SepFormer) writes "<name> (voice 1).wav" and "(voice 2).wav" beside the media,
+  never over a file; which file holds which person is the model's choice, so listen before
+  using one. CLI `filmcraft-cli audio separate f.mp4 [--dereverb]`; MCP `separate_voices`.
+  - The model (113 MB, Apache-2.0) is not installed until the user agrees:
+    `audio.separationModelStatus`, then `audio.downloadSeparationModel` (CLI `--download`).
+  - It hears 8 kHz speech and was trained on clean read speech: distinct voices come apart well
+    (about 16–25 dB), near-identical ones barely. In an echoey room use `dereverb: true`.
+  - Two voices, up to 30 minutes of a file at once; it runs under the GPU lock (Metal, about
+    0.2× real time).
 
 ### 6.10 Save
 
