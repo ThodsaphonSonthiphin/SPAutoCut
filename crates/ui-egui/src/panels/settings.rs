@@ -51,6 +51,28 @@ pub struct SettingsDraft {
     /// Result of the last Label Color Presets button, or its error.
     #[serde(default)]
     pub preset_message: String,
+    /// The last OK's save failed: the session already holds those values, so the next OK writes the
+    /// preferences again even when the draft no longer differs from them.
+    #[serde(default)]
+    pub save_pending: bool,
+}
+
+/// OK: the draft's changes saved. A save that fails after the session took the values
+/// (`Session::set_prefs` sets them, then writes the file) is tried again by the next OK, which
+/// would otherwise find no difference and close with the change missing on disk (upstream
+/// 291b9c920).
+fn save(app: &mut FilmcraftApp, d: &mut SettingsDraft) -> Result<(), String> {
+    let mut changes = Map::new();
+    diff("", &app.session.prefs.to_value(), &d.values, &mut changes);
+    let saved = if !changes.is_empty() {
+        app.session.execute("prefs.set", json!({ "values": changes })).map(drop).map_err(|e| e.to_string())
+    } else if d.save_pending {
+        app.session.set_prefs(app.session.prefs.clone()).map_err(|e| format!("saving preferences: {e}"))
+    } else {
+        Ok(())
+    };
+    d.save_pending = saved.is_err();
+    saved
 }
 
 /// Open the dialog on a category page.
@@ -929,14 +951,12 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
         ui.add_space(14.0);
     });
     if apply {
-        let mut changes = Map::new();
-        diff("", &app.session.prefs.to_value(), &d.values, &mut changes);
-        match if changes.is_empty() { Ok(Value::Null) } else { app.session.execute("prefs.set", json!({ "values": changes })) } {
-            Ok(_) => {
+        match save(app, &mut d) {
+            Ok(()) => {
                 close = true;
                 app.apply_prefs(ctx);
             }
-            Err(e) => d.message = e.to_string(),
+            Err(e) => d.message = e,
         }
     }
     // (the modal's own close also fires on Escape: not while a drag is being cancelled)
@@ -953,6 +973,28 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
 mod tests {
     use super::*;
     use crate::theme::ThemeKind;
+
+    /// A save that failed after the session took the values is tried again by the next OK, instead
+    /// of the dialog closing with the change missing from the preferences file.
+    #[test]
+    fn ok_after_a_failed_save_writes_the_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("preferences.json");
+        // the file's place is taken by a folder: the first save fails
+        std::fs::create_dir(&file).unwrap();
+        let mut session = filmcraft_engine::Session::default();
+        session.prefs_path = Some(file.clone());
+        let mut app = FilmcraftApp::new(session);
+        open(&mut app, "autoSave").unwrap();
+        let mut d = app.ui.settings.take().unwrap();
+        put(&mut d.values, "autoSave.maxVersions", json!(7));
+        assert!(save(&mut app, &mut d).is_err());
+        assert!(d.save_pending);
+        std::fs::remove_dir(&file).unwrap();
+        save(&mut app, &mut d).unwrap();
+        assert!(!d.save_pending);
+        assert_eq!(filmcraft_engine::autosave::Preferences::load(&file).auto_save.max_versions, 7);
+    }
 
     #[test]
     fn favorite_theme_star_and_shortcut_select_explicit_family() {
