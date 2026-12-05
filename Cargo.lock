@@ -3290,6 +3290,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "filmcraft-audio-dsp",
+ "filmcraft-locks",
  "filmcraft-project",
  "filmcraft-time",
  "rayon",

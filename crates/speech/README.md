@@ -196,14 +196,94 @@ AMI are CC BY 4.0.
 | SPMamba, TF-Locoformer, SepReformer, TF-GridNet | Apache / MIT | WSJ0-2mix, WHAM!, WHAMR! | — | 8 kHz | 22–24 WSJ0-2mix | medium–high (Mamba, BLSTM) | no (weights) |
 
 **Recommendation: SepFormer on Libri2Mix** (<https://huggingface.co/speechbrain/sepformer-libri2mix>;
-`masknet.ckpt` 113 MB, `encoder.ckpt` and `decoder.ckpt` 17 kB each, `hyperparams.yaml`; Apache-2.0;
-the PyTorch pickles converted to safetensors offline, never unpickled in the app). It is the only
+`masknet.ckpt` 113 MB, `encoder.ckpt` and `decoder.ckpt` 17 kB each, `hyperparams.yaml`;
+Apache-2.0). It is the only
 strong model whose code, weights and data are all clean, and a plain transformer stack candle
 already has. Its limits: 8 kHz (use its separated low band as masks for the 48 kHz sound rather
 than its output), and clean, echo-free training mixtures — WPE first, and expect less in loud rooms.
 Later, the same architecture retrained at 16 kHz on open noise and rooms would give the WHAMR!
 models' robustness without their data. Runner-up: Conv-TasNet 16 kHz (20 MB, CC BY-SA, ~5 dB
-lower). The download waits for the user's OK.
+lower). The download waits for the user's OK. (Done: ported below; the pickles are read in place
+with candle's restricted reader after every tensor is checked, as ECAPA's are, not converted.)
+
+### Separating overlapping speech: the port, measured (2026-12-05)
+
+`sepformer::SepFormer` (feature `separation`) is the network on candle, Metal first;
+`separate` holds what is built around it (windows, the voices' order, full band, SI-SNR). The
+release is pinned at commit `eb43c5bf` (`models::SEPFORMER_MODEL`, 113 MB). `hyperparams.yaml`
+must describe exactly the network the code runs (encoder of 256 filters, 16 long every 8; chunks
+of 250 at half overlap; 2 × (8 intra + 8 inter) pre-norm layers of 8 heads, feed-forward 1024,
+positions added; group norm `ln`; no linear layer after the transformers; a skip around intra;
+transposed-convolution decoder without bias) and the three checkpoints' 417 tensors must match
+the expected names and shapes before a byte of them is read; the sinusoidal position tables are
+checked against their formula.
+
+**No reference run** (Python and torch were not part of the approval), so the port was proved by
+separation itself: two-voice mixtures at 8 kHz built from six Kokoro voices reading different
+texts (`examples/separation_lab.rs`; the voices made by the TTS crate's `narrate` example,
+24 kHz, brought to 8 kHz), scored by SI-SNR improvement over the mixture in the best pairing of
+outputs and voices. The paper reports 20.6 dB on Libri2Mix; a broken port gives about 0 dB.
+
+| Pairs, 6 s each, one window | Second voice level | Mean SI-SNRi | Median | Worst |
+|---|---|---|---|---|
+| a quarter of them overlapping | equal | 16.8 dB | 22.7 dB | −5.2 dB |
+| | −5 dB | 20.6 dB | 24.4 dB | −7.0 dB |
+| half overlapping | equal | 15.0 dB | 20.7 dB | −3.2 dB |
+| | −5 dB | 16.7 dB | 21.0 dB | −6.3 dB |
+| wholly overlapping | equal | 11.6 dB | 17.3 dB | −3.9 dB |
+| | −5 dB | 16.2 dB | 18.5 dB | −4.8 dB |
+
+By pair (all 18 mixtures of each): heart + michael (a woman and a man) **23.9 dB**, sarah + puck
+**24.6 dB**, michael + fenrir (two men) **20.6 dB**, puck + fenrir 15.6 dB, sarah + bella (two
+women) 10.9 dB, bella + heart **1.4 dB**. The distinct pairs land on the paper's figure; what fails
+is two of Kokoro's American female voices, which are close to the same voice (the same model with
+nearby style vectors; ECAPA merged heart and sarah too, "Keeping speakers"). Two synthetic
+pulse-train voices (the crate's test voices) come apart by 19–24 dB
+(`the_real_model_separates_when_present`), and the CPU and Metal outputs agree within 10⁻³ of
+the peak.
+
+**Long audio** (60 s conversations: turns of 2–5 s, every other change overlapping the turn
+before by 1–2 s; SI-SNRi over the whole minute, so a window whose voices come out in the other
+order costs it):
+
+| Window / overlap | heart + michael | sarah + puck | michael + fenrir | puck + fenrir | sarah + bella | bella + heart |
+|---|---|---|---|---|---|---|
+| 4 s / 1 s | 4.7 | 8.7 | 2.5 | −1.6 | 1.9 | −1.6 |
+| 8 s / 2 s | 22.9 | 24.7 | 21.7 | 21.9 | −0.5 | −2.1 |
+| **16 s / 4 s** (default) | 22.5 | 24.8 | 21.8 | 20.0 | 4.8 | −1.1 |
+| 16 s / 8 s | 22.5 | 24.7 | 21.8 | 22.1 | 4.8 | −1.7 |
+| 30 s / 6 s | 23.0 | 24.7 | 20.7 | 16.6 | 3.8 | −1.0 |
+
+Two things made this work. The network was trained on a scale-invariant loss, so each window's
+voices come out at any level and either sign (about 30 dB louder than the input here, and a
+window's voice could be the previous window's upside down): each window's pair is
+fitted to the mixture by least squares first (`separate::fit_to_mixture`), then ordered by
+correlation over the overlap. And short windows fail even though each separates well on its
+own (20–50 dB): a 4 s window often holds one voice alone, which the network may split between
+its outputs or put in either, and one wrong pairing flips everything after it. 16 s windows every
+12 s are the default.
+
+**Speed and memory** (120 s of heart + michael taking turns, silence once their recordings run
+out, which costs the network the same; default windows; M3 Max, the machine's load average about
+12 from other work): Metal **21.6 s, real-time factor 0.18** (peak memory footprint
+2.9 GB), CPU 127 s, real-time factor 1.06 (2.0 GB resident). About 1.7 TFLOP per 16 s window
+(32 transformer layers over 32 500 chunk frames): the Metal path reaches under 1 TFLOP/s, so
+there is room (half precision, fewer copies around the attention).
+
+**Full band** (`separate::full_band`): mixtures at Kokoro's own 24 kHz, separated at 8 kHz,
+then given the band above 4 kHz three ways; SI-SNR against the 24 kHz voices, means over all six
+pairs at half and whole overlap (in brackets: the four pairs without bella):
+
+| Method | SI-SNR | above 4 kHz alone |
+|---|---|---|
+| upsampled: the 8 kHz voices brought to 24 kHz | 7.6 dB (11.3) | −19.4 dB (−17.1: nothing there) |
+| masks: every bin of the mixture shared by the voices' power below 3.8 kHz, each frame's 2–3.8 kHz share above | 8.4 dB (12.5) | 4.2 dB (6.5) |
+| **hybrid**: the network's own voices below 3.8 kHz, the masked mixture above | **10.8 dB (15.8)** | 4.0 dB (6.3) |
+
+The network's own low band beats masking the mixture there (it is not limited to sharing each
+bin), and the masked high band gives back what upsampling cannot (Kokoro's voices carry a lot
+above 4 kHz, which caps the upsampled voices at 10–15 dB). Hybrid is the default of
+`audio.separateVoices`; masks is the choice when the two files must add up to the sound.
 
 ## Whisper large-v3-turbo (2026-10-22)
 

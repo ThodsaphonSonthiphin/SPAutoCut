@@ -56,5 +56,11 @@ required-features = ["whisper"]
 name = "speakers_lab"
 required-features = ["whisper"]
 
+[[example]]
+name = "separation_lab"
+required-features = ["separation"]
+
 [dev-dependencies]
 tempfile = "3.27"
+# the separation lab runs the network under the machine's GPU lock
+filmcraft-locks = { workspace = true }
