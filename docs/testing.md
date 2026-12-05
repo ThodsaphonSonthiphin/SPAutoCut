@@ -95,6 +95,17 @@ The Instagram stage (`--instagram`) never signs in and publishes nothing unless
 `--instagram-publish` is given too; its offline tests (`cargo test -p filmcraft-instagram`) run
 against a mock Instagram on `127.0.0.1`.
 
+### Two builds of the models compared (a candle upgrade)
+
+`crates/tts/tools/candle_smoke.py` runs every model on candle on one fixed input each, under the
+GPU lock: Whisper and ECAPA (`smoke_speech`), Kokoro, VoxCPM, IndicF5 heard back by the strict
+check, BigVGAN, IndicXlit and OpenVoice (`smoke_tts`), TransNetV2, SigLIP 2, the CLIP aesthetic
+head and Qwen3-VL (`smoke_scenes`), MobileSAM, the detectors, Depth Anything, Real-ESRGAN, RIFE,
+MI-GAN and AuraFace on the GPU and the CPU (`smoke_vision`), and ACE-Step (`acestep_generate`).
+Build the examples once per side into a target folder of its own, `run` each, then `compare`
+them: samples, maps and masks differ by how much, transcripts, cuts and answers whether at all,
+and the times side by side (its docstring has the commands).
+
 ### Taste memory eval (`filmcraft-cli eval`)
 
 `filmcraft-cli eval [--briefs eval/briefs] [--out target/eval] [--modes guided,plain] [--only NAME]

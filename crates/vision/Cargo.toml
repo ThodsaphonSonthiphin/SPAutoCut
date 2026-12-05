@@ -41,3 +41,7 @@ candle-nn = { version = "0.11.1", default-features = false, features = ["metal"]
 [dev-dependencies]
 # live tests read the oracle's picture
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[[example]]
+name = "smoke_vision"
+required-features = ["model"]

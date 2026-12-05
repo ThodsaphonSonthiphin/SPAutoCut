@@ -80,6 +80,10 @@ required-features = ["indicf5"]
 name = "f5_convert"
 required-features = ["indicf5"]
 
+[[example]]
+name = "smoke_tts"
+required-features = ["indicf5"]
+
 [dev-dependencies]
 # the Malayalam lab (`examples/ml_lab.rs`) hears its readings with a speech model
 filmcraft-speech = { workspace = true, features = ["whisper"] }
