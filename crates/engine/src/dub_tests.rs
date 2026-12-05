@@ -604,3 +604,36 @@ fn missing_voice_files_take_the_given_loudness() {
     assert_eq!(v["outcome"]["bed"]["voiceFilesMissing"], 0);
     assert_eq!(v["outcome"]["bed"]["targetLufs"], v["outcome"]["bed"]["originalLufs"]);
 }
+
+/// AutoCut's narration on a track with a plain name, tagged Dialogue: its clips are silenced and
+/// the track is not run through voice isolation, so nothing of the old voice comes back into the
+/// bed. A clip of someone talking on the same track is still taken out, without the narrations.
+#[test]
+fn narration_on_a_plain_track_is_silenced_not_taken_out() {
+    use filmcraft_project::{AudioType, ClipId, EssentialSound};
+    let r = rig("plain-track", &["one line here", "two lines here", "three lines here"]);
+    let seq = r.s.state.active_sequence.unwrap();
+    let mut q = r.s.project.sequence(seq).unwrap().clone();
+    let narr = &r.s.project.narrations;
+    let k = q.audio_tracks.iter().position(|t| t.items.iter().any(|i| narr.contains_key(&i.item))).unwrap();
+    let t = &mut q.audio_tracks[k];
+    t.name = "Audio 1".into();
+    for it in t.items.iter_mut() {
+        it.essential = Some(EssentialSound::new(AudioType::Dialogue));
+    }
+    let plan = crate::dub_audio::speech_plan(&r.s.project, &q, "auto");
+    assert_eq!(plan.mute_clips.len(), 3, "{plan:?}");
+    assert!(plan.remove.is_empty() && plan.mute_tracks.is_empty(), "narration only: silenced, not taken out: {plan:?}");
+    // a camera clip with speech joins the narrations on that track
+    let other = r.s.project.items.keys().copied().find(|id| !narr.contains_key(id) && r.s.project.item(*id).and_then(|i| i.as_media()).is_some()).unwrap();
+    let mut talk = q.audio_tracks[k].items[0].clone();
+    talk.id = ClipId(9_999_999);
+    talk.item = other;
+    q.audio_tracks[k].items.push(talk);
+    let plan = crate::dub_audio::speech_plan(&r.s.project, &q, "auto");
+    assert_eq!(plan.remove, vec![k], "{plan:?}");
+    let stem = crate::dub_audio::variant(&q, &plan, false, true);
+    let t = &stem.audio_tracks[k];
+    assert!(!t.muted);
+    assert!(t.items.iter().all(|i| i.enabled == (i.id == ClipId(9_999_999))), "only the camera clip is taken out");
+}

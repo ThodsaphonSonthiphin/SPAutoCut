@@ -68,12 +68,23 @@ pub fn speech_plan(project: &Project, seq: &Sequence, dialogue: &str) -> SpeechP
             plan.mute_tracks.push(k);
             continue;
         }
+        let mut narrations = 0usize;
         for it in &t.items {
             if project.narrations.contains_key(&it.item) {
                 plan.mute_clips.insert(it.id);
+                narrations += 1;
             }
         }
-        if crate::mix_analysis::track_role(t) == crate::mix_analysis::Role::Speech {
+        // narrations are silenced whole, never taken out (what voice isolation leaves of them would
+        // stay in the bed): the track is dialogue only for what else it holds
+        let role = if narrations == 0 {
+            crate::mix_analysis::track_role(t)
+        } else {
+            let mut rest = t.clone();
+            rest.items.retain(|i| !project.narrations.contains_key(&i.item));
+            crate::mix_analysis::track_role(&rest)
+        };
+        if role == crate::mix_analysis::Role::Speech {
             match dialogue {
                 "mute" => plan.mute_tracks.push(k),
                 "keep" => {}
@@ -115,8 +126,8 @@ pub struct Bed {
 }
 
 /// A copy of `seq` with the `plan`'s voice silenced (`bed`), or with only it playing (`!bed`;
-/// `only_remove`: only the tracks the voice is taken out of).
-fn variant(seq: &Sequence, plan: &SpeechPlan, bed: bool, only_remove: bool) -> Sequence {
+/// `only_remove`: only the tracks the voice is taken out of, without their narrations).
+pub(crate) fn variant(seq: &Sequence, plan: &SpeechPlan, bed: bool, only_remove: bool) -> Sequence {
     let mut q = seq.clone();
     for (k, t) in q.audio_tracks.iter_mut().enumerate() {
         let muted_track = plan.mute_tracks.contains(&k);
@@ -133,6 +144,13 @@ fn variant(seq: &Sequence, plan: &SpeechPlan, bed: bool, only_remove: bool) -> S
         } else if only_remove {
             t.muted = !removed;
             t.solo = false;
+            // a narration is silenced in the bed; taken out here as well, what isolation leaves of
+            // it would come back
+            for it in t.items.iter_mut() {
+                if plan.mute_clips.contains(&it.id) {
+                    it.enabled = false;
+                }
+            }
         } else {
             let has_voice_clip = t.items.iter().any(|i| plan.mute_clips.contains(&i.id));
             t.solo = false;
