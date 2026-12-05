@@ -236,6 +236,10 @@ class FC:
 | a repeatable chain | `recipe_run` / `exec recipe.run` | `recipe.record` turns edits into a recipe |
 | blur faces and plates | `redact` | `--dry-run` lists tracks first |
 | clean up a voice recording file | `audio enhance` / `audio isolate` | DeepFilterNet with `--download`, else DSP |
+| "this video in Hindi / Spanish / all our languages", "dub it" | `dub plan`, review, then `dub make` (MCP `dub_pack`) | the user's cloned voice in each language, with subtitles and translated titles; works on older projects ([§9 Dub packs](#dub-packs-the-video-in-other-languages)) |
+| "take the room echo out" | `audio dereverb` / `exec audio.dereverb {clips}` / MCP `remove_room_echo` | WPE; a copy beside the media, never over it (§6.9) |
+| "keep only my voice", "fade the other person out" | `audio speakers` / `exec audio.keepSpeakers {clips}` / MCP `keep_speakers` | voices talking at once are kept or silenced together, not separated yet (§6.9) |
+| "is this recording good enough for a new voice?" | `voice check-seed <recording> --script builtin`, then `voice seed` | go or no-go with a fix per problem (§10) |
 | "the clips of X" from the whole library (birthday cake, a beach day, the red car) | `photos pick --meaning "X"` | FrameAtlas finds them by meaning, the picker ticks exactly those (§4) |
 | a RAEA composition brought in as an editable edit | `exec composition.import {source, output, place?, wait: true}` | its footage and sounds become real clips, each drawn layer a clip of its own ([raea-workflow.md](raea-workflow.md)) |
 | a picture, b-roll clip, sound or music that does not exist yet | `exec generate.image` / `generate.video` / `generate.sound` | the user's local tools (§6.9); `wait: true`; one at a time |
@@ -945,6 +949,20 @@ tts.create {text, voice: "clone:mohesh-natural", language: "en-US"|"ml-IN", deli
 - Loudness: `audio.normalizeLoudness {target: "social"}` (−14 LUFS). Skip it when the user will
   add music themselves.
 - Clean up a clip's voice with `audio.enhanceVoice {clips}`.
+- Voice Isolation and Enhance Voice keep quietly recorded speech since 0.16.0 (before, speech
+  under about −49 dBFS came out about 30 dB down). Don't raise a quiet clip's gain first.
+- **Room echo:** `audio.dereverb {clips, amount?, wait: true}` (Remove Room Echo) runs WPE once
+  per media file, writes "<name> (echo removed).wav" beside it and mixes it in through the
+  clip's DeReverb (WPE) effect. `amount` sets the mix; `off: true` takes it away. In an echoey
+  room run it before Voice Isolation. For a file: `filmcraft-cli audio dereverb f.mp4 --out
+  f.wav [--isolate]`.
+- **One speaker:** `audio.keepSpeakers {clips, speakers: "main" (or a number, a name or a list),
+  depth: -60, overlaps: "keep" (or "silence"), wait: true}` keyframes a Keep Speakers effect's
+  level from who speaks when; `audio.removeSpeakers` works the other way round, and
+  `analyse: true` only says who speaks how long. Stretches where two people talk at once are
+  listed in the answer and kept (or silenced) whole: pulling two voices apart needs a
+  separation model that is not in the app yet. For a file: `filmcraft-cli audio speakers f.mp4
+  --out f.wav [--keep main]`.
 
 ### 6.10 Save
 
@@ -1070,6 +1088,79 @@ filmcraft-cli --project "P.fcproj" export "Name (2160x3840).mp4" --preset "High 
   the same parameters. From a terminal: `filmcraft-cli review --bridge 127.0.0.1:9877 inbox`,
   `… look c3`, `… done c3 note="raised the title"`, `… gate --file answer.txt round=1`.
 
+### Dub packs: the video in other languages
+
+A dub pack turns a finished sequence into voice-over tracks in other languages for YouTube's
+multi-language audio. For each language it makes:
+
+- a soundtrack in which the user's cloned voice reads the translated voice-over, timed to the
+  picture and mixed over the video's own music and effects;
+- `.srt` subtitles;
+- the title (and description, when given) translated, in `localizations.json`.
+
+The project is never changed and nothing is uploaded. The reference is
+[dubbing.md](dubbing.md); read it before a first pack.
+
+**Older projects work too.** The lines come from the sequence's narration clips (their scripts),
+else a caption track, else the clips' stored transcripts, else the speech is transcribed now.
+The project's media must be on disk: the music-and-effects bed is rendered from it.
+
+**One video at a time:**
+
+1. **Plan (the dry run, about 10 minutes).**
+
+   ```bash
+   filmcraft-cli --project "P.fcproj" dub plan --out "<pack>" [--languages hi,ta,es] [--glossary g.json] [--title "…"]
+   ```
+
+   - It uses the project's active sequence. For another sequence, or to translate the
+     description too, use `exec dub.plan` / `exec dub.make` with `sequence` and `description`
+     (`filmcraft-cli describe dub.make`).
+   - Languages: the 26 defaults unless named. `dub languages` lists all 41 it knows (`*` marks
+     the defaults); `dub settings --languages …` keeps the user's own list.
+   - `<pack>`: a new folder beside the project, such as `dub-pack-2026-12-06`. Never reuse a
+     folder that holds another video's pack.
+   - A glossary (`{"AutoCut": "AutoCut"}` or a list of terms) keeps product and person names as
+     written in every language. Latin-letter names inside a Malayalam line are kept on their
+     own.
+2. **Review `plan.json` with the user.** The translations come from a local model and are a
+   draft. Show the user the source lines (a transcribed Malayalam line can be wrong before it is
+   translated) and a few translations per language, and fix them in `plan.json`.
+3. **Make it, in the background (hours for 26 languages).**
+
+   ```bash
+   filmcraft-cli --project "P.fcproj" dub make --out "<pack>" --plan "<pack>/plan.json"
+   ```
+
+   - It takes the GPU lock itself and waits up to 30 minutes for another job's turn. Never hold
+     a GPU lease of your own around it, and run one pack at a time.
+   - Check `memory_pressure` first: the translator alone takes about 8 GB, then the voices load
+     one after another.
+4. **Check it and report.** Run `filmcraft-cli dub check "<pack>"`. Then, from `manifest.json`,
+   report per language:
+   - lines that never passed the hearing or voice check (`checks.unclear`);
+   - lines that start late (`late`);
+   - loudness and true peak.
+
+   Telugu, Kannada and the other Indian languages are heard less reliably, and Nepali's check
+   is report-only, so listen to a few of their lines.
+5. **Uploads are the user's call.**
+   - **Audio tracks** go up by hand in YouTube Studio (the pack's `README.txt` has the steps); the
+     API has no call for them.
+   - **Subtitles and titles** go up only when the user asks, with
+     `filmcraft-cli youtube captions <video id> --dir "<pack>"` and
+     `youtube localize <video id> --file "<pack>/localizations.json"`. Both need
+     `youtube auth --captions` once.
+   - 26 subtitle tracks cost 10,400 quota units, more than a day's 10,000. Run `youtube captions`
+     again the next day for the rest; tracks already there are skipped.
+
+**Other ways in:**
+
+- **MCP:** `dub_pack` with `action` `languages`, `plan`, `make` or `check`, plus `out`,
+  `languages`, `plan` and the rest of `dub.make`'s parameters. It runs as a long job, and only
+  MCP servers started from 0.16.0 or later have it.
+- **The app:** File ▸ Export ▸ Dub Pack….
+
 ## 10. Narration and Malayalam
 
 The user's videos are often narrated in Malayalam with their cloned voice. The details are in
@@ -1091,6 +1182,22 @@ In short:
 - **Make samples first.** Render a few lines (`tts.preview` or `tts.render`) and let the user
   listen before a full build.
 - **Pick the delivery per line.** `warm` suits long lines; `excited` can overact.
+- **English words in Latin letters are respelled for you.** With IndicXlit installed (it is on
+  this Mac), such words in a Malayalam line are written in Malayalam script before the voice
+  reads them.
+  - For a word it still says wrong, add a respelling:
+    `exec tts.pronunciation '{"set": {"word": "PETG", "say": "പി ഇ ടി ജി"}}'`.
+  - Use `language: "en"` for English narration; `text` shows how a script will be read.
+  - The respellings live in the data folder's `pronunciation.json`.
+- **A new voice recording (a seed).**
+  - `voice script` prints the reading script: English and Malayalam passages per delivery.
+  - `voice check-seed <recording> --script builtin [--voice clone:<name>]` says go or no-go, with
+    a fix for each problem.
+  - `voice seed <recording> --voice clone:<name> --script builtin` goes on to an audition. It
+    changes no voice ([voice-recording.md](voice-recording.md)).
+- **Two other Malayalam models are opt-in, for comparison only:** `FILMCRAFT_ML_VOCODER=bigvgan`
+  and `FILMCRAFT_ML_MODEL=spring-f5`. The user chose the default (IndicF5 with Vocos); don't
+  switch on your own.
 
 ## 11. 360° footage
 
@@ -1275,6 +1382,7 @@ says otherwise, the brief wins; when in doubt, ask or offer a sample.
 | Generated pictures, clips, sounds; filling gaps; changing a frame | [generation.md](generation.md), plan: [generation-2026-11.md](../plan/generation-2026-11.md) |
 | Google Photos setup | [crates/gphotos/README.md](../crates/gphotos/README.md) |
 | The footage catalogue (search by meaning, people, places, ideas) | [FrameAtlas README](https://github.com/moheshmohan/FrameAtlas#readme) |
+| Dub packs: voice-over tracks and subtitles in other languages | [dubbing.md](dubbing.md) |
 | What changed in each release | [autocut-releases.md](autocut-releases.md) |
 | AutoCut's planner and showcases | [crates/autocut/README.md](../crates/autocut/README.md) |
 | Building on the app (rules, gates, layering) | [AGENTS.md](../AGENTS.md), [CLAUDE.md](../CLAUDE.md), [architecture.md](architecture.md) |

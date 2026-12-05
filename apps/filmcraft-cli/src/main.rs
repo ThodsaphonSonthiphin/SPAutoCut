@@ -375,7 +375,7 @@ SUBCOMMANDS
                                 dub packs for YouTube's multi-language audio (docs/dubbing.md):
                                 the voice-over of the active sequence (its narration clips, else a
                                 caption track, else transcripts) translated by the local Ollama
-                                model into each language (default: 25, or `dub settings`), read
+                                model into each language (default: 26, or `dub settings`), read
                                 by your cloned voice (VoxCPM2; IndicF5 for Indian languages),
                                 each reading heard back and compared with the voice, fitted to
                                 its slot (shorter first, then at most 1.15× faster, never over
@@ -814,7 +814,7 @@ SUBCOMMANDS
                                  tile, matched to the second by when it was taken (needs Chrome
                                  with View > Developer > Allow JavaScript from Apple Events).
                                  Items it could not find are listed by their times
-  youtube auth [--default] [--playlists]
+  youtube auth [--default] [--playlists] [--captions]
                                  connect a YouTube channel: the browser opens Google's consent,
                                  whose account chooser lists your Google account and the channels
                                  it manages (Brand Accounts); each sign-in connects the one picked
@@ -822,8 +822,18 @@ SUBCOMMANDS
                                  client (client_secret.json; enable the YouTube Data API v3 in its
                                  project). The first channel is the default; --default makes this
                                  one the default; --playlists also asks to manage the channel's
-                                 playlists (for --playlist). Each channel's sign-in is its own
+                                 playlists (for --playlist), --captions the same permission for
+                                 subtitles and translated titles. Each channel's sign-in is its own
                                  Keychain item account (\"FilmCraft YouTube\")
+  youtube captions <video id> (--dir <dub pack> | --file x.srt --language es [--name N])
+         [--replace] [--channel C]
+                                 put subtitle tracks on a video: a dub pack's <code>.srt files, or
+                                 one file. 400 quota units each, so 26 languages take two days;
+                                 tracks already there (same language and name) are skipped unless
+                                 --replace. Needs `youtube auth --captions` once
+  youtube localize <video id> --file localizations.json [--default-language ml] [--channel C]
+                                 the video's title and description in other languages (a dub
+                                 pack's localizations.json; 50 quota units)
   youtube channels [--json]      the connected channels (* the default) and today's quota
   youtube default <channel>      uploads go there unless --channel says otherwise (id, @handle or
                                  title)
