@@ -181,8 +181,8 @@ fn the_narrations_cloned_voice_is_the_default() {
 #[test]
 fn the_language_table_covers_the_defaults() {
     let all = lines::languages();
-    assert_eq!(all.len(), 40, "every row of dub_languages.tsv parses");
-    assert_eq!(lines::DEFAULT_LANGUAGES.len(), 25);
+    assert_eq!(all.len(), 41, "every row of dub_languages.tsv parses");
+    assert_eq!(lines::DEFAULT_LANGUAGES.len(), 26);
     for code in lines::DEFAULT_LANGUAGES {
         let l = lines::language(code).unwrap_or_else(|| panic!("{code} is in the table"));
         assert!(l.speakable(), "{code} has an engine");
@@ -190,6 +190,9 @@ fn the_language_table_covers_the_defaults() {
     }
     assert_eq!(lines::language("hi").unwrap().engines, vec![Engine::IndicF5, Engine::VoxCpm]);
     assert_eq!(lines::language("ml").unwrap().engines, vec![Engine::IndicF5]);
+    // Nepali: IndicF5, checked by ear only (the recogniser writes Hindi spellings)
+    let ne = lines::language("ne").unwrap();
+    assert_eq!((ne.engines.clone(), ne.youtube.as_str(), ne.max_cer), (vec![Engine::IndicF5], "ne", None));
     assert_eq!(lines::language("ja").unwrap().engines, vec![Engine::VoxCpm]);
     assert_eq!(lines::language("tl").unwrap().code, "fil");
     assert_eq!(lines::language("zh-Hans").unwrap().code, "zh");

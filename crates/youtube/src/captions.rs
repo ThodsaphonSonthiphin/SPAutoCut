@@ -5,9 +5,10 @@
 //! tracks in other languages (dubs): those go in through YouTube Studio.
 //!
 //! Costs: `captions.list` 50, `captions.insert` 400, `captions.update` 450, `videos.list` 1,
-//! `videos.update` 50 units. A dub pack's 25 subtitle files are 25 × 400 + 50 = 10,050 units —
-//! a whole day's quota — so [`CaptionsRequest::replace`] is off by default (a language that
-//! already has a track of the same name is skipped) and every call is counted.
+//! `videos.update` 50 units. A dub pack's 26 subtitle files are 26 × 400 + 50 = 10,450 units —
+//! more than a day's quota, so the last ones go up on a second run the next day —
+//! and [`CaptionsRequest::replace`] is off by default (a language that already has a track of
+//! the same name is skipped) and every call is counted.
 
 use std::collections::BTreeMap;
 

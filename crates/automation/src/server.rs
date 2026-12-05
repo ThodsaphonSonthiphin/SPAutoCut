@@ -1309,7 +1309,7 @@ pub struct DubPackParams {
     /// The pack's folder (make: required; plan: plan.json is written there; check: required).
     #[serde(default)]
     pub out: Option<String>,
-    /// Language codes (default: the user's dub settings, else the 25 defaults).
+    /// Language codes (default: the user's dub settings, else the 26 defaults).
     #[serde(default)]
     pub languages: Option<Vec<String>>,
     /// The cloned voice, `clone:<name>` (default: the settings' voice).

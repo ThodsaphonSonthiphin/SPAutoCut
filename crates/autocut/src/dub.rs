@@ -42,6 +42,7 @@ pub fn style_hint(code: &str) -> &'static str {
             "Everyday spoken Hindi (Hindustani) in Devanagari, as a Hindi tech YouTuber talks: common English tech words stay English, written in Devanagari (कैमरा, वीडियो, ऐप)."
         }
         "mr" => "Everyday spoken Marathi in Devanagari; common English tech words as Marathi speakers say them, in Devanagari.",
+        "ne" => "Everyday spoken Nepali in Devanagari, as a Nepali tech YouTuber talks; common English tech words as Nepali speakers say them, in Devanagari.",
         "bn" => "Everyday spoken Bengali in Bengali script; common English tech words as Bengali speakers say them, in Bengali script.",
         "ta" => "Everyday spoken Tamil in Tamil script, as a Tamil tech YouTuber talks (not formal written Tamil); common English tech words in Tamil script.",
         "te" => "Everyday spoken Telugu in Telugu script, as a Telugu tech YouTuber talks; common English tech words in Telugu script.",
@@ -65,7 +66,7 @@ pub fn style_hint(code: &str) -> &'static str {
 /// The Unicode blocks a language's text is mostly in (`None`: Latin or any).
 pub fn script_of(code: &str) -> Option<&'static [(u32, u32)]> {
     Some(match code {
-        "hi" | "mr" => &[(0x0900, 0x097F)],
+        "hi" | "mr" | "ne" => &[(0x0900, 0x097F)],
         "bn" | "as" => &[(0x0980, 0x09FF)],
         "pa" => &[(0x0A00, 0x0A7F)],
         "gu" => &[(0x0A80, 0x0AFF)],

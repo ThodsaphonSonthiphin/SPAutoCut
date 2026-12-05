@@ -22,9 +22,10 @@ copies of the sequence.
 
 Both API calls need the `youtube.force-ssl` permission, which a normal `youtube auth` does not ask
 for: run `filmcraft-cli youtube auth --captions` once (the same permission `--playlists` asks
-for). A pack of 25 languages' subtitles is 25 × 400 = 10,000 units — a whole day's default
-quota — so existing tracks of the same language and name are skipped unless `replace` is given,
-and every call is counted in `youtube quota`.
+for). A pack of 26 languages' subtitles is 26 × 400 = 10,400 units — more than a day's default
+quota (10,000), so the last track or two go up the next day: run it again, and tracks already
+there (same language and name) are skipped unless `replace` is given. Every call is counted in
+`youtube quota`.
 
 ## Using it
 
@@ -45,16 +46,16 @@ the translations there and give it back to `dub.make` as `plan`.
 
 ## Languages
 
-The default list is the 25 languages the user publishes subtitles in and the widest-reaching
-ones (confirmed by the user 2026-12-04): en, ml, hi, ta, te, kn, bn, mr, ar, es, pt, fr, de, it,
-ru, ja, ko, zh, id, tr, vi, th, pl, nl, fil. It is data (`DEFAULT_LANGUAGES`, and the table
-`crates/engine/src/dub_languages.tsv` of 40 languages); `dub settings --languages …` keeps the
+The default list is the 26 languages the user publishes subtitles in and the widest-reaching
+ones (confirmed by the user 2026-12-04; Nepali added 2026-12-05): en, ml, hi, ta, te, kn, bn,
+mr, ne, ar, es, pt, fr, de, it, ru, ja, ko, zh, id, tr, vi, th, pl, nl, fil. It is data
+(`DEFAULT_LANGUAGES`, and the table `crates/engine/src/dub_languages.tsv` of 41 languages); `dub settings --languages …` keeps the
 user's own list in `<data dir>/dub.json`, and every run can name its own.
 
 | engine | speaks | in the default list |
 |---|---|---|
 | VoxCPM2 (Apache-2.0) | its model card's 30: ar, da, de, el, en, es, fi, fr, he, hi, id, it, ja, km, ko, lo, ms, my, nl, no, pl, pt, ru, sv, sw, th, tl, tr, vi, zh | en, hi, ar, es, pt, fr, de, it, ru, ja, ko, zh, id, tr, vi, th, pl, nl, fil |
-| IndicF5 (MIT) | as, bn, gu, hi, kn, ml, mr, or, pa, ta, te | ml, hi, ta, te, kn, bn, mr |
+| IndicF5 (MIT) | as, bn, gu, hi, kn, ml, mr, or, pa, ta, te on its card, and ne (Nepali: not on the card, but read recognisably, 2026-12-05) | ml, hi, ta, te, kn, bn, mr, ne |
 
 Hindi is spoken by both: `engines: {"hi": "auto"}` (the default) reads the first three lines with
 each and keeps the one heard more clearly and more like the voice; `dub.make`'s manifest records

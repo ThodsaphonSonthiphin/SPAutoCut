@@ -27,9 +27,10 @@ use filmcraft_tts::dub::{self as tdub, Engine};
 
 /// The languages a pack is made in when neither the run nor the settings name any (the
 /// languages the user publishes subtitles in, and the widest-reaching ones; confirmed by the
-/// user 2026-12-04).
-pub const DEFAULT_LANGUAGES: [&str; 25] =
-    ["en", "ml", "hi", "ta", "te", "kn", "bn", "mr", "ar", "es", "pt", "fr", "de", "it", "ru", "ja", "ko", "zh", "id", "tr", "vi", "th", "pl", "nl", "fil"];
+/// user 2026-12-04; Nepali added 2026-12-05, as the user publishes subtitles in it).
+pub const DEFAULT_LANGUAGES: [&str; 26] = [
+    "en", "ml", "hi", "ta", "te", "kn", "bn", "mr", "ne", "ar", "es", "pt", "fr", "de", "it", "ru", "ja", "ko", "zh", "id", "tr", "vi", "th", "pl", "nl", "fil",
+];
 /// Most languages one pack makes.
 pub const MAX_LANGUAGES: usize = 40;
 /// Most lines one pack voices.

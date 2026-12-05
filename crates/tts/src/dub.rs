@@ -70,14 +70,17 @@ impl Engine {
         }
     }
 
-    /// The languages (ISO 639-1; Filipino as `tl`) the model's card lists.
+    /// The languages (ISO 639-1; Filipino as `tl`) the model's card lists, and for IndicF5
+    /// Nepali (`ne`, Devanagari like Hindi): not on its card, but a cloned voice read it
+    /// recognisably (character error 0.26 on four lines, 2026-12-05; the recogniser writes
+    /// Hindi spellings, so the number is an upper bound).
     pub fn languages(self) -> &'static [&'static str] {
         match self {
             Engine::VoxCpm => &[
                 "ar", "my", "zh", "da", "nl", "en", "fi", "fr", "de", "el", "he", "hi", "id", "it", "ja", "km", "ko", "lo", "ms", "no", "pl", "pt", "ru", "es",
                 "sw", "sv", "tl", "th", "tr", "vi",
             ],
-            Engine::IndicF5 => &["as", "bn", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"],
+            Engine::IndicF5 => &["as", "bn", "gu", "hi", "kn", "ml", "mr", "ne", "or", "pa", "ta", "te"],
         }
     }
 
@@ -565,11 +568,12 @@ mod tests {
         assert_eq!(engines_for("ta"), vec![Engine::IndicF5]);
         assert_eq!(engines_for("es"), vec![Engine::VoxCpm]);
         assert_eq!(engines_for("fil"), vec![Engine::VoxCpm]);
+        assert_eq!(engines_for("ne"), vec![Engine::IndicF5]);
         assert_eq!(engines_for("pt-BR"), vec![Engine::VoxCpm]);
         assert!(engines_for("xx").is_empty());
         assert!(engines_for("").is_empty());
         assert_eq!(Engine::VoxCpm.languages().len(), 30);
-        assert_eq!(Engine::IndicF5.languages().len(), 11);
+        assert_eq!(Engine::IndicF5.languages().len(), 12);
         assert_eq!(Engine::from_id("IndicF5"), Some(Engine::IndicF5));
         assert_eq!(Engine::from_id("nope"), None);
     }
