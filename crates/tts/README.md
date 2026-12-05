@@ -324,6 +324,19 @@ clip behaviour: `crates/engine/src/narration.rs`.
   - `audition`: the fixed test lines (English and Malayalam, hard starts and loanwords), a
     reading scored on similarity to the held-out speech, CER and sentence-start CER
     ([`heard::score`]) and the signal scan; the ranking.
+  - `seed`: **the seed check**, for a recording made on purpose to clone from
+    (`voice.checkSeed`, `voice.seed`; the reading script is `seed-script.txt`, embedded as
+    `BUILTIN_SCRIPT`). `measure`: loudness and peak, clipping as a pile-up of samples at the
+    peak (level-independent), the noise in the quieter half of the pauses, digitally silent
+    pauses (a gate or voice isolation), a mains hum (the pauses' median spectrum at the
+    harmonics of 50 and 60 Hz), a blind decay-time estimate (`decay_time`: falls of the level
+    after peaks of speech, fitted between 5 and 25 dB down, the lower quartile), bandwidth over
+    the whole recording. `read_passages`: every passage of a `Script` found in what the speech
+    models heard — its characters aligned inside the heard ones, the better of the models'
+    hearings — each sentence read, stumbled over or missing, with its stretch and the pause
+    after it; `script_words` gives a stretch its exact words and `reference_of` cuts a passage's
+    reading to a reference. `judge`: go or no-go, each finding with its fix; every threshold is
+    a field of `Limits`.
   - `styles`: the style finder. IndicF5 candidates ending at a sentence end
     (`Candidate::ends_sentence`, from `sentence_edges`) measured for prosody
     (`filmcraft_audio_dsp::prosody::expressiveness`: pitch level, range and movement, energy
@@ -840,7 +853,14 @@ over recordings; held-out speech away from every reference; audition order; host
 its style, a slight rise is no question, the scale is the speaker's own (one speaker's wide is
 another's narrow; few candidates lean on the priors; the spread never collapses), picks ranked
 and never overlapping, empty styles left empty, hostile features harmless, and synthetic lively
-speech (wide, fast, punchy) told from flat speech end to end through the prosody measures. Versions: a promoted sample and Malayalam clip kept and
+speech (wide, fast, punchy) told from flat speech end to end through the prosody measures. The seed check: a
+synthetic speech-like recording passes clean, and the same recording with a fan, a mains hum (50
+and 60 Hz), a room of 0.25 / 0.7 / 1.3 s, clipping (also turned down afterwards), a 4 kHz
+low-pass, gated pauses and a far phone each gets its finding and its fix; the built-in script
+has every delivery in both languages, Malayalam passages of 6–12 s without Latin letters, and
+the words the voice loses; the recording guide shows it word for word; a whole reading, a
+sentence left out, a stumble, sentences run together, two takes and a reading too long for a
+reference; hostile samples, rates, scripts and utterances. Versions: a promoted sample and Malayalam clip kept and
 rolled back (the narration cache's identity changing and coming back), consent and the
 Malayalam reference carried over, refused promotions changing nothing.
 

@@ -391,6 +391,23 @@ SUBCOMMANDS
                                 an item's shots; shots ranked for words (what they look like,
                                 what their descriptions say, what is said in them); the best
                                 shots for a purpose; the models
+  voice script [--out FILE] | voice check-seed <recording> [--script <file>|builtin]
+         [--voice clone:<name>] [--no-hear] [--out DIR]
+                                a seed recording for a cloned voice (docs/voice-recording.md): the
+                                reading script, and the check before a voice is made from it —
+                                level and clipping, noise and hum, room echo, bandwidth, the
+                                seconds of English and Malayalam, the pauses, with --script every
+                                sentence read, stumbled over or missing, with --voice whether it is
+                                the voice's speaker: go or no-go with a fix for each finding
+                                (voice.checkSeed; status 2 on a no-go; --no-hear measures the
+                                sound only, in seconds)
+  voice seed <recording> --voice clone:<name> [--script <file>|builtin] [--out DIR] [--top 3]
+         [--takes 2] [--force] [--no-audition]
+                                from a seed to an audition in one step: the check, references
+                                found in it (IndicF5 ones with the script's exact words), a
+                                reference per delivery from the script's passages, the audition,
+                                and README.txt with what to listen to and the `voice promote`
+                                lines to run; changes no voice (voice.seed)
   voice refs --voice clone:<name> <media|folder|project.fcproj>… [--out DIR] [--max-minutes 240]
          [--max-clip-seconds 600] [--min-similarity 0.85] [--top 6]
                                 the voice lab (docs/voice-recording.md): stretches of the voice's
@@ -414,7 +431,7 @@ SUBCOMMANDS
          [--top 3] [--language ml|any] [--no-hear] [--speaker-ref file@start-end]… [--out DIR]
                                 the style finder: the speaker's IndicF5 references (whole
                                 phrases ending at a sentence end) sorted by delivery from their
-                                prosody on his own scale — calm, plain, conversational, warm,
+                                prosody on their own scale: calm, plain, conversational, warm,
                                 excited, amazed, curious — the best per style heard by both
                                 Malayalam speech models: styles.json and WAVs (voice.findStyles)
   voice prosody [<wav|media>…] [--segment file@start-end]… [--range 1.3,1.6] [--shift ST]

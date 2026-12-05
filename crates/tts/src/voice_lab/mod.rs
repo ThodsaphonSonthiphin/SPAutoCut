@@ -20,9 +20,14 @@
 //!   movement, energy variation, syllable rate, pitch level, the final contour) against the
 //!   speaker's own spread over all their candidates.
 //!
+//! - **The seed check** ([`seed`]): a recording made for cloning measured before a voice is made
+//!   from it — level, noise and hum, room echo, bandwidth, the languages, the pauses, a reading
+//!   script's sentences — with a go or no-go and a fix for each finding.
+//!
 //! The models are the caller's ([`Models`]): pure functions here, tested on synthetic audio.
 
 pub mod audition;
+pub mod seed;
 pub mod signal;
 pub mod styles;
 
@@ -162,11 +167,14 @@ pub struct FindSettings {
     pub min_similarity: f64,
     /// Candidates kept per clip and engine (best first, never overlapping).
     pub per_clip: usize,
+    /// Only speech in an engine's own language is a candidate for it (English for VoxCPM,
+    /// Malayalam for IndicF5): for a recording that has both on purpose, a seed.
+    pub own_language: bool,
 }
 
 impl Default for FindSettings {
     fn default() -> Self {
-        FindSettings { min_similarity: MIN_SIMILARITY, per_clip: 3 }
+        FindSettings { min_similarity: MIN_SIMILARITY, per_clip: 3, own_language: false }
     }
 }
 
@@ -393,6 +401,9 @@ pub fn scan(
         for t in Target::ALL {
             let b = t.bounds();
             let lang_fit = t.language_fit(&language);
+            if s.own_language && lang_fit < 1.0 {
+                continue;
+            }
             // scored without the signal measures first (an average quality), the best measured
             let mut pre: Vec<(f64, Span, f64, f64)> = windows(&inside, &b, MAX_WINDOWS)
                 .into_iter()

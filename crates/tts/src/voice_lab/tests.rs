@@ -192,8 +192,16 @@ fn the_scan_finds_the_speaker_only_and_ranks_within_bounds() {
     let me = speech(&[3.0; 4], 0.4, 140.0, 0.001, 5);
     let speaker = fake.colour(&me, RATE).unwrap();
     let mut lines = Vec::new();
-    let sc = scan("a.mov", &x, RATE, &speaker, &FindSettings { min_similarity: 0.99, per_clip: 2 }, &mut fake, &mut |l| lines.push(l.to_string())).unwrap();
+    let sc = scan("a.mov", &x, RATE, &speaker, &FindSettings { min_similarity: 0.99, per_clip: 2, own_language: false }, &mut fake, &mut |l| {
+        lines.push(l.to_string())
+    })
+    .unwrap();
     assert!(!sc.chunks.is_empty());
+    // a seed's finder: English speech is no IndicF5 candidate
+    let own = FindSettings { min_similarity: 0.99, per_clip: 2, own_language: true };
+    let seed = scan("a.mov", &x, RATE, &speaker, &own, &mut Fake { heard: 0 }, &mut |_| {}).unwrap();
+    assert!(!seed.candidates.is_empty() && seed.candidates.iter().all(|c| c.target == Target::Voxcpm), "{:?}", seed.candidates);
+    assert!(sc.candidates.iter().any(|c| c.target == Target::Indicf5));
     let split = 12.0 * 3.4 + 0.5;
     assert!(sc.chunks.iter().filter(|c| c.span.start > split + 1.0).all(|c| c.similarity < 0.99), "{:?}", sc.chunks);
     assert!(sc.speaker_seconds > 25.0 && sc.speaker_seconds < split + 2.0, "{}", sc.speaker_seconds);

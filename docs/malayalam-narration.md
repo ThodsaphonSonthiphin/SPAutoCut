@@ -849,7 +849,11 @@ a delivery whose reference is alive (`"delivery": "curious"` or `"amazed"` here;
 the others from the speaker's clips with `voice styles`), or the voice's main reference is made
 again from a livelier stretch (`tts.voiceReference`). The defaults are unchanged: which clip is
 "the voice" is the owner's to choose, and the samples have the same lines after the main and the
-curious clip.
+curious clip. A recording made for the purpose gives a reference for every delivery at once: the
+reading script of [voice-recording.md](voice-recording.md) has a short passage in each (warm,
+curious, amazed, excited, explaining, calm) and the words the voice loses most, `voice
+check-seed` says whether the recording is good enough, and `voice seed` cuts each passage as its
+delivery's reference with the script's exact words, ready to audition.
 
 ## Files
 

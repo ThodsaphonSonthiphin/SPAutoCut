@@ -425,7 +425,7 @@ pub(super) fn find(fp: &FindParams, media: &MediaPool, services: &dyn Services, 
     let mut skipped: Vec<Value> = Vec::new();
     let files = gather(&fp.paths, fp.max_files, &mut skipped);
     prog.total.store(files.len().max(1) as u64, Ordering::Relaxed);
-    let settings = vl::FindSettings { min_similarity: fp.min_similarity, per_clip: 3 };
+    let settings = vl::FindSettings { min_similarity: fp.min_similarity, per_clip: fp.scan_per_clip.clamp(1, 20), own_language: fp.own_language };
     let budget = fp.max_minutes * 60.0;
     let (mut scanned, mut scans) = (0.0f64, Vec::new());
     let t0 = web_time::Instant::now();
@@ -1331,3 +1331,6 @@ mod tests {
 /// The style finder and the prosody measure.
 #[path = "voice_lab_styles.rs"]
 pub(super) mod styles;
+
+#[path = "voice_lab_seed.rs"]
+pub(super) mod seed;

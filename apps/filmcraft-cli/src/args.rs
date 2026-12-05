@@ -206,7 +206,8 @@ const VALUED_IN: &[(&str, &[&str])] = &[
     // insta360 list / import / download: the folder to read and the end of a date range
     ("insta360", &["--folder", "--until"]),
     // voice style set: the recording and a style finder pick
-    ("voice", &["--file", "--item", "--candidate"]),
+    // … and a seed's reading script
+    ("voice", &["--file", "--item", "--candidate", "--script"]),
     (
         "direct",
         &[

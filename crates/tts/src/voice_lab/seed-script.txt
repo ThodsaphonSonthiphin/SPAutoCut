@@ -1,0 +1,62 @@
+# The voice seed reading script (version 1). docs/voice-recording.md shows it for reading;
+# `filmcraft-cli voice script` prints it, and `voice check-seed` / `voice seed` with
+# `--script builtin` know its exact words.
+#
+# A passage starts with `[<language> <delivery>]` (language: en or ml) and holds a few short
+# sentences, read in that delivery with a short pause after each sentence and a breath (about a
+# second) after the passage. Malayalam passages take 6-12 s to read, so each can become an
+# IndicF5 reference with these exact words; the English ones take 10-13 s. Lines starting with
+# `#` are notes. Original text, written for this purpose.
+
+[en warm]
+Hi everyone, and welcome back. It's really good to see you again. Get comfortable, because I've been looking forward to showing you this one for a long time.
+
+[en curious]
+So what is actually inside this thing? How does something this small move so fast, and stay so quiet? I honestly don't know yet. Shall we open it up and find out?
+
+[en amazed]
+Wow. Just look at that! I've watched it three times now, and I still can't believe how smooth it is. A few years ago, this would have been impossible.
+
+[en excited]
+Okay, this is the part I've been waiting for! We plug it in, press one button, and it just goes. Come on, let's try it right now!
+
+[en explaining]
+Here is how it works. First, the filament is heated until it melts. Then the nozzle lays it down, one thin layer at a time, until the whole shape is built.
+
+[en plain]
+I mostly print with P L A, and sometimes with P E T G. The firmware update fixed the camera and the A I detection, so the quality is much better now.
+
+[en calm]
+And that's everything for today. Thank you for watching, and for staying until the end. Take care of yourselves, and I'll see you in the next video.
+
+[ml warm]
+ഹായ് ഫ്രണ്ട്സ്, എല്ലാവർക്കും സുഖമല്ലേ? ഒരുപാട് നാളായി നമ്മൾ കണ്ടിട്ട്. ഇന്ന് നിങ്ങളെ വീണ്ടും കണ്ടതിൽ ശരിക്കും സന്തോഷം.
+
+[ml curious]
+ഇതിന്റെ ഉള്ളിൽ എന്തായിരിക്കും? ഇത് എങ്ങനെയാണ് ഇത്ര സ്പീഡിൽ വർക്ക് ചെയ്യുന്നത്? നമുക്ക് ഒന്ന് തുറന്ന് നോക്കിയാലോ?
+
+[ml amazed]
+അയ്യോ, ഇത് കണ്ടോ! ഞാൻ ശരിക്കും ഞെട്ടിപ്പോയി. ഇത്രയും ചെറിയ മെഷീൻ ഇങ്ങനെയൊക്കെ ചെയ്യുമെന്ന് വിശ്വസിക്കാൻ പറ്റുന്നില്ല!
+
+[ml excited]
+ഫ്രണ്ട്സ്, ഇത് അടിപൊളിയാണ്! ഒറ്റ ചാർജിൽ രണ്ട് മണിക്കൂർ, അതും ഫുൾ സ്പീഡിൽ! വേഗം വാ, നമുക്ക് ഇത് ഇപ്പോൾ തന്നെ ടെസ്റ്റ് ചെയ്യാം!
+
+[ml explaining]
+ഇത് വർക്ക് ചെയ്യുന്നത് വളരെ സിമ്പിളായിട്ടാണ്. ആദ്യം ഫിലമെന്റ് ചൂടാക്കും. പിന്നെ നോസിൽ വഴി ഓരോ ലെയറായി പ്രിന്റ് ചെയ്യും.
+
+# The words and sounds the cloned voice loses most: letter names said in a row, brand names,
+# English words, a year said the English way, and ഴ, ള, റ, ഞ്ഞ, ങ്ങ and the chillus.
+[ml plain]
+ഞാൻ പി എൽ എ ആണ് കൂടുതലും ഉപയോഗിക്കുന്നത്, ചിലപ്പോൾ പി ഇ ടി ജിയും. ഈ മോഡലിന് ഫോർ കെ ക്യാമറയും എ ഐ ഡിറ്റക്ഷനും ഉണ്ട്.
+
+[ml plain]
+ക്രിയാലിറ്റിയുടെയും എനിക്യൂബിക്കിന്റെയും പ്രിന്ററുകൾ ഞാൻ യൂസ് ചെയ്തിട്ടുണ്ട്. ഫേംവെയർ അപ്ഡേറ്റ് ചെയ്തപ്പോൾ ക്വാളിറ്റി കുറച്ചുകൂടി നന്നായി.
+
+[ml plain]
+ട്വന്റി ട്വന്റി വൺ ഒക്ടോബറിൽ ജൈടെക്സിൽ വെച്ചാണ് ഞാൻ ഇത് ആദ്യം കണ്ടത്. യൂട്യൂബിൽ ഈ വീഡിയോ കണ്ടിട്ട് സബ്സ്ക്രൈബ് ചെയ്യാൻ മറക്കല്ലേ.
+
+[ml plain]
+മഴ കഴിഞ്ഞപ്പോൾ ഞങ്ങൾ പഴയ വഴിയിലൂടെ വീട്ടിലേക്ക് നടന്നു. അവൾ പറഞ്ഞു, കാൽ മണിക്കൂറിൽ എത്തും എന്ന്.
+
+[ml calm]
+അപ്പോൾ ഇന്നത്തേക്ക് ഇത്രയേ ഉള്ളൂ. കണ്ടതിന് താങ്ക്സ്. അടുത്ത വീഡിയോയിൽ വീണ്ടും കാണാം.

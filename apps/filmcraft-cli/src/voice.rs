@@ -1,7 +1,9 @@
 //! `voice …`: the voice lab ([`filmcraft_engine::voice_lab`]) — better references for a natural
 //! cloned voice, found in the speaker's own clips, auditioned, and put in place with the old one
 //! kept; the mix check (how far the showcase's narration chain moves a voice); the style finder
-//! (references sorted by delivery) and the prosody measure (and reshaping) of recordings.
+//! (references sorted by delivery) and the prosody measure (and reshaping) of recordings; the
+//! seed check (is a recording made for cloning good enough, and what to change if not), the step
+//! from a seed to an audition, and the reading script.
 
 use serde_json::{Value, json};
 
@@ -9,6 +11,10 @@ use crate::args::Args;
 use crate::{Backend, absolute, diag, fail, print, usage};
 
 const USAGE: &str = "\
+voice script [--out FILE]                         (the reading script for a seed recording)
+voice check-seed <recording> [--script <file>|builtin] [--voice clone:<name>] [--no-hear] [--out DIR]
+voice seed <recording> --voice clone:<name> [--script <file>|builtin] [--out DIR] [--top K] [--takes N] [--no-variants] [--no-m4a]
+           [--min-similarity X] [--force] [--no-audition]
 voice refs --voice clone:<name> <media|folder|project.fcproj>… [--out DIR] [--max-minutes M] [--max-clip-seconds S]
            [--max-files N] [--min-similarity X] [--top N] [--per-clip N] [--held-out-seconds S]
 voice audition --voice clone:<name> --report <refs.json> [--out DIR] [--top K] [--takes N] [--engines voxcpm,indicf5] [--no-variants] [--no-m4a]
@@ -214,6 +220,9 @@ pub async fn run(a: &Args) {
         "--emphasis",
         "--hear",
         "--project",
+        "--script",
+        "--force",
+        "--no-audition",
         "--json",
         "--compact",
         "--data-dir",
@@ -230,6 +239,11 @@ pub async fn run(a: &Args) {
     // the lab's jobs run to the end here; through the app (--bridge) they run as its jobs
     let wait = matches!(b, Backend::Local(_));
     let (id, mut params) = match what {
+        "script" | "seed-script" => ("voice.seedScript", json!({})),
+        "check-seed" | "seed" => {
+            let (id, p) = seed_params(a, what, wait);
+            (id, p)
+        }
         "refs" | "references" | "find" => {
             let paths: Vec<String> = a.positionals.iter().skip(2).map(|p| absolute(p)).collect();
             if paths.is_empty() {
@@ -346,19 +360,81 @@ pub async fn run(a: &Args) {
         "prosody" => ("voice.prosody", prosody_params(a, wait)),
         other => usage(format!("voice: unknown `{other}`\n{USAGE}")),
     };
-    if let Some(o) = a.opt("--out") {
+    if let Some(o) = a.opt("--out").filter(|_| id != "voice.seedScript") {
         params["out"] = json!(absolute(o));
     }
+    // a seed that is a no-go ends with status 2, after its report
+    let mut no_go = false;
     match b.exec(id, params).await {
+        // the reading script: its text, to read from or to give back as --script
+        Ok(v) if id == "voice.seedScript" => {
+            let text = v["text"].as_str().unwrap_or("");
+            match a.opt("--out") {
+                Some(o) => match std::fs::write(o, text) {
+                    Ok(()) => diag(format_args!("voice script: wrote {o}")),
+                    Err(e) => fail(format!("voice script: {o}: {e}")),
+                },
+                None if a.flag("--json") => print(a, &v),
+                None => outln!("{}", text.trim_end()),
+            }
+        }
         Ok(v) => {
             if let Some(s) = v["summary"].as_str() {
                 diag(format_args!("voice {what}: {s}"));
             }
+            // the seed check's verdict in plain words (the JSON has every number)
+            if matches!(id, "voice.checkSeed" | "voice.seed")
+                && let Some(t) = v["text"].as_str().or_else(|| v["check"]["text"].as_str())
+            {
+                for line in t.lines() {
+                    diag(format_args!("{line}"));
+                }
+            }
+            no_go = matches!(id, "voice.checkSeed" | "voice.seed") && v["go"] == false;
             print(a, &v);
         }
         Err(e) => fail(format!("voice {what}: {e}")),
     }
     b.finish(a).await;
+    if no_go {
+        std::process::exit(2);
+    }
+}
+
+/// `voice check-seed` and `voice seed`: the command and its params.
+fn seed_params(a: &Args, what: &str, wait: bool) -> (&'static str, Value) {
+    let path = a.pos(2).unwrap_or_else(|| usage(format!("voice {what}: which recording?\n{USAGE}")));
+    if a.pos(3).is_some() {
+        usage(format!("voice {what}: one recording at a time\n{USAGE}"));
+    }
+    let mut p = json!({"path": absolute(path), "wait": wait});
+    // a script is a file, or the one shipped with the app
+    match a.opt("--script") {
+        Some("builtin") => p["script"] = json!("builtin"),
+        Some(f) => p["script"] = json!(absolute(f)),
+        None if a.flag("--script") => usage(format!("voice {what}: --script wants a file, or `builtin`\n{USAGE}")),
+        None => {}
+    }
+    if a.flag("--no-hear") {
+        p["hear"] = json!(false);
+    }
+    if what == "check-seed" {
+        if let Some(v) = a.opt("--voice") {
+            p["voice"] = json!(v);
+        }
+        return ("voice.checkSeed", p);
+    }
+    p["voice"] = json!(a.opt("--voice").unwrap_or_else(|| usage(format!("voice seed: --voice clone:<name> is required\n{USAGE}"))));
+    for (opt, key) in [("--top", "top"), ("--takes", "takes"), ("--min-similarity", "minSimilarity")] {
+        if let Some(v) = num(a, opt) {
+            p[key] = json!(v);
+        }
+    }
+    p["variants"] = json!(!a.flag("--no-variants"));
+    p["m4a"] = json!(!a.flag("--no-m4a"));
+    p["force"] = json!(a.flag("--force"));
+    p["audition"] = json!(!a.flag("--no-audition"));
+    ("voice.seed", p)
 }
 
 #[cfg(test)]
@@ -390,6 +466,25 @@ mod tests {
 
     fn args(s: &str) -> Args {
         Args::parse(s.split_whitespace().map(str::to_string))
+    }
+
+    #[test]
+    fn seed_commands_say_what_the_engine_takes() {
+        let (id, p) = seed_params(&args("voice check-seed /r/seed.m4a --script builtin --voice clone:me"), "check-seed", true);
+        assert_eq!((id, p), ("voice.checkSeed", json!({"path": "/r/seed.m4a", "wait": true, "script": "builtin", "voice": "clone:me"})));
+        let (_, p) = seed_params(&args("voice check-seed /r/seed.m4a"), "check-seed", false);
+        assert_eq!(p, json!({"path": "/r/seed.m4a", "wait": false}));
+        let (_, p) = seed_params(&args("voice check-seed /r/seed.m4a --no-hear"), "check-seed", false);
+        assert_eq!(p, json!({"path": "/r/seed.m4a", "wait": false, "hear": false}));
+        let (id, p) =
+            seed_params(&args("voice seed /r/seed.m4a --voice clone:me --script /s/script.txt --takes 1 --top 2 --no-variants --force"), "seed", true);
+        assert_eq!(id, "voice.seed");
+        assert_eq!(
+            p,
+            json!({"path": "/r/seed.m4a", "wait": true, "script": "/s/script.txt", "voice": "clone:me", "top": 2.0, "takes": 1.0, "variants": false, "m4a": true, "force": true, "audition": true})
+        );
+        let (_, p) = seed_params(&args("voice seed /r/seed.m4a --voice clone:me --no-audition --min-similarity 0.7"), "seed", true);
+        assert_eq!((p["audition"].as_bool(), p["minSimilarity"].as_f64(), p["force"].as_bool(), p.get("script")), (Some(false), Some(0.7), Some(false), None));
     }
 
     #[test]

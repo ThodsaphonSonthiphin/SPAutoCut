@@ -10,6 +10,9 @@
 //! | `voice.mixCheck` | how far a mix chain (the showcase's narration chain) moves a voice: speaker similarity of readings and of genuine speech before and after it, and the voice's balance for small speakers |
 //! | `voice.findStyles` | the style finder: IndicF5 candidates (6–12 s of whole phrases by the voice's speaker, ending at a sentence end, Malayalam unless `language: "any"`) in clips (`paths`: files, folders, `.fcproj` projects; `items`: the project's media) measured for prosody (`filmcraft_audio_dsp::prosody`), placed on the speaker's own scale and sorted into delivery styles (calm, plain, conversational, warm, excited, amazed, curious; `filmcraft_tts::voice_lab::styles`); the best `top` per style heard by both Malayalam speech models (their words and their agreement); writes `styles.json` and each pick's WAV. Each pick carries what a style reference needs: `path` (and `item` when it came from one), `start`, `end`, `transcript`, `style`. `speakerRefs`: more recordings of the speaker (other rooms, other microphones) whose tone colour is averaged with the voice's reference for the speaker check. A background job (`wait: true` runs it now) |
 //! | `voice.prosody` | prosody of recordings (`paths`, or `segments` of them): pitch median and range, movement, final contour, energy variation, syllable rate, voiced fraction; with `shapes` (range, shift, question rise, emphasis) each reshaped by TD-PSOLA and written to `out`; with `hear` both Malayalam speech models hear the original and each reshaped version (the character error rate between them) |
+//! | `voice.checkSeed` | the seed check: a recording made for cloning (`path`) measured before a voice is made from it — level and clipping, noise and hum, room echo (a blind decay-time estimate), bandwidth, the seconds of English and Malayalam (each utterance's language by the speech models), the pauses after sentences, with `script` (a reading script file, or `"builtin"`: the one `voice.seedScript` gives) every sentence read, stumbled over or missing, and with `voice` whether the speaker is the voice's (ECAPA). `hear: false` measures the sound only (seconds, no speech model). The result is a go or no-go with a fix per finding (`go`, `findings`, `text`); the measures and the thresholds they were judged by are in it (`filmcraft_tts::voice_lab::seed`). With `out`: `seed-check.json` and `seed-check.txt` |
+//! | `voice.seed` | from a seed to an audition in one step: the check (a no-go stops here unless `force`), `voice.findReferences` on the seed with the script's exact words for the IndicF5 candidates, a reference per delivery cut at the script's passages (`styles.json`, as the style finder writes it; without a script the style finder itself), then `voice.audition`, and a `README.txt` that says what to listen to and the `voice promote` / `voice style set` lines to run. It changes no voice |
+//! | `voice.seedScript` | the reading script shipped with the app: its text and its passages (language, delivery, sentences) |
 //!
 //! Nothing here changes a voice except `voice.promote` and `voice.rollback`. The models are the
 //! voice's: OpenVoice's tone colour, Whisper (`whisper-base` for English and language id,
@@ -45,6 +48,19 @@ pub fn commands() -> Vec<CommandSpec> {
             r#"{"voice":"clone:…","report":"<dir>/audition.json"|"<dir>/refs.json","candidate":id,"transcript":str? (the clip's exact words, for indicf5),"minSimilarity":0.85?}"#,
             promote,
         ),
+        spec(
+            "voice.checkSeed",
+            "Check Voice Seed Recording",
+            r#"{"path":file,"script":file|"builtin"?,"voice":"clone:…"? (is it the same speaker),"hear":bool? (false: the sound only, no speech models),"out":dir?,"wait":bool?}"#,
+            check_seed,
+        ),
+        spec(
+            "voice.seed",
+            "Audition Voice Seed Recording",
+            r#"{"path":file,"voice":"clone:…","script":file|"builtin"?,"out":dir?,"top":3?,"takes":1..5?,"variants":bool?,"m4a":bool?,"minSimilarity":0.5..0.999?,"force":bool? (go on after a no-go),"audition":bool?,"wait":bool?}"#,
+            seed,
+        ),
+        spec("voice.seedScript", "Voice Seed Reading Script", r#"{}"#, seed_script),
         spec("voice.versions", "Voice Reference Versions", r#"{"voice":"clone:…"}"#, versions),
         spec("voice.rollback", "Restore Voice Reference", r#"{"voice":"clone:…","version":"r0"}"#, rollback),
         spec(
@@ -117,6 +133,110 @@ fn path_list(cmd: &str, p: &Value, key: &str, required: bool) -> Result<Vec<Stri
     }
 }
 
+/// What `voice.checkSeed` and `voice.seed` were asked.
+#[cfg_attr(not(feature = "neural-voices"), allow(dead_code))]
+#[derive(Clone, Debug)]
+struct SeedParams {
+    /// The recording.
+    path: String,
+    /// A reading script file, or `builtin`.
+    script: Option<String>,
+    voice: Option<String>,
+    out: Option<String>,
+    /// Hear the recording with the speech models (the languages, the script); without, only
+    /// the sound is measured, in seconds.
+    hear: bool,
+    /// `voice.seed` only: the audition's settings, the speaker check's threshold (none: chosen
+    /// from the seed), going on after a no-go, and whether to audition at all.
+    top: usize,
+    takes: u32,
+    variants: bool,
+    m4a: bool,
+    min_similarity: Option<f64>,
+    force: bool,
+    audition: bool,
+}
+
+fn seed_params(cmd: &'static str, p: &Value, voice_required: bool) -> Result<SeedParams> {
+    let text = |key: &str, required: bool| -> Result<Option<String>> {
+        match p.get(key) {
+            None | Some(Value::Null) if !required => Ok(None),
+            Some(Value::String(s)) if !s.trim().is_empty() && s.len() < 4096 => Ok(Some(s.clone())),
+            _ => Err(bad(cmd, format!("`{key}` must be a path{}", if required { " (the recording to check)" } else { "" }))),
+        }
+    };
+    let flag = |k: &str, d: bool| match p.get(k) {
+        None | Some(Value::Null) => Ok(d),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(bad(cmd, format!("`{k}` must be true or false"))),
+    };
+    let voice = match p.get("voice") {
+        None | Some(Value::Null) if !voice_required => None,
+        _ => Some(voice_p(cmd, p)?),
+    };
+    let min_similarity = match p.get("minSimilarity") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(num_p(cmd, p, "minSimilarity", 0.85, (0.5, 0.999))?),
+    };
+    Ok(SeedParams {
+        path: text("path", true)?.unwrap_or_default(),
+        script: text("script", false)?,
+        voice,
+        out: text("out", false)?,
+        hear: flag("hear", true)?,
+        top: num_p(cmd, p, "top", 3.0, (1.0, 10.0))? as usize,
+        takes: num_p(cmd, p, "takes", 2.0, (1.0, 5.0))? as u32,
+        variants: flag("variants", true)?,
+        m4a: flag("m4a", true)?,
+        min_similarity,
+        force: flag("force", false)?,
+        audition: flag("audition", true)?,
+    })
+}
+
+fn check_seed(s: &mut Session, p: &Value) -> Result<Value> {
+    let sp = seed_params("voice.checkSeed", p, false)?;
+    let wait = bool_p(p, "wait").unwrap_or(false);
+    #[cfg(feature = "neural-voices")]
+    {
+        let label = "Checking a voice seed recording".to_string();
+        let (media, services) = (s.media.clone(), s.services.clone());
+        run_job(s, label, wait, "filmcraft-voice-seed-check", move |prog| lab::seed::check(&sp, &media, &*services, prog))
+    }
+    #[cfg(not(feature = "neural-voices"))]
+    {
+        let _ = (s, sp, wait);
+        Err(bad("voice.checkSeed", UNAVAILABLE))
+    }
+}
+
+fn seed(s: &mut Session, p: &Value) -> Result<Value> {
+    let sp = seed_params("voice.seed", p, true)?;
+    let wait = bool_p(p, "wait").unwrap_or(false);
+    #[cfg(feature = "neural-voices")]
+    {
+        let label = format!("From a seed recording to an audition for {}", sp.voice.as_deref().unwrap_or(""));
+        let (media, services) = (s.media.clone(), s.services.clone());
+        run_job(s, label, wait, "filmcraft-voice-seed", move |prog| lab::seed::seed(&sp, &media, &*services, prog))
+    }
+    #[cfg(not(feature = "neural-voices"))]
+    {
+        let _ = (s, sp, wait);
+        Err(bad("voice.seed", UNAVAILABLE))
+    }
+}
+
+fn seed_script(_s: &mut Session, _p: &Value) -> Result<Value> {
+    #[cfg(feature = "neural-voices")]
+    {
+        lab::seed::script_json().map_err(|e| bad("voice.seedScript", e))
+    }
+    #[cfg(not(feature = "neural-voices"))]
+    {
+        Err(bad("voice.seedScript", UNAVAILABLE))
+    }
+}
+
 /// What `voice.findReferences` was asked.
 #[cfg_attr(not(feature = "neural-voices"), allow(dead_code))]
 #[derive(Clone, Debug)]
@@ -131,6 +251,11 @@ struct FindParams {
     top: usize,
     per_clip: usize,
     held_out_seconds: f64,
+    /// Candidates a clip may give per engine before the ranking (3; a seed is one clip and
+    /// gives more).
+    scan_per_clip: usize,
+    /// Only speech in an engine's own language is a candidate for it (a seed has both).
+    own_language: bool,
 }
 
 fn find_params(p: &Value) -> Result<FindParams> {
@@ -151,6 +276,8 @@ fn find_params(p: &Value) -> Result<FindParams> {
         top: num_p(cmd, p, "top", 6.0, (1.0, 50.0))? as usize,
         per_clip: num_p(cmd, p, "perClip", 2.0, (1.0, 20.0))? as usize,
         held_out_seconds: num_p(cmd, p, "heldOutSeconds", 120.0, (10.0, 1200.0))?,
+        scan_per_clip: 3,
+        own_language: false,
     })
 }
 

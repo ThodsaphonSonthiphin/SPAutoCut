@@ -79,6 +79,28 @@ fn hostile_voice_lab_parameters_are_refused() {
         ("voice.prosody", json!({"segments": [{"start": 0, "end": 2}]})),
         ("voice.prosody", json!({"segments": [{"path": "a.wav", "start": 0, "end": 4000}]})),
         ("voice.prosody", json!({"paths": ["a.wav"], "hear": 1})),
+        ("voice.checkSeed", json!({})),
+        ("voice.checkSeed", json!({"path": ""})),
+        ("voice.checkSeed", json!({"path": 7})),
+        ("voice.checkSeed", json!({"path": ["/a.wav"]})),
+        ("voice.checkSeed", json!({"path": "a".repeat(5000)})),
+        ("voice.checkSeed", json!({"path": "/a.wav", "script": 3})),
+        ("voice.checkSeed", json!({"path": "/a.wav", "script": ""})),
+        ("voice.checkSeed", json!({"path": "/a.wav", "voice": "kokoro-heart"})),
+        ("voice.checkSeed", json!({"path": "/a.wav", "voice": 5})),
+        ("voice.checkSeed", json!({"path": "/a.wav", "out": {}})),
+        ("voice.checkSeed", json!({"path": "/a.wav", "hear": "no"})),
+        ("voice.seed", json!({"path": "/a.wav"})),
+        ("voice.seed", json!({"voice": "clone:me"})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "kokoro-heart"})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "top": 0})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "takes": 9})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "takes": "two"})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "minSimilarity": 0.1})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "minSimilarity": "high"})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "force": "yes"})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "audition": 1})),
+        ("voice.seed", json!({"path": "/a.wav", "voice": "clone:me", "variants": "no"})),
     ];
     for (id, p) in bad {
         let r = s.execute(id, p.clone());
@@ -91,9 +113,19 @@ fn hostile_voice_lab_parameters_are_refused() {
 #[test]
 fn the_voice_lab_commands_are_registered() {
     let ids: Vec<&str> = crate::commands::command_specs().iter().map(|c| c.id).collect();
-    for id in
-        ["voice.findReferences", "voice.audition", "voice.promote", "voice.versions", "voice.rollback", "voice.mixCheck", "voice.findStyles", "voice.prosody"]
-    {
+    for id in [
+        "voice.findReferences",
+        "voice.audition",
+        "voice.promote",
+        "voice.versions",
+        "voice.rollback",
+        "voice.mixCheck",
+        "voice.findStyles",
+        "voice.prosody",
+        "voice.checkSeed",
+        "voice.seed",
+        "voice.seedScript",
+    ] {
         assert!(ids.contains(&id), "{id}");
     }
 }
@@ -123,4 +155,35 @@ fn style_and_prosody_parameters_are_read() {
     assert_eq!(p.shapes.len(), 2);
     assert_eq!((p.shapes[1].range, p.shapes[1].question_rise, p.shapes[1].emphasis_db), (1.6, 3.0, 2.0));
     assert!(p.hear);
+}
+
+#[test]
+fn seed_parameters_are_read() {
+    let p = super::seed_params("voice.checkSeed", &json!({"path": "/r/seed.m4a"}), false).unwrap();
+    assert_eq!((p.path.as_str(), p.script, p.voice, p.out, p.hear), ("/r/seed.m4a", None, None, None, true));
+    assert!(!super::seed_params("voice.checkSeed", &json!({"path": "/r/seed.m4a", "hear": false}), false).unwrap().hear);
+    let p = super::seed_params("voice.checkSeed", &json!({"path": "/r/seed.m4a", "script": "builtin", "voice": "clone:me", "out": "/o"}), false).unwrap();
+    assert_eq!((p.script.as_deref(), p.voice.as_deref(), p.out.as_deref()), (Some("builtin"), Some("clone:me"), Some("/o")));
+    // the seed step: the audition's defaults, the speaker check chosen from the seed, no forcing
+    let p = super::seed_params("voice.seed", &json!({"path": "/r/seed.m4a", "voice": "clone:me"}), true).unwrap();
+    assert_eq!((p.top, p.takes, p.variants, p.m4a, p.min_similarity, p.force, p.audition), (3, 2, true, true, None, false, true));
+    let p = super::seed_params(
+        "voice.seed",
+        &json!({"path": "/r/seed.m4a", "voice": "clone:me", "top": 2, "takes": 1, "variants": false, "minSimilarity": 0.7, "force": true, "audition": false}),
+        true,
+    )
+    .unwrap();
+    assert_eq!((p.top, p.takes, p.variants, p.min_similarity, p.force, p.audition), (2, 1, false, Some(0.7), true, false));
+}
+
+/// The reading script is the same for every caller, and in a build with the voices it is there.
+#[cfg(feature = "neural-voices")]
+#[test]
+fn the_reading_script_is_a_command() {
+    let mut s = Session::default();
+    let v = s.execute("voice.seedScript", json!({})).unwrap();
+    assert!(v["text"].as_str().unwrap().contains("[en warm]"));
+    assert_eq!(v["passages"].as_array().unwrap().len(), 17);
+    assert!(v["sentences"].as_u64().unwrap() > 40);
+    assert!(s.jobs.is_empty());
 }

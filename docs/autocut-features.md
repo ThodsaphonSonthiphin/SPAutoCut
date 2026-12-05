@@ -212,6 +212,14 @@ asset licensing. Generated tracks carry beat maps, so cuts and transitions land 
 - **Voice lab** (`docs/voice-recording.md`): `voice.findReferences/audition/promote`,
   `voice.versions/rollback`, `voice.prosody` (measures and reshapes any recording),
   `voice.mixCheck`.
+- **Voice seed** (`docs/voice-recording.md`): a reading script in distinct deliveries, both
+  languages (`voice.seedScript`, CLI `voice script`); the **seed check** (`voice.checkSeed`, CLI
+  `voice check-seed`): level and clipping, noise and hum, a blind room-decay estimate,
+  bandwidth, seconds per language, pauses, every script sentence read / stumbled / missing, the
+  speaker against the voice (ECAPA), as a go or no-go with a fix per finding; and **seed to
+  audition in one step** (`voice.seed`, CLI `voice seed`): the check, references with the
+  script's exact words, a reference per delivery, the audition and a README with the
+  `voice promote` lines. Promotion stays the user's.
 - **Narration takes & cache**: `take: N` re-reads a line afresh; bit-exact narration cache
   (2 GB LRU) keyed on voice identity, model pins, reference bytes and check policy.
 - **Isolation** (`crates/voice`): DeepFilterNet 3 in pure Rust, consent-gated —

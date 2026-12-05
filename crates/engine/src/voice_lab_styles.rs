@@ -25,14 +25,14 @@ const MAX_SECONDS: f64 = super::super::MAX_PROSODY_SECONDS;
 /// The two Malayalam speech models the strict check hears with: the Malayalam Whisper and
 /// IndicWhisper (its digits spelled the narration's way before the two are compared). Either
 /// may be missing (not downloaded): the other hears alone.
-struct Hearers {
+pub(super) struct Hearers {
     ml: Option<Arc<dyn filmcraft_speech::Transcriber>>,
     indic: Option<Arc<dyn filmcraft_speech::Transcriber>>,
-    notes: Vec<String>,
+    pub(super) notes: Vec<String>,
 }
 
 impl Hearers {
-    fn load(models: &Path) -> Hearers {
+    pub(super) fn load(models: &Path) -> Hearers {
         let mut notes = Vec::new();
         let mut one = |id: &str| match filmcraft_speech::load_on(models, id, true) {
             Ok(t) => Some(t),
@@ -56,7 +56,7 @@ impl Hearers {
 
     /// What each model heard in `x` (mono at `rate`): `(model, words)`, IndicWhisper's digits
     /// spelled; errors as notes.
-    fn hear(&self, x: &[f32], rate: u32, notes: &mut Vec<String>) -> Vec<(&'static str, String)> {
+    pub(super) fn hear(&self, x: &[f32], rate: u32, notes: &mut Vec<String>) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
         for (id, t, spell) in [(filmcraft_speech::models::MALAYALAM_MODEL, &self.ml, false), (filmcraft_speech::models::INDICWHISPER_ML, &self.indic, true)] {
             let Some(t) = t else { continue };
@@ -85,7 +85,7 @@ fn agreement(a: &str, b: &str) -> f64 {
 /// The words a pick is promoted with: the Malayalam Whisper's when it heard Malayalam — unless
 /// it heard under half of what IndicWhisper did (it stopped short, or hallucinated a word for
 /// the whole stretch) — else IndicWhisper's, else whichever heard anything.
-fn transcript_of(heard: &[(&'static str, String)]) -> String {
+pub(super) fn transcript_of(heard: &[(&'static str, String)]) -> String {
     let ml = |id: &str| heard.iter().find(|(m, w)| *m == id && filmcraft_tts::malayalam::detect(w)).map(|(_, w)| w.clone());
     let len = |w: &str| filmcraft_tts::heard::comparable(w).len();
     match (ml(filmcraft_speech::models::MALAYALAM_MODEL), ml(filmcraft_speech::models::INDICWHISPER_ML)) {
@@ -116,7 +116,7 @@ fn mean_direction(v: &[Vec<f32>]) -> Vec<f32> {
     sum.into_iter().map(|x| x as f32).collect()
 }
 
-fn features_json(f: &st::Features) -> Value {
+pub(super) fn features_json(f: &st::Features) -> Value {
     serde_json::to_value(f).unwrap_or(Value::Null)
 }
 
@@ -149,7 +149,7 @@ pub(crate) fn find_styles(sp: &StylesParams, media: &MediaPool, services: &dyn S
     asked.extend(sp.items.iter().map(|(_, p)| p.clone()));
     let files = gather(&asked, sp.max_files, &mut skipped);
     prog.total.store(files.len().max(1) as u64, Ordering::Relaxed);
-    let settings = vl::FindSettings { min_similarity: sp.min_similarity, per_clip: PER_CLIP };
+    let settings = vl::FindSettings { min_similarity: sp.min_similarity, per_clip: PER_CLIP, own_language: false };
     let budget = sp.max_minutes * 60.0;
     let (mut scanned, mut clips) = (0.0f64, 0usize);
     let mut measured: Vec<(vl::Candidate, st::Features)> = Vec::new();
