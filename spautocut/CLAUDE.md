@@ -5,8 +5,7 @@ SPAutoCut is a public fork of AutoCut. Everything in this `spautocut/` folder is
 ## Where our code goes
 
 - **New things live in `spautocut/`**: scripts, the pipeline that drives AutoCut, and our docs. See ADR `spautocut-0001`.
-- **Touch upstream files only when there is no other way**, for example reading a camera format that the import path does not know. Keep each such edit small.
-- **Never edit `crates/engine/src/commands.rs`.** It is upstream's busiest file (47 commits in the 30 days to 2026-12-05). Drive AutoCut from outside through the CLI, MCP or the control channel instead.
+- **Upstream code may be changed anywhere, `crates/engine/src/commands.rs` included**, when the change makes the pipeline faster, fixes a bug or makes it simpler (ADR `spautocut-0010`, which supersedes that part of `spautocut-0001`). Upstream's `AGENTS.md` rules and quality gates apply to every such change. Expect more conflicts on "Sync fork": `commands.rs` had 47 upstream commits in the 30 days to 2026-12-05.
 
 ## Secrets and the public repo
 

@@ -7,7 +7,7 @@ flowchart TD
     Q -->|rejected| C["Never edit upstream files:<br/>no conflicts ever, but no native .OSV reader;<br/>it would decide dji-360-approach in advance"]
 ```
 
-**Status:** accepted 2026-12-06, decided by the owner on decision ticket `code-layout` (map ai-vlog-pipeline, issue #5).
+**Status:** accepted 2026-12-06, decided by the owner on decision ticket `code-layout` (map ai-vlog-pipeline, issue #5). **Amended 2026-12-06:** the rule on editing upstream files, including "never `commands.rs`", is superseded by ADR `spautocut-0010`. Upstream code may now be changed anywhere when that makes the pipeline faster, fixes a bug or makes it simpler. Our own new code and docs still go in `spautocut/`.
 
 A Sync fork conflicts only when we and upstream edit the same file. New files never conflict, wherever they live. Upstream is busy: 296 commits in the 30 days to 6c87ef6e. The autocut-code-study ticket (issue #4) showed that the whole flow can be driven from outside through the CLI, MCP or the control channel: import a day, cut 9:16 and 16:9, upload to Google Photos. Only reading new camera data needs upstream code changes: the `.OSV` format and GPS in video files. The files involved change rarely: `codecs/mp4.rs` 4 commits, `isobmff` 2–5, `media/lib.rs` 5, `media_date.rs` 0. So our pipeline, scripts and docs go in `spautocut/`. An edit to an upstream file is allowed only for a feature that cannot work otherwise, and is kept as small as possible. We never add commands to `crates/engine/src/commands.rs`.
 
