@@ -630,7 +630,11 @@ fn look_again(c: &mut Candidate, saved: &SavedLook) -> String {
 pub fn saved_options(p: &Value) -> Value {
     let mut o = p.clone();
     if let Some(m) = o.as_object_mut() {
-        for k in ["revise", "previous", "wait", "dryRun"] {
+        // a plan the caller gave is in the report; its edit stays the caller's to revise
+        if m.get("plan").is_some_and(Value::is_object) {
+            m.insert("director".into(), Value::from("host"));
+        }
+        for k in ["revise", "previous", "wait", "dryRun", "plan"] {
             m.remove(k);
         }
     }

@@ -154,6 +154,9 @@ pub struct Options {
     pub export: Option<String>,
     pub name: Option<String>,
     pub dry_run: bool,
+    /// The caller plans (`director: "host"`, or a `plan` given): the local model is not asked,
+    /// and the text on screen may be in any script.
+    pub host: bool,
     pub qa: Option<bool>,
     pub full_detail: usize,
     pub download: bool,
@@ -400,8 +403,16 @@ impl Options {
         if bpm.is_some_and(|b| !(BPM_RANGE.0..=BPM_RANGE.1).contains(&b)) {
             return Err(invalid(format!("bpm: {} to {}", BPM_RANGE.0, BPM_RANGE.1)));
         }
+        let host = match text("director").as_deref() {
+            None | Some("local") => p["plan"].is_object(),
+            Some("host") => true,
+            Some(_) => return Err(invalid("director: local or host")),
+        };
+        if !p["plan"].is_null() && !p["plan"].is_object() {
+            return Err(invalid("plan: an object with title and shots, as a dry run's plan"));
+        }
         let title = text("title").map(|t| chars(&t, MAX_TITLE_CHARS));
-        if title.as_deref().is_some_and(|t| !english(t)) {
+        if !host && title.as_deref().is_some_and(|t| !english(t)) {
             return Err(invalid("title: the on-screen text is English"));
         }
         let look = text("look").map_or_else(|| "none".to_string(), |l| l.to_ascii_lowercase());
@@ -438,6 +449,7 @@ impl Options {
             export: text("export"),
             name: text("name").map(|n| chars(&n, 200)),
             dry_run: p["dryRun"].as_bool().unwrap_or(false),
+            host,
             qa: p["qa"].as_bool(),
             full_detail: p["fullDetail"].as_u64().map_or(8, |n| n.min(64) as usize),
             download: p["download"].as_bool().unwrap_or(false),
@@ -1745,7 +1757,7 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         }
         let text = s["text"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(|t| chars(t, MAX_TITLE_CHARS));
         let text = match text {
-            Some(t) if !english(&t) => {
+            Some(t) if !o.host && !english(&t) => {
                 notes.push(format!("slot {} ({}): its text is not English: left out", k + 1, c.id));
                 None
             }
@@ -1777,7 +1789,7 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
     if from_model == 0 {
         return Err("none of the plan's shots could be used".into());
     }
-    let title = v["title"].as_str().map(str::trim).filter(|t| !t.is_empty() && english(t)).map(|t| title_case(&chars(t, MAX_TITLE_CHARS)));
+    let title = v["title"].as_str().map(str::trim).filter(|t| !t.is_empty() && (o.host || english(t))).map(|t| title_case(&chars(t, MAX_TITLE_CHARS)));
     let title = match (&o.title, title) {
         (Some(t), _) => t.clone(),
         (None, Some(t)) => t,
@@ -2476,6 +2488,8 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
     let merged = crate::taste::under(&merged, &crate::taste::director_options(&taste));
     let p = &merged;
     let mut o = Options::from_params(p)?;
+    // the caller plans: the local model is asked nothing, not the plan and not revision notes
+    let model = if o.host { None } else { model };
     // ---- a reference (PX6.2): its measured style becomes targets; what the video names wins
     let reference = match p.get("reference").filter(|v| !v.is_null()) {
         Some(v) => {
@@ -2692,8 +2706,16 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
         lines(&format!("{} change(s) to the saved plan", report.changes.len()));
         plan = Some(revised);
     }
+    // ---- the caller's own plan, on this run's slots (checked and repaired as a model's is)
+    if let Some(v) = p.get("plan").filter(|v| v.is_object() && plan.is_none()) {
+        lines("directing from the plan given");
+        let mut pl = validate(v, &cands, &o, beat, bpm, &slots).map_err(|why| invalid(format!("plan: {why}")))?;
+        pl.by = "host".into();
+        plan = Some(pl);
+    }
     match model {
         _ if plan.is_some() => {}
+        None if o.host => report.fallbacks.push("director: the caller plans (director host): the rules' plan is a placeholder".into()),
         Some(m) => {
             lines(&format!("directing with {}", m.id()));
             match model_plan(m, &short, &o, beat, &slots).await {
@@ -2801,7 +2823,7 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
     let frame = (f64::from(fw), f64::from(fh));
     // ---- dry run: the plan and its commands on the beat grid
     if o.dry_run {
-        if model.is_some() {
+        if model.is_some() || o.host {
             report.prompt = Some(json!({"system": DIRECTOR_SYSTEM, "user": director_prompt(&short, &o, beat, &slots)}));
         }
         let wins = windows(&plan, &Beats::grid(bpm));

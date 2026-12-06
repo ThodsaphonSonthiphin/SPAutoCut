@@ -391,6 +391,43 @@ async fn a_dry_run_plans_and_lists_the_commands() {
     assert!(r["sequence"].is_null(), "nothing built");
 }
 
+/// The caller directs: a host dry run gives the prompt and the candidates and asks no model; a
+/// plan written from them (Thai text included) is the one built, checked as a model's is.
+#[tokio::test]
+async fn the_caller_plans_from_a_host_dry_run() {
+    let ex = demo_session();
+    let mut lines = |_: &str| {};
+    let base = json!({"brief": "a 12 s reel of the demo", "seconds": 12, "dryRun": true, "captions": false});
+    let mut ask = base.clone();
+    ask["director"] = json!("host");
+    let r = make(&ex, &ask, None, &mut lines).await.unwrap();
+    assert!(r["prompt"]["user"].as_str().is_some_and(|u| u.contains("Slots")), "{r}");
+    assert!(r["fallbacks"].as_array().unwrap().iter().any(|f| f.as_str().unwrap().contains("the caller plans")), "{r}");
+    let ids: Vec<String> = r["candidates"].as_array().unwrap().iter().filter_map(|c| c["clip"].as_str().map(str::to_string)).collect();
+    assert!(!ids.is_empty(), "{r}");
+    let mut given = base.clone();
+    given["plan"] = json!({"title": "เที่ยวน้ำตก", "mood": "calm", "shots": ids.iter().enumerate().map(|(k, id)| json!({"slot": k + 1, "clip": id, "text": if k == 1 { Some("ลูกเล่นน้ำ") } else { None }})).collect::<Vec<_>>()});
+    let r = make(&ex, &given, None, &mut lines).await.unwrap();
+    assert_eq!(r["director"], "host", "{r}");
+    assert_eq!(r["plan"]["title"], "เที่ยวน้ำตก", "{r}");
+    assert_eq!(r["plan"]["shots"][0]["clip"], ids[0].as_str(), "{r}");
+    assert!(r["plan"]["shots"].as_array().unwrap().iter().any(|s| s["text"] == "ลูกเล่นน้ำ"), "{r}");
+    // a plan none of whose shots exist is an error to the caller, not a quiet rules edit
+    let mut wrong = base.clone();
+    wrong["plan"] = json!({"title": "x", "shots": [{"clip": "nope"}]});
+    assert!(make(&ex, &wrong, None, &mut lines).await.is_err());
+}
+
+#[test]
+fn director_host_allows_any_script_and_local_keeps_english() {
+    assert!(Options::from_params(&json!({"title": "เที่ยวน้ำตก"})).is_err());
+    assert!(opts(json!({"title": "เที่ยวน้ำตก", "director": "host"})).host);
+    assert!(opts(json!({"plan": {"shots": []}})).host);
+    assert!(!opts(json!({})).host);
+    assert!(Options::from_params(&json!({"director": "claude"})).is_err());
+    assert!(Options::from_params(&json!({"plan": "a plan"})).is_err());
+}
+
 /// The whoosh lesson kept in the profile: a sound the person's feedback retired is not heard in
 /// any style, unless the video itself asks for it.
 #[tokio::test]

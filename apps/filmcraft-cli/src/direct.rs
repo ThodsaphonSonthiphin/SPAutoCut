@@ -17,8 +17,27 @@ direct [folder | files… | project.fcproj] [--brief \"a 30 s reel of our trip\"
        [--look none|punchy|soft|warm|cool|golden|teal] [--look-strength 25]
        [--revise \"1:10 is too long; warmer at the end\" --from out.report.json]
        [--reference liked.mp4|ITEM]
+       [--director local|host] [--plan plan.json]
        [--dry-run] [--no-qa] [--export out.mp4] [--download]
        [--save | --save-as p.fcproj]";
+
+/// Most bytes a `--plan` file may hold.
+const MAX_PLAN_BYTES: u64 = 1 << 20;
+
+/// `--plan`: a JSON file holding the plan the caller wrote (an object with `shots`).
+pub fn plan_file(f: &str) -> Result<Value, String> {
+    let path = absolute(f);
+    let size = std::fs::metadata(&path).map_err(|e| format!("--plan {path}: {e}"))?.len();
+    if size > MAX_PLAN_BYTES {
+        return Err(format!("--plan {path}: {size} bytes; a plan is at most {MAX_PLAN_BYTES}"));
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("--plan {path}: {e}"))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("--plan {path}: not JSON ({e})"))?;
+    if !v.is_object() {
+        return Err(format!("--plan {path}: wants an object with title and shots"));
+    }
+    Ok(v)
+}
 
 /// `--reference`: a media item or sequence id of the project, else a video file (made absolute).
 pub fn reference(r: &str) -> Result<Value, String> {
@@ -50,6 +69,7 @@ pub fn params(a: &Args) -> Result<Value, String> {
         ("--focus", "focus"),
         ("--look", "look"),
         ("--revise", "revise"),
+        ("--director", "director"),
     ] {
         if let Some(v) = a.opt(opt) {
             p[key] = json!(v);
@@ -99,6 +119,9 @@ pub fn params(a: &Args) -> Result<Value, String> {
     }
     if let Some(r) = a.opt("--reference") {
         p["reference"] = reference(r)?;
+    }
+    if let Some(f) = a.opt("--plan") {
+        p["plan"] = plan_file(f)?;
     }
     if p.get("revise").is_some() != p.get("previous").is_some() {
         return Err("--revise takes the notes and --from the report of the edit they are about".into());
@@ -162,6 +185,8 @@ pub async fn run(a: &Args) {
         "--revise",
         "--from",
         "--reference",
+        "--director",
+        "--plan",
         "--dry-run",
         "--no-qa",
         "--export",
