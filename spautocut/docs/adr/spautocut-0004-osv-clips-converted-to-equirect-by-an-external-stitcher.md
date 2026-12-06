@@ -9,7 +9,7 @@ flowchart TD
     Q -->|rejected| E["A stitcher that also picks the view<br/>(rosmo360 export --view, a DJI Studio reframed export):<br/>the angle would be fixed before AutoCut sees the shot"]
 ```
 
-**Status:** accepted 2026-12-06 by the owner, on decision ticket `dji-360-approach` (map ai-vlog-pipeline, issue #3). The stitcher is still unproven on this Mac. A trial ticket (`osv-converter-trial`) tests it on real clips before the pipeline relies on it.
+**Status:** accepted 2026-12-06 by the owner, on decision ticket `dji-360-approach` (map ai-vlog-pipeline, issue #3). The stitcher is still unproven on this Mac. A trial ticket (`osv-converter-trial`) tests it on real clips before the pipeline relies on it. **Amended by ADR `spautocut-0005`:** the trial chose rOsmo360 as the default and osv360 on request. It also replaced the rule below against `--reframe`: `rosmo360 export --reframe` with one full-sphere equirect keyframe is how the default stitches.
 
 **The owner's requirement.** The owner drops one day's files into a folder and goes off to do other things. There is no reframing by hand and no export step in DJI Studio.
 
