@@ -1,0 +1,15 @@
+# SPAutoCut — rules for this fork
+
+SPAutoCut is a public fork of AutoCut. Everything in this `spautocut/` folder is ours; everything outside it belongs to upstream and comes in through GitHub "Sync fork". Upstream's root `CLAUDE.md` and `AGENTS.md` still apply on top of these rules.
+
+## Where our code goes
+
+- **New things live in `spautocut/`**: scripts, the pipeline that drives AutoCut, and our docs. See ADR `spautocut-0001`.
+- **Touch upstream files only when there is no other way**, for example reading a camera format that the import path does not know. Keep each such edit small.
+- **Never edit `crates/engine/src/commands.rs`.** It is upstream's busiest file (47 commits in the 30 days to 2026-12-05). Drive AutoCut from outside through the CLI, MCP or the control channel instead.
+
+## Our documents
+
+- **ADRs** go in `spautocut/docs/adr/`, named `spautocut-NNNN-<slug>.md`. This sequence is separate from upstream's `docs/adr/`. Cite ADRs as `spautocut-NNNN`.
+- **Smaller decisions** are rows in `spautocut/docs/decisions.md`.
+- **The decision map** for this work is on GitHub Issues: ThodsaphonSonthiphin/SPAutoCut#1, with a pointer file at `docs/decision-map/ai-vlog-pipeline/map.md`.
