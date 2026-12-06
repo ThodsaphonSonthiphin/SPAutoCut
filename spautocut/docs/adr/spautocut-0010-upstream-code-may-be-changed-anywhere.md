@@ -23,6 +23,8 @@ The fork's commit guard (ADR `spautocut-0007`) runs on every commit.
 
 ## Consequences
 
+**Amended 2026-12-06:** ADR `spautocut-0011` ends syncing. The first consequence below no longer applies; upstream features are brought in one at a time.
+
 - **"Sync fork" will conflict more often, and in busy files.** `commands.rs` alone had 47 upstream commits in the 30 days to 2026-12-05, and upstream had 296 commits in that time. Each conflict is resolved by hand when syncing (ADR `spautocut-0002`: `main` mirrors upstream, our work is on `spautocut`). Ticket `upstream-sync` (#14) decides how often to sync and what to do when a sync gets expensive.
 - **No register of edits is kept.** `git log` and `git diff main...spautocut` on the files outside `spautocut/` are the record of what we changed.
 - **Offering an edit upstream stays possible, case by case.** It is not required.

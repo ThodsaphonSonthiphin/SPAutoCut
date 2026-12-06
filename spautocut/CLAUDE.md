@@ -1,11 +1,11 @@
 # SPAutoCut — rules for this fork
 
-SPAutoCut is a public fork of AutoCut. Everything in this `spautocut/` folder is ours; everything outside it belongs to upstream and comes in through GitHub "Sync fork". Upstream's root `CLAUDE.md` and `AGENTS.md` still apply on top of these rules.
+SPAutoCut is a public fork of AutoCut. Everything in this `spautocut/` folder is ours; the code outside it came from upstream and is now ours to change too. We no longer Sync fork: upstream is watched, and a feature we want is cherry-picked or ported by hand (ADR `spautocut-0011`). Upstream's root `CLAUDE.md` and `AGENTS.md` still apply on top of these rules.
 
 ## Where our code goes
 
 - **New things live in `spautocut/`**: scripts, the pipeline that drives AutoCut, and our docs. See ADR `spautocut-0001`.
-- **Upstream code may be changed anywhere, `crates/engine/src/commands.rs` included**, when the change makes the pipeline faster, fixes a bug or makes it simpler (ADR `spautocut-0010`, which supersedes that part of `spautocut-0001`). Upstream's `AGENTS.md` rules and quality gates apply to every such change. Expect more conflicts on "Sync fork": `commands.rs` had 47 upstream commits in the 30 days to 2026-12-05.
+- **Upstream code may be changed anywhere, `crates/engine/src/commands.rs` included**, when the change makes the pipeline faster, fixes a bug or makes it simpler (ADR `spautocut-0010`, which supersedes that part of `spautocut-0001`). Upstream's `AGENTS.md` rules and quality gates apply to every such change. Lint and toolchain failures anywhere in the workspace are ours to fix.
 
 ## Secrets and the public repo
 

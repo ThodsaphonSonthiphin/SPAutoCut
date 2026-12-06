@@ -7,7 +7,7 @@ flowchart TD
     Q -->|rejected| C["Rebase our commits onto upstream:<br/>rewrites history and needs a force-push on every sync;<br/>upstream's AGENTS.md wants a yes before each force-push"]
 ```
 
-**Status:** accepted 2026-12-06. The owner decided it on decision ticket `code-layout` (map ai-vlog-pipeline, issue #5).
+**Status:** accepted 2026-12-06. The owner decided it on decision ticket `code-layout` (map ai-vlog-pipeline, issue #5). **Amended 2026-12-06:** ADR `spautocut-0011` supersedes the update path (Sync fork, then a pull request from `main` into `spautocut`). We no longer sync; upstream features we want are cherry-picked or ported one at a time. `spautocut` stays the default branch.
 
 `main` holds only upstream's commits, so GitHub's **Sync fork** button on `main` always fast-forwards. All of SPAutoCut's own work (ADR `spautocut-0001`) lives on the branch `spautocut`, which is the repository's default branch. Taking upstream changes is two steps:
 
