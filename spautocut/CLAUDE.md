@@ -8,6 +8,11 @@ SPAutoCut is a public fork of AutoCut. Everything in this `spautocut/` folder is
 - **Touch upstream files only when there is no other way**, for example reading a camera format that the import path does not know. Keep each such edit small.
 - **Never edit `crates/engine/src/commands.rs`.** It is upstream's busiest file (47 commits in the 30 days to 2026-12-05). Drive AutoCut from outside through the CLI, MCP or the control channel instead.
 
+## Secrets and the public repo
+
+- **Secrets go in the macOS Keychain** (items named `SPAutoCut <service>`), never in a file in the repo (ADR `spautocut-0006`).
+- **A pre-commit hook guards every commit** (ADR `spautocut-0007`). It blocks secrets (gitleaks), the home folder, the git email, and camera media and photos. Set it up once per checkout with `git config core.hooksPath spautocut/githooks` and `brew install gitleaks`. Never bypass it with `--no-verify` unless the owner has reviewed the false alarm.
+
 ## Our documents
 
 - **ADRs** go in `spautocut/docs/adr/`, named `spautocut-NNNN-<slug>.md`. This sequence is separate from upstream's `docs/adr/`. Cite ADRs as `spautocut-NNNN`.

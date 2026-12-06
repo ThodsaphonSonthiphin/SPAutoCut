@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Stop a commit that would publish a secret, a home path, the committer's email or camera media.
+
+SPAutoCut is a public fork (ADR spautocut-0007). Installed once per checkout with
+    git config core.hooksPath spautocut/githooks
+Checks only what is staged:
+  1. gitleaks (brew install gitleaks) finds secrets in the staged changes;
+  2. no added line holds this machine's home folder or the committer's git email;
+  3. no staged file is camera footage or a photo (the extensions below).
+Bypass for a reviewed false alarm only: git commit --no-verify.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+MEDIA = {".osv", ".lrf", ".insv", ".insp", ".jpg", ".jpeg", ".heic", ".heif", ".dng",
+         ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".lrv", ".thm"}
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=False).stdout
+
+
+def main() -> int:
+    problems = []
+
+    # 1. secrets
+    if shutil.which("gitleaks") is None:
+        problems.append("gitleaks is not installed (brew install gitleaks): secrets were not checked")
+    else:
+        r = subprocess.run(["gitleaks", "git", "--pre-commit", "--staged", "--redact", "--no-banner", "--no-color",
+                            "--verbose", "--log-level", "warn"],
+                           capture_output=True, text=True, check=False)
+        if r.returncode != 0:
+            problems.append("gitleaks found a possible secret:\n" + (r.stdout + r.stderr).strip())
+
+    # 2. home folder and email in added lines
+    home = os.path.expanduser("~")
+    email = git("config", "user.email").strip()
+    needles = [n for n in (home, email) if n and len(n) > 3]
+    if needles:
+        pattern = re.compile("|".join(re.escape(n) for n in needles), re.IGNORECASE)
+        current = None
+        lineno = 0
+        for line in git("diff", "--cached", "--unified=0", "--no-color", "--diff-filter=AM").splitlines():
+            if line.startswith("+++ "):
+                current = line[6:] if line.startswith("+++ b/") else None
+            elif line.startswith("@@"):
+                m = re.search(r"\+(\d+)", line)
+                lineno = int(m.group(1)) if m else 0
+            elif line.startswith("+") and current:
+                if pattern.search(line):
+                    what = "the home folder" if home in line else "the committer's email"
+                    problems.append(f"{current}:{lineno} contains {what}")
+                lineno += 1
+
+    # 3. camera media and photos
+    for path in git("diff", "--cached", "--name-only", "--diff-filter=AM").splitlines():
+        if os.path.splitext(path)[1].lower() in MEDIA:
+            problems.append(f"{path} is camera media or a photo; footage never goes in this public repo")
+
+    if problems:
+        print("pre-commit (spautocut): commit stopped\n", file=sys.stderr)
+        for p in problems:
+            print(" - " + p, file=sys.stderr)
+        print("\nFix it, or for a reviewed false alarm: git commit --no-verify", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
