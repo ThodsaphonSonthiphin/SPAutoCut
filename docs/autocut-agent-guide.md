@@ -498,7 +498,11 @@ apps set it from the phone when connected) and run it again.
 `spautocut/scripts/day_split.py direct <folder> --out-dir <dir> --aspects 9:16,16:9
 [--brief "…"] [--free-order] [-- <more direct options>]`: it groups the files by Thai calendar day
 (UTC+7, cut at midnight), by each file's capture time (`media.captureDate`), else the date and time
-in its name, and runs `direct` once per day and aspect (`<dir>/<day>-9x16.mp4` and its JSON answer).
+in its name, and runs `direct` once per day, in 9:16 (`<dir>/<day>-9x16.mp4`, the edit saved as
+`<dir>/<day>.fcproj`). Each other shape is that same edit reframed with `sequence.autoReframe`
+(`<dir>/<day>-16x9.mp4`): the same shots and length, a 360 shot's camera turned to the new frame,
+`--fallback center|blur|letterbox` where no subject is found (default `center`: `blur` leaves a band
+on a 360 shot).
 A file with neither date goes in no video: `<dir>/days.json` lists it under `undated`, and an `.OSV`
 under `notStitched` (stitch it first with `log_colour.py stitch`, which dates it). The brief asks
 for the places in filming order with one hook shot first; `--free-order` leaves the order to the

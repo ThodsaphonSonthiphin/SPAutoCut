@@ -1,5 +1,6 @@
 """Tests for day_split.py: python3 -m unittest discover -s spautocut/scripts"""
 
+import json
 import tempfile
 import unittest
 from datetime import datetime
@@ -63,6 +64,35 @@ class Brief(unittest.TestCase):
         self.assertEqual(ds.brief_of("a 30 s reel of the day", True), "a 30 s reel of the day")
         self.assertEqual(ds.brief_of("", False), ds.ORDER)
         self.assertEqual(ds.aspect_slug("9:16"), "9x16")
+
+
+class Shapes(unittest.TestCase):
+    def test_the_highlight_is_planned_in_9_16_and_the_rest_reframed(self):
+        self.assertEqual(ds.shapes("9:16,16:9"), ("9:16", ["16:9"]))
+        self.assertEqual(ds.shapes("16:9, 9:16"), ("9:16", ["16:9"]))
+        self.assertEqual(ds.shapes("9:16"), ("9:16", []))
+        self.assertEqual(ds.shapes("16:9"), ("16:9", []))
+        self.assertEqual(ds.shapes("16:9,1:1,16:9"), ("16:9", ["1:1"]))
+        self.assertEqual(ds.shapes(""), ("9:16", []))
+
+    def test_the_reframe_turns_the_saved_edit_and_exports_it_as_direct_does(self):
+        lines = [json.loads(x) for x in ds.reframe_script("16:9", Path("/o/d-16x9.mp4"), "center").splitlines()]
+        self.assertEqual([x["id"] for x in lines], ["sequence.autoReframe", "file.exportMedia"])
+        self.assertEqual(lines[0]["params"], {"aspect": "16:9", "fallback": "center", "wait": True})
+        self.assertEqual(
+            lines[1]["params"],
+            {"path": "/o/d-16x9.mp4", "burnCaptions": True, "vr": False, "wait": True, "preset": "YouTube 1080p Full HD"},
+        )
+        vertical = json.loads(ds.reframe_script("9:16", Path("v.mp4"), "blur").splitlines()[1])["params"]
+        self.assertEqual(vertical["preset"], "Social Vertical 1080×1920")
+        square = json.loads(ds.reframe_script("1:1", Path("s.mp4"), "blur").splitlines()[1])["params"]
+        self.assertEqual((square.get("format"), "preset" in square), ("h264", False))
+
+    def test_a_run_answer_fails_on_any_line_not_ok(self):
+        good = '{"id":"sequence.autoReframe","ok":true,"result":{}}\n{"id":"file.exportMedia","ok":true,"result":{}}\n'
+        self.assertEqual(ds.failed_lines(good), [])
+        bad = '{"id":"sequence.autoReframe","ok":true}\nnoise\n{"id":"file.exportMedia","ok":false,"error":"disk full"}\n'
+        self.assertEqual(ds.failed_lines(bad), ["file.exportMedia: disk full"])
 
 
 if __name__ == "__main__":

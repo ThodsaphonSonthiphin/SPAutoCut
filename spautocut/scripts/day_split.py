@@ -10,13 +10,19 @@
       under "not stitched" (stitch it first: log_colour.py stitch).
 
   day_split.py direct PATH... --out-dir DIR [--day 2026-11-28] [--aspects 9:16,16:9]
-                     [--brief "…"] [--free-order] [-- <more filmcraft-cli direct options>]
-      Run `filmcraft-cli direct` once per day (and per aspect) on that day's files, exporting
-      DIR/<day>-9x16.mp4 and so on; each run's JSON answer goes beside it as
-      DIR/<day>-9x16.json, and DIR/days.json holds the grouping. The brief asks for the places in
-      filming order with one hook shot first, unless --free-order (the owner's "let Claude work").
-      With --director host, plan each day from its dry run, then build that day alone with
-      --day DAY -- --director host --plan plan.json --bpm N.
+                     [--fallback center|blur|letterbox] [--brief "…"] [--free-order]
+                     [-- <more filmcraft-cli direct options>]
+      Run `filmcraft-cli direct` once per day on that day's files, in the main shape (9:16 for
+      the highlight reel, when it is asked for; else the first of --aspects), exporting
+      DIR/<day>-9x16.mp4 and saving the edit as DIR/<day>.fcproj. Every other shape is made
+      from that same edit with `sequence.autoReframe` and exported beside it (DIR/<day>-16x9.mp4),
+      so both files have the same shots and length (decision log 2026-12-07, two-orientations):
+      a 360 shot's camera is turned to the new frame, a flat shot follows its subject, and where
+      no subject is found the --fallback (default center) frames it. Each step's JSON answer is
+      DIR/<day>-<shape>.json, and DIR/days.json holds the grouping. The brief asks for the places
+      in filming order with one hook shot first, unless --free-order (the owner's "let Claude
+      work"). With --director host, plan each day once from its dry run (in the main shape), then
+      build that day alone with --day DAY -- --director host --plan plan.json --bpm N.
 
 The trip video made beside the daily ones when there are two days or more is ticket trip-vlog.
 """
@@ -37,6 +43,12 @@ MEDIA = {".mp4", ".mov", ".m4v", ".insv", ".jpg", ".jpeg", ".heic", ".heif", ".p
 UNSTITCHED = {".osv"}
 # proxies and sidecars that sit beside the footage
 SKIP = {".lrf", ".lrv", ".json", ".srt", ".xmp", ".aae", ".thm"}
+# the main shape of the highlight reel (two-orientations); the other shapes are reframed from it
+MAIN_SHAPE = "9:16"
+# what `direct` exports each shape with (crates/autocut/src/director.rs, export)
+PRESETS = {"9:16": "Social Vertical 1080×1920", "16:9": "YouTube 1080p Full HD"}
+# options of `direct` the script sets itself
+OWN = {"--aspect", "--export", "--save", "--save-as", "--project"}
 ORDER = (
     "Keep the places in the order they were filmed; only the first shot may be the day's best picture, as a hook."
 )
@@ -145,6 +157,47 @@ def aspect_slug(aspect: str) -> str:
     return aspect.replace(":", "x")
 
 
+def shapes(aspects: str) -> tuple[str, list[str]]:
+    """The shape the edit is planned in, and the shapes reframed from it: 9:16 first when it is
+    asked for (the highlight reel's main shape), each shape once."""
+    asked: list[str] = []
+    for a in (x.strip() for x in aspects.split(",")):
+        if a and a not in asked:
+            asked.append(a)
+    if not asked:
+        return MAIN_SHAPE, []
+    main = MAIN_SHAPE if MAIN_SHAPE in asked else asked[0]
+    return main, [a for a in asked if a != main]
+
+
+def reframe_script(aspect: str, out: Path, fallback: str) -> str:
+    """The `filmcraft-cli run` lines that reframe the saved edit (its active sequence) to `aspect`
+    and export the copy as `direct` exports: captions burned in, flat (not tagged 360)."""
+    export: dict = {"path": str(out), "burnCaptions": True, "vr": False, "wait": True}
+    if aspect in PRESETS:
+        export["preset"] = PRESETS[aspect]
+    else:
+        export["format"] = "h264"
+    lines = [
+        {"id": "sequence.autoReframe", "params": {"aspect": aspect, "fallback": fallback, "wait": True}},
+        {"id": "file.exportMedia", "params": export},
+    ]
+    return "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines)
+
+
+def failed_lines(output: str) -> list[str]:
+    """The errors in a `filmcraft-cli run` answer: each line that is not `"ok": true`."""
+    bad: list[str] = []
+    for line in output.splitlines():
+        try:
+            v = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(v, dict) and v.get("ok") is not True:
+            bad.append(f"{v.get('id')}: {v.get('error') or v}")
+    return bad
+
+
 def cmd_days(a: argparse.Namespace) -> int:
     got = split(a.paths, cli_path(a.cli))
     text = json.dumps(got, indent=1, ensure_ascii=False)
@@ -166,6 +219,10 @@ def say(got: dict) -> None:
 
 
 def cmd_direct(a: argparse.Namespace, rest: list[str]) -> int:
+    clash = sorted(OWN.intersection(rest))
+    if clash:
+        print(f"{', '.join(clash)}: set by day_split.py itself; leave them out", file=sys.stderr)
+        return 2
     cli = cli_path(a.cli)
     out = Path(a.out_dir).expanduser()
     out.mkdir(parents=True, exist_ok=True)
@@ -176,18 +233,38 @@ def cmd_direct(a: argparse.Namespace, rest: list[str]) -> int:
     if a.day and not days:
         print(f"no files on {a.day}: the days are {', '.join(got['days']) or 'none'}", file=sys.stderr)
         return 2
+    main, others = shapes(a.aspects)
+    dry = "--dry-run" in rest
     failed = 0
     for day, files in days.items():
-        for aspect in [x.strip() for x in a.aspects.split(",") if x.strip()]:
-            name = f"{day}-{aspect_slug(aspect)}"
-            args = [cli, "direct", *[e["file"] for e in files], "--aspect", aspect, "--brief", brief_of(a.brief, a.free_order), *rest]
-            if "--dry-run" not in rest:
-                args += ["--export", str(out / f"{name}.mp4")]
-            print(f"{name}: {len(files)} file(s)", file=sys.stderr)
-            with open(out / f"{name}.json", "w", encoding="utf-8") as answer:
-                r = subprocess.run(args, stdout=answer, check=False)
-            if r.returncode != 0:
-                print(f"{name}: direct failed ({r.returncode})", file=sys.stderr)
+        name = f"{day}-{aspect_slug(main)}"
+        project = out / f"{day}.fcproj"
+        args = [cli, "direct", *[e["file"] for e in files], "--aspect", main, "--brief", brief_of(a.brief, a.free_order), *rest]
+        if not dry:
+            args += ["--export", str(out / f"{name}.mp4"), "--save-as", str(project)]
+        print(f"{name}: {len(files)} file(s)", file=sys.stderr)
+        with open(out / f"{name}.json", "w", encoding="utf-8") as answer:
+            r = subprocess.run(args, stdout=answer, check=False)
+        if r.returncode != 0:
+            print(f"{name}: direct failed ({r.returncode})", file=sys.stderr)
+            failed += 1
+            continue
+        if dry:
+            continue
+        for aspect in others:
+            other = f"{day}-{aspect_slug(aspect)}"
+            print(f"{other}: reframed from {name}", file=sys.stderr)
+            r = subprocess.run(
+                [cli, "--project", str(project), "run", "-"],
+                input=reframe_script(aspect, out / f"{other}.mp4", a.fallback),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            (out / f"{other}.json").write_text(r.stdout, encoding="utf-8")
+            bad = failed_lines(r.stdout)
+            if r.returncode != 0 or bad:
+                print(f"{other}: reframe failed ({r.returncode}): {'; '.join(bad)[:300] or r.stderr.strip()[:300]}", file=sys.stderr)
                 failed += 1
     return 1 if failed else 0
 
@@ -209,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("--out-dir", required=True)
     dr.add_argument("--day")
     dr.add_argument("--aspects", default="9:16")
+    dr.add_argument("--fallback", default="center", choices=["center", "blur", "letterbox"])
     dr.add_argument("--brief", default="")
     dr.add_argument("--free-order", action="store_true")
     dr.add_argument("--cli")
