@@ -150,6 +150,26 @@ pub struct MediaItem {
     pub order: usize,
 }
 
+/// Puts `media` in filming order by setting each item's `order`. The dated items (a capture time in
+/// `when`) are sorted by that time, ties kept in the given order, and take the places the dated
+/// items held in the given order; an undated item keeps its own place. This is a total order: a
+/// comparator that compared dated items by time but any pair with an undated item by place was not
+/// one, so it put dated clips out of time order and, above 20 items, could make the sort panic.
+pub(crate) fn filming_order(media: &mut [MediaItem], when: &HashMap<u64, i64>) {
+    let mut dated: Vec<(i64, usize)> = media.iter().enumerate().filter_map(|(k, m)| Some((*when.get(&m.item)?, k))).collect();
+    let places: Vec<usize> = dated.iter().map(|d| d.1).collect();
+    dated.sort_unstable();
+    let mut rank: Vec<usize> = (0..media.len()).collect();
+    for (place, (_, k)) in places.iter().zip(&dated) {
+        if let Some(r) = rank.get_mut(*k) {
+            *r = *place;
+        }
+    }
+    for (m, r) in media.iter_mut().zip(rank) {
+        m.order = r;
+    }
+}
+
 /// The movies and photos of a `project.inspect` answer, in bin order.
 pub fn project_media(tree: &Value) -> Vec<MediaItem> {
     fn walk(v: &Value, out: &mut Vec<MediaItem>, depth: usize) {
@@ -1567,16 +1587,7 @@ async fn gather(ex: &dyn Executor, p: &Value, lines: &mut dyn FnMut(&str)) -> Re
     if let Ok(d) = run(ex, "media.captureDate", json!({"items": media.iter().map(|m| m.item).collect::<Vec<_>>()})).await {
         let when: HashMap<u64, i64> =
             d["items"].as_array().map(|a| a.iter().filter_map(|x| Some((x["item"].as_u64()?, x["unix"].as_i64()?))).collect()).unwrap_or_default();
-        let mut keyed: Vec<(Option<i64>, usize, u64)> = media.iter().enumerate().map(|(k, m)| (when.get(&m.item).copied(), k, m.item)).collect();
-        keyed.sort_by(|a, b| match (a.0, b.0) {
-            (Some(x), Some(y)) => x.cmp(&y).then(a.1.cmp(&b.1)),
-            _ => a.1.cmp(&b.1),
-        });
-        for (rank, (_, _, item)) in keyed.iter().enumerate() {
-            if let Some(m) = media.iter_mut().find(|m| m.item == *item) {
-                m.order = rank;
-            }
-        }
+        filming_order(&mut media, &when);
     } else {
         for (k, m) in media.iter_mut().enumerate() {
             m.order = k;

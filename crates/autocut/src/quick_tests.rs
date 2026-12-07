@@ -1189,3 +1189,49 @@ fn a_short_is_made_like_a_reference() {
     let kept: Vec<&str> = out["reference"]["kept"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(kept.iter().any(|k| k.starts_with("seconds: 20")) && kept.iter().any(|k| k.starts_with("template")), "{kept:?}");
 }
+
+fn media_of(n: u64) -> Vec<MediaItem> {
+    (0..n).map(|i| MediaItem { item: i, name: format!("clip{i}.mp4"), still: false, seconds: 10.0, order: i as usize }).collect()
+}
+
+fn in_order(media: &[MediaItem]) -> Vec<u64> {
+    let mut v: Vec<&MediaItem> = media.iter().collect();
+    v.sort_by_key(|m| m.order);
+    v.iter().map(|m| m.item).collect()
+}
+
+#[test]
+fn filming_order_sorts_the_dated_and_leaves_the_undated_in_place() {
+    // 0 at 300 s, 1 undated, 2 at 100 s, 3 undated, 4 at 200 s
+    let mut media = media_of(5);
+    let when: HashMap<u64, i64> = [(0, 300), (2, 100), (4, 200)].into_iter().collect();
+    filming_order(&mut media, &when);
+    assert_eq!(in_order(&media), vec![2, 1, 4, 3, 0]);
+    // all dated: time order, the same time in the given order
+    let mut media = media_of(4);
+    let when: HashMap<u64, i64> = [(0, 50), (1, 10), (2, 50), (3, 10)].into_iter().collect();
+    filming_order(&mut media, &when);
+    assert_eq!(in_order(&media), vec![1, 3, 0, 2]);
+    // nothing dated: the given order
+    let mut media = media_of(3);
+    filming_order(&mut media, &HashMap::new());
+    assert_eq!(in_order(&media), vec![0, 1, 2]);
+}
+
+#[test]
+fn filming_order_of_many_mixed_items_is_whole_and_in_time() {
+    // half dated in reverse time with undated between them: the old comparator panicked here
+    let n = 1000u64;
+    let mut media = media_of(n);
+    let when: HashMap<u64, i64> = (0..n).filter(|i| i % 2 == 0).map(|i| (i, (n - i) as i64 * 7 % 613)).collect();
+    filming_order(&mut media, &when);
+    let order = in_order(&media);
+    let mut seen = order.clone();
+    seen.sort_unstable();
+    assert_eq!(seen, (0..n).collect::<Vec<_>>(), "every item once");
+    let times: Vec<i64> = order.iter().filter_map(|i| when.get(i).copied()).collect();
+    assert!(times.windows(2).all(|w| w[0] <= w[1]), "dated items in time order");
+    for i in (1..n).step_by(2) {
+        assert_eq!(media.iter().find(|m| m.item == i).map(|m| m.order), Some(i as usize), "undated {i} keeps its place");
+    }
+}

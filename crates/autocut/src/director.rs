@@ -2606,16 +2606,7 @@ async fn gather(
     let mut when: HashMap<u64, i64> = HashMap::new();
     if let Ok(d) = run(ex, "media.captureDate", json!({"items": media.iter().map(|m| m.item).collect::<Vec<_>>()})).await {
         when = d["items"].as_array().map(|a| a.iter().filter_map(|x| Some((x["item"].as_u64()?, x["unix"].as_i64()?))).collect()).unwrap_or_default();
-        let mut keyed: Vec<(Option<i64>, usize, u64)> = media.iter().enumerate().map(|(k, m)| (when.get(&m.item).copied(), k, m.item)).collect();
-        keyed.sort_by(|a, b| match (a.0, b.0) {
-            (Some(x), Some(y)) => x.cmp(&y).then(a.1.cmp(&b.1)),
-            _ => a.1.cmp(&b.1),
-        });
-        for (rank, (_, _, item)) in keyed.iter().enumerate() {
-            if let Some(m) = media.iter_mut().find(|m| m.item == *item) {
-                m.order = rank;
-            }
-        }
+        crate::quick::filming_order(&mut media, &when);
     }
     Ok((media, when))
 }
