@@ -454,7 +454,7 @@ impl Options {
         if host && !given && !revising && !p["dryRun"].as_bool().unwrap_or(false) {
             return Err(invalid("director host builds from the caller's plan: give plan, or dryRun for the prompt to plan from"));
         }
-        let title = text("title").map(|t| chars(&t, MAX_TITLE_CHARS));
+        let title = text("title").map(|t| chars_whole(&t, MAX_TITLE_CHARS));
         if !host && title.as_deref().is_some_and(|t| !english(t)) {
             return Err(invalid("title: the on-screen text is English"));
         }
@@ -1627,7 +1627,7 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
     // (a caller writes in the brief's language and names each clip's file, so a plan built on
     // other footage is caught)
     let (lang, words, file) = if o.host {
-        ("short, in the language the brief asks for", "at most 5 words", "\"file\": \"the clip's file\", ")
+        ("short (at most 40 characters), in the language the brief asks for", "at most 5 words, 40 characters", "\"file\": \"the clip's file\", ")
     } else {
         ("short English", "at most 5 English words", "")
     };
@@ -1816,6 +1816,7 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         let Some(from) = window_from(c, need(cam)) else { continue };
         let mut look = s["look"].as_str().filter(|l| c.look(l).is_some()).map(str::to_string).or_else(|| c.looks.first().map(|l| l.id.clone()));
         let mut to = None;
+        let mut turn_set = false;
         if cam == Camera::WhipPan {
             let far = |a: Option<&str>, b: Option<&str>| match (a.and_then(|x| c.look(x)), b.and_then(|x| c.look(x))) {
                 (Some(x), Some(y)) => angle_between(x.yaw, y.yaw) >= LOOKS_APART,
@@ -1825,21 +1826,30 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
             if to.is_none() {
                 look = c.looks.first().map(|l| l.id.clone());
                 to = c.second_look().map(|l| l.id.clone());
+                turn_set = true;
             }
         }
         // (a look or a whip pan's turn that could not be kept is said, as a camera's is)
-        if c.kind == Kind::Vr {
+        if c.kind == Kind::Vr && !s.is_null() {
             let asked = |key: &str| s[key].as_str().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string);
-            if let Some(a) = asked("look")
+            let (asked_look, asked_to) = (asked("look"), asked("to"));
+            if turn_set && (asked_look.is_some() || asked_to.is_some()) {
+                // (the turn was set anew, the look it starts from with it: one note for both)
+                let from = asked_look.as_deref().unwrap_or("-");
+                let towards = asked_to.as_deref().unwrap_or("-");
+                notes.push(format!(
+                    "slot {} ({}): the whip pan cannot turn from `{}` to `{}`: {} to {}",
+                    k + 1,
+                    c.id,
+                    chars(from, 20),
+                    chars(towards, 20),
+                    look.as_deref().unwrap_or("-"),
+                    to.as_deref().unwrap_or("-")
+                ));
+            } else if let Some(a) = asked_look
                 && look.as_deref() != Some(a.as_str())
             {
-                notes.push(format!("slot {} ({}): look `{}` is not one to use here: {}", k + 1, c.id, chars(&a, 20), look.as_deref().unwrap_or("-")));
-            }
-            if let Some(a) = asked("to")
-                && cam == Camera::WhipPan
-                && to.as_deref() != Some(a.as_str())
-            {
-                notes.push(format!("slot {} ({}): the whip pan cannot turn to `{}`: {}", k + 1, c.id, chars(&a, 20), to.as_deref().unwrap_or("-")));
+                notes.push(format!("slot {} ({}): no look `{}` in this clip: {}", k + 1, c.id, chars(&a, 20), look.as_deref().unwrap_or("-")));
             }
         }
         let text = match s["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
@@ -1898,8 +1908,8 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
 }
 
 /// A caller's plan checked against this run before it is built (it was written from a host dry
-/// run of the same media and options): one shot per slot, each `slot` it numbers one of them
-/// and only once, every shot's clip one of this run's moments and used once, and a `file` it
+/// run of the same media and options): one shot per slot, its `slot` numbers (on every shot or
+/// on none) each one of them and only once, every shot's clip one of this run's moments and used once, and a `file` it
 /// names that clip's (as the prompt shows it, or whole). A clip's id can change with the
 /// footage, so a mismatch is an error rather than a different moment built quietly.
 fn check_given(v: &Value, cands: &[Candidate], slots: usize) -> Result<(), String> {
@@ -1909,6 +1919,12 @@ fn check_given(v: &Value, cands: &[Candidate], slots: usize) -> Result<(), Strin
             "{} shot(s) for {slots} slot(s): plan on this run's slots (a host dry run with the same media and options, and its bpm)",
             list.len()
         ));
+    }
+    // every shot numbers its slot, or none does (its place in the list is then its slot): a
+    // mix would set a numbered shot's slot and its place both
+    let with = list.iter().filter(|s| !s["slot"].is_null()).count();
+    if with != 0 && with != list.len() {
+        return Err(format!("{with} of {} shots number their slot: number every shot's slot, or none", list.len()));
     }
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut numbered: BTreeSet<u64> = BTreeSet::new();

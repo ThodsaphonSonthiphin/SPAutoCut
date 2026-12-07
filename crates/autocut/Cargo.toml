@@ -25,6 +25,8 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 # Dates in plan patches (AGENTS.md: time goes through chrono).
 chrono = { workspace = true }
 thiserror = { workspace = true }
+# on-screen text cut between whole letters (grapheme clusters), in any script
+unicode-segmentation = "1.13"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 tokio = { version = "1", features = ["rt", "time"] }

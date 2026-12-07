@@ -443,12 +443,17 @@ filmcraft-cli direct ~/Movies/trip --brief "a 60 s vlog of our day, Thai text" -
 ```
 
 - The plan is built as given: never re-sorted into filming order, split across two cameras, or
-  given another clip. The only repairs are a camera the clip cannot use, or a clip too short for
-  its slot. `plan.notes` lists every repair.
+  given another clip. Only what cannot be built is repaired, and `plan.notes` lists each repair:
+  - a camera the clip cannot use, or a camera name that does not exist;
+  - a clip too short for its slot (the slot is filled by the rules);
+  - a `look` the clip does not have, or a whip pan's `to` it cannot turn to;
+  - a title or text longer than 40 characters (cut between whole letters).
 - Its text may be in any language. The prompt asks for the brief's language.
 - It must fit this run: one shot per slot, each `clip` once and one of this run's, and each
-  `file` that clip's file. Anything else is an error, because a clip's id can change when the
-  footage or its analysis changes.
+  `file` that clip's file (whole, or as the prompt shows it). Number every shot's `slot`, each
+  once, or number none (the list's order is then the slots'). Anything else is an error,
+  because a clip's id can change when the footage or its analysis changes.
+- Revising an edit you directed (`--revise`) takes a new title or text in any language too.
 - `--director host` without `--plan` builds nothing: it needs `--dry-run`. `--plan` and
   `--revise` do not go together.
 - Over MCP: `autocut_direct {paths, director: "host", dry_run: true}`, then

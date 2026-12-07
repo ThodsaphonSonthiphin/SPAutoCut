@@ -505,7 +505,7 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     let slots = rhythm(24, beat, 4);
     let n = slots.len();
     let mut lib = library();
-    assert!(n >= 3 && n <= lib.len(), "{n} slots");
+    assert!((3..=lib.len()).contains(&n), "{n} slots");
     let long = "CAM_20261108105650_0001_D_stitched_by_rosmo360.mp4";
     lib[0].name = long.into();
     let host = opts(json!({"director": "host", "dryRun": true}));
@@ -528,19 +528,35 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     let mut p = plan.clone();
     p["shots"][1]["slot"] = json!(1);
     assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("slot 1 again")));
+    // numbered on every shot or on none: a mix is refused, none is taken in list order
+    let mut p = plan.clone();
+    p["shots"][1].as_object_mut().unwrap().remove("slot");
+    assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("number every shot's slot")));
+    for k in 0..n {
+        p["shots"][k].as_object_mut().unwrap().remove("slot");
+    }
+    assert_eq!(check_given(&p, &lib, n), Ok(()));
     // repairs are said: a camera it does not have, a look the clip has not, text cut
+    plan["shots"][0]["camera"] = json!("hold");
     plan["shots"][0]["look"] = json!("c1z");
     plan["shots"][1]["camera"] = json!("whip");
     plan["shots"][1]["text"] = json!("ลูกๆ เล่นน้ำตกกันอย่างสนุกสนานทั้งวันจนเย็นเลยนะ");
     let built = validate(&plan, &lib, &host, beat, 120.0, &slots).unwrap();
     let said = |what: &str| built.notes.iter().any(|t| t.contains(what));
-    assert!(said("look `c1z`"), "{:?}", built.notes);
+    assert!(said("no look `c1z`"), "{:?}", built.notes);
     assert!(said("no camera `whip`"), "{:?}", built.notes);
     assert!(said("its text: cut to"), "{:?}", built.notes);
     assert!(said("the title: cut to"), "{:?}", built.notes);
     assert!(built.title.chars().count() <= MAX_TITLE_CHARS && built.title.starts_with("เที่ยวน้ำตก"), "{}", built.title);
     let order: Vec<&str> = built.shots.iter().map(|s| s.clip.as_str()).collect();
     assert_eq!(order, ids[..n].to_vec(), "{:?}", built.notes);
+    // revising an edit the caller directed: a new title in its language, cut between letters
+    let (mut again, mut o) = (built.clone(), host.clone());
+    revise::apply(&mut again, &[revise::Op::Title("น้ำตกพลิ้วกับลูกๆ วันอาทิตย์ที่สนุกที่สุดของปีนี้".into())], &lib, &[], beat, &mut o);
+    assert!(again.title.starts_with("น้ำตกพลิ้ว") && again.title.chars().count() <= MAX_TITLE_CHARS, "{}", again.title);
+    let (mut local, mut lo) = (built.clone(), opts(json!({})));
+    revise::apply(&mut local, &[revise::Op::Title("น้ำตกพลิ้ว".into())], &lib, &[], beat, &mut lo);
+    assert_eq!(local.title, built.title, "the local director's edit keeps English text");
 }
 
 /// The whoosh lesson kept in the profile: a sound the person's feedback retired is not heard in

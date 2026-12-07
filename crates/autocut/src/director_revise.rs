@@ -22,7 +22,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Camera, Candidate, Kind, Look, Options, Plan, beats_for, chars, english, finite, title_case, window_from};
+use super::{Camera, Candidate, Kind, Look, Options, Plan, beats_for, chars, chars_whole, english, finite, title_case, window_from};
 use crate::AutoCutError;
 use crate::llm::ChatModel;
 
@@ -432,16 +432,18 @@ pub fn apply(plan: &mut Plan, ops: &[Op], cands: &[Candidate], wins: &[(f64, f64
             }
             (Op::Text(_, t), Some(k)) => {
                 let Some(s) = plan.shots.get_mut(k) else { continue };
-                if english(t) {
-                    said.push(format!("{}: text \"{}\"", label(k), chars(t, super::MAX_TITLE_CHARS)));
-                    s.text = Some(chars(t, super::MAX_TITLE_CHARS));
+                // (an edit the caller directed takes text in any language, as its plan did)
+                if o.host || english(t) {
+                    let t = chars_whole(t, super::MAX_TITLE_CHARS);
+                    said.push(format!("{}: text \"{t}\"", label(k)));
+                    s.text = Some(t);
                 } else {
                     said.push(format!("{}: the text is not English: left as it was", label(k)));
                 }
             }
             (Op::Title(t), _) => {
-                if english(t) {
-                    let t = title_case(&chars(t, super::MAX_TITLE_CHARS));
+                if o.host || english(t) {
+                    let t = title_case(&chars_whole(t, super::MAX_TITLE_CHARS));
                     said.push(format!("title: \"{}\" → \"{t}\"", plan.title));
                     plan.title = t.clone();
                     o.title = Some(t.clone());
