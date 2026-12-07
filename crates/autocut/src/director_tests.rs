@@ -408,7 +408,8 @@ async fn the_caller_plans_from_a_host_dry_run_and_its_plan_is_built_as_given() {
             Ok(json!({"title": "Local Pick", "shots": [{"clip": "c1"}]}))
         }
     });
-    // a travel video: its rules would sort the shots into filming order
+    // a travel video: its rules would change the plan (the demo has no filming times, so their
+    // sort into filming order is not seen here; their orbit made a drift is, below)
     let base = json!({"brief": "a 12 s reel of the demo", "seconds": 12, "bpm": 110, "focus": "places", "dryRun": true, "captions": false});
     let mut ask = base.clone();
     ask["director"] = json!("host");
@@ -516,7 +517,7 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     lib[0].name = long.into();
     let host = opts(json!({"director": "host", "dryRun": true}));
     let refs: Vec<&Candidate> = lib.iter().collect();
-    assert!(director_prompt(&refs, &host, beat, &slots).contains(long), "the host prompt names the whole file");
+    assert!(director_prompt(&refs, &host, beat, &slots).contains(&format!("{long} | 40.0 |")), "the host prompt names the whole file and its length");
     assert!(!director_prompt(&refs, &opts(json!({})), beat, &slots).contains(long), "the local prompt is as it was");
     let ids = ["c1", "c3", "c2", "c4", "c5", "c6"];
     let mut plan = json!({
@@ -542,6 +543,21 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
         p["shots"][k].as_object_mut().unwrap().remove("slot");
     }
     assert_eq!(check_given(&p, &lib, n), Ok(()));
+    // a whip pan that cannot turn from the look asked is said once, look and turn together
+    let mut w = plan.clone();
+    w["shots"][0]["camera"] = json!("whipPan");
+    w["shots"][0]["look"] = json!("c1z");
+    let whip = validate(&w, &lib, &host, beat, 120.0, &slots).unwrap();
+    assert!(whip.notes.iter().any(|t| t.contains("cannot turn from `c1z`")), "{:?}", whip.notes);
+    // a clip too short for its slot: the rules fill that slot with a clip no other shot names, so
+    // every other shot keeps its clip
+    let mut short = lib.clone();
+    short[0].media_seconds = 0.1;
+    let kept = validate(&plan, &short, &host, beat, 120.0, &slots).unwrap();
+    assert!(kept.notes.iter().any(|t| t.contains("too short for the slot")), "{:?}", kept.notes);
+    let order: Vec<&str> = kept.shots.iter().map(|s| s.clip.as_str()).collect();
+    assert_eq!(order.iter().filter(|c| ids[1..n].contains(c)).copied().collect::<Vec<_>>(), ids[1..n].to_vec(), "{:?}", kept.notes);
+    assert!(!kept.notes.iter().any(|t| t.contains("the same moment again")), "{:?}", kept.notes);
     // repairs are said: a camera it does not have, a look the clip has not, text cut
     plan["shots"][0]["camera"] = json!("hold");
     plan["shots"][0]["look"] = json!("c1z");

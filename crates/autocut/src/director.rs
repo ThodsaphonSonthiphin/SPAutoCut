@@ -1578,9 +1578,11 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
     for c in Camera::ALL {
         out.push_str(&format!("- {} {} — {}\n", c.id(), beats_for(c.min_seconds(), beat), c.meaning()));
     }
-    out.push_str(
-        "Clips in filming order (id | kind | file | energy | rank: how good the moment is, 0..1 | notes | what it shows | looks | cameras it may use):\n",
-    );
+    // (a caller is told how long each file is: a slot longer than its clip's file is filled by rules)
+    out.push_str(&format!(
+        "Clips in filming order (id | kind | file{} | energy | rank: how good the moment is, 0..1 | notes | what it shows | looks | cameras it may use):\n",
+        if o.host { " | seconds of footage in the file (a slot longer than that cannot use it)" } else { "" }
+    ));
     for c in cands {
         let mut notes: Vec<&str> = Vec::new();
         if c.wide {
@@ -1614,7 +1616,12 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
             c.id,
             kind_word(c.kind),
             // (a caller copies the file into its plan, checked against the clip's: whole)
-            if o.host { file_line(&c.name) } else { chars(&file_line(&c.name), 32) },
+            if o.host {
+                let secs = if c.photo { "photo".to_string() } else { format!("{:.1}", c.media_seconds) };
+                format!("{} | {secs}", file_line(&c.name))
+            } else {
+                chars(&file_line(&c.name), 32)
+            },
             c.energy,
             c.rank,
             if notes.is_empty() { "-".to_string() } else { notes.join(",") },
@@ -1739,6 +1746,9 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
     let mut from_model = 0usize;
     let n = slots.len();
     let item_of = |id: &str| cands.iter().find(|c| c.id == id).map(|c| c.item);
+    // (a caller's plan: a slot the rules fill never takes a clip one of its shots names, so one
+    // repair does not move another shot's clip)
+    let named: BTreeSet<&str> = if o.host { list.iter().filter_map(|s| s["clip"].as_str()).collect() } else { BTreeSet::new() };
     for (k, slot) in slots.iter().enumerate() {
         let last = k + 1 == n;
         let asked = list.iter().find(|s| s["slot"].as_u64() == Some(k as u64 + 1)).or_else(|| list.get(k)).filter(|s| s.is_object());
@@ -1766,7 +1776,9 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         if pick.is_none() {
             let after = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map_or((0, 0.0), |c| (c.order, c.start));
             let last_kind = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map(|c| c.kind);
-            let fits = |c: &&Candidate| !used_ids.contains(&c.id) && !third(c.item, &shots) && window_from(c, need(Camera::Hold)).is_some();
+            let fits = |c: &&Candidate| {
+                !used_ids.contains(&c.id) && !named.contains(c.id.as_str()) && !third(c.item, &shots) && window_from(c, need(Camera::Hold)).is_some()
+            };
             let mut later: Vec<&Candidate> = cands.iter().filter(fits).collect();
             later.sort_by(|a, b| {
                 let ka = ((a.order, a.start) < after, Some(a.kind) == last_kind, a.order, a.start.to_bits());
@@ -1779,7 +1791,10 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
             pick = later.first().map(|c| (*c, None, Value::Null));
             if pick.is_none() {
                 // only one file's moments left: a third of it in a row rather than a short edit
-                let mut rest: Vec<&Candidate> = cands.iter().filter(|c| !used_ids.contains(&c.id) && window_from(c, need(Camera::Hold)).is_some()).collect();
+                let mut rest: Vec<&Candidate> = cands
+                    .iter()
+                    .filter(|c| !used_ids.contains(&c.id) && !named.contains(c.id.as_str()) && window_from(c, need(Camera::Hold)).is_some())
+                    .collect();
                 rest.sort_by_key(|c| (c.order, c.start.to_bits()));
                 if let Some(c) = rest.first() {
                     notes.push(format!("slot {} ({}): only one file's moments left: a third of it in a row", k + 1, c.id));
