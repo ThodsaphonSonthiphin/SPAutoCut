@@ -1657,7 +1657,7 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
     };
     out.push_str(&format!("Rules: one shot per slot, in slot order; a clip id at most once; never the same file in two slots in a row; a slot's camera is one its clip may use, and its minimum beats fit the slot; planetIn only in slot 1, planetOut only in the last slot; a whipPan names `look` and `to`, two different looks of its clip; text is {lang}, usually only in slot 1.\n"));
     out.push_str(&format!(
-        "Reply with only this JSON, one entry per slot:\n{{{{\"title\": \"{words}\", \"mood\": \"{}\", \"shots\": [{{{{\"slot\": 1, \"clip\": \"c1\", {file}\"camera\": \"planetIn\", \"look\": \"c1a\", \"to\": null, \"text\": \"the title\"}}}}]}}}}\n",
+        "Reply with only this JSON, one entry per slot:\n{{\"title\": \"{words}\", \"mood\": \"{}\", \"shots\": [{{\"slot\": 1, \"clip\": \"c1\", {file}\"camera\": \"planetIn\", \"look\": \"c1a\", \"to\": null, \"text\": \"the title\"}}]}}\n",
         MOODS.join("|")
     ));
     out

@@ -519,6 +519,12 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     let refs: Vec<&Candidate> = lib.iter().collect();
     assert!(director_prompt(&refs, &host, beat, &slots).contains(&format!("{long} | 40.0 |")), "the host prompt names the whole file and its length");
     assert!(!director_prompt(&refs, &opts(json!({})), beat, &slots).contains(long), "the local prompt is as it was");
+    // the reply's shape is one JSON object, for either director: single braces
+    for o in [&host, &opts(json!({}))] {
+        let p = director_prompt(&refs, o, beat, &slots);
+        let shape = p.lines().last().unwrap_or_default();
+        assert!(shape.starts_with("{\"title\": ") && !p.contains("{{") && !p.contains("}}"), "{shape}");
+    }
     let ids = ["c1", "c3", "c2", "c4", "c5", "c6"];
     let mut plan = json!({
         "title": "เที่ยวน้ำตกพลิ้วกับลูกๆ วันอาทิตย์ที่สนุกที่สุดของปีนี้เลย",
