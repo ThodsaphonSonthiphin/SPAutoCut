@@ -98,6 +98,28 @@ class TripFolder(unittest.TestCase):
             self.assertEqual(ds.main(["direct", str(trip / "dji 360"), str(trip / "s24 ultra")]), 2)
 
 
+class Qa(unittest.TestCase):
+    def test_a_video_with_an_error_is_not_ready(self):
+        with tempfile.TemporaryDirectory() as d:
+            vlog = Path(d, "trip", "_vlog")
+            vlog.mkdir(parents=True)
+            warn = {"check": "mix", "severity": "warning", "seconds": 0.0, "message": "too much bass"}
+            Path(vlog, "2026-11-28-9x16.qa.json").write_text(json.dumps({"errors": 0, "warnings": 1, "findings": [warn]}))
+            self.assertEqual(ds.main(["qa", str(vlog.parent)]), 0)
+            got = ds.qa_summary(vlog)
+            self.assertEqual((got["errors"], got["warnings"], got["ready"]), (0, 1, True))
+            self.assertEqual(got["videos"][0]["messages"], ["warning: mix at 0.0 s: too much bass"])
+            black = {"check": "black", "severity": "error", "seconds": 4.5, "message": "12 black frames"}
+            Path(vlog, "2026-11-29-9x16.qa.json").write_text(json.dumps({"errors": 1, "warnings": 0, "findings": [black]}))
+            Path(vlog, "2026-11-30-9x16.qa.json").write_text("{not json")
+            got = ds.qa_summary(vlog)
+            self.assertEqual([v["errors"] for v in got["videos"]], [0, 1, 1])
+            self.assertFalse(got["ready"])
+            self.assertEqual(ds.main(["qa", str(vlog)]), 1)
+            # no video at all is not ready either
+            self.assertEqual(ds.main(["qa", d]), 1)
+
+
 class Brief(unittest.TestCase):
     def test_filming_order_unless_a_free_order(self):
         self.assertEqual(ds.brief_of("a 30 s reel of the day", False), f"a 30 s reel of the day {ds.ORDER}")

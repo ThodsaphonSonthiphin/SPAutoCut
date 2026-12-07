@@ -516,6 +516,11 @@ folder whose name starts with `_` or `.` is never read as footage. For one trip:
    with one hook shot first; `--free-order` leaves the order to the director. `day_split.py days
    <trip>` shows the grouping alone. With `--director host`, dry-run each day, write its plan, and
    build that day with `--day <day> -- --director host --plan plan.json --bpm N`.
+3. `day_split.py qa <trip>` reads AutoCut's QA of every video in `_vlog/` (`<video>.qa.json`): each
+   video's errors and warnings with their messages, and exit 1 when any video has an error: it is
+   not ready to upload (decision log 2026-12-07, run-status). QA covers the 9:16 edit; the 16:9 copy
+   is that edit reframed and has no QA file of its own. The owner's `trip-vlog` skill (plugin
+   `media-workflows`) runs these steps, keeps `_vlog/run.log` and sends one push when the run ends.
 
 ### Topic to explainer
 

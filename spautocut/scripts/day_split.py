@@ -24,6 +24,11 @@
       work"). With --director host, plan each day once from its dry run (in the main shape), then
       build that day alone with --day DAY -- --director host --plan plan.json --bpm N.
 
+  day_split.py qa TRIP|DIR
+      Read AutoCut's QA of every video in <trip>/_vlog (each <video>.qa.json): its errors and
+      warnings, with their messages. Exit 1 when any video has an error: it is not ready to
+      upload (decision log 2026-12-07, run-status).
+
 The trip folder (decision log 2026-12-07, ingest-path): give PATH as one folder, named after the
 trip, with a subfolder per device; its name is the trip's name (days.json "name"). The videos go
 in <trip>/_vlog/ unless --out-dir. A folder whose name starts with _ or . is never read as footage.
@@ -298,6 +303,42 @@ def cmd_direct(a: argparse.Namespace, rest: list[str]) -> int:
     return 1 if failed else 0
 
 
+def qa_summary(folder: Path) -> dict:
+    """The QA of each video in `folder` (`<video>.qa.json` beside `<video>.mp4`): errors, warnings
+    and their messages. A QA file that cannot be read counts as an error."""
+    videos: list[dict] = []
+    for f in sorted(folder.glob("*.qa.json")):
+        name = f.name[: -len(".qa.json")]
+        try:
+            qa = json.loads(f.read_text(encoding="utf-8"))
+            findings = [x for x in qa.get("findings", []) if isinstance(x, dict)]
+            errors, warnings = int(qa.get("errors", 0)), int(qa.get("warnings", 0))
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            videos.append({"video": name, "errors": 1, "warnings": 0, "messages": [f"error: the QA file cannot be read: {e}"]})
+            continue
+        messages = [f"{x.get('severity', '?')}: {x.get('check', '?')} at {x.get('seconds', 0):.1f} s: {x.get('message', '')}" for x in findings]
+        videos.append({"video": name, "errors": errors, "warnings": warnings, "messages": messages})
+    return {
+        "videos": videos,
+        "errors": sum(v["errors"] for v in videos),
+        "warnings": sum(v["warnings"] for v in videos),
+        "ready": bool(videos) and all(v["errors"] == 0 for v in videos),
+    }
+
+
+def cmd_qa(a: argparse.Namespace) -> int:
+    path = Path(a.path).expanduser()
+    folder = path / VLOG if (path / VLOG).is_dir() else path
+    got = qa_summary(folder)
+    print(json.dumps(got, indent=1, ensure_ascii=False))
+    if not got["videos"]:
+        print(f"{folder}: no QA file (<video>.qa.json): nothing was exported here", file=sys.stderr)
+        return 1
+    for v in got["videos"]:
+        print(f"{v['video']}: {v['errors']} error(s), {v['warnings']} warning(s)", file=sys.stderr)
+    return 0 if got["ready"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     rest: list[str] = []
@@ -319,7 +360,11 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("--brief", default="")
     dr.add_argument("--free-order", action="store_true")
     dr.add_argument("--cli")
+    qa = sub.add_parser("qa", help="AutoCut's QA of every video in <trip>/_vlog; exit 1 on an error")
+    qa.add_argument("path", help="the trip folder, or the folder of the videos")
     a = ap.parse_args(argv)
+    if a.cmd == "qa":
+        return cmd_qa(a)
     return cmd_days(a) if a.cmd == "days" else cmd_direct(a, rest)
 
 
