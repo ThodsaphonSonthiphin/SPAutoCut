@@ -1746,9 +1746,6 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
     let mut from_model = 0usize;
     let n = slots.len();
     let item_of = |id: &str| cands.iter().find(|c| c.id == id).map(|c| c.item);
-    // (a caller's plan: a slot the rules fill never takes a clip a shot still to come names, so one
-    // repair does not move another shot's clip; a clip is named once, and its slot gives it up)
-    let mut named: BTreeSet<&str> = if o.host { list.iter().filter_map(|s| s["clip"].as_str()).collect() } else { BTreeSet::new() };
     for (k, slot) in slots.iter().enumerate() {
         let last = k + 1 == n;
         let asked = list.iter().find(|s| s["slot"].as_u64() == Some(k as u64 + 1)).or_else(|| list.get(k)).filter(|s| s.is_object());
@@ -1773,26 +1770,13 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
                 }
                 Some(c) => pick = Some((c, s["camera"].as_str().and_then(Camera::from_id), s.clone())),
             }
-            if let Some(id) = s["clip"].as_str() {
-                named.remove(id);
-            }
         }
         // else rules: the next unused clip in filming order, the kinds taking turns
         if pick.is_none() {
             let after = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map_or((0, 0.0), |c| (c.order, c.start));
             let last_kind = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map(|c| c.kind);
-            // (slot 1 has no shot before it to play on through it: with nothing else left, the next
-            // shot's clip comes forward and that slot is repaired in turn, never a later one's: the
-            // ending the caller planned stays)
-            let free = |c: &Candidate, named_too: bool| {
-                !used_ids.contains(&c.id) && (named_too || !named.contains(c.id.as_str())) && window_from(c, need(Camera::Hold)).is_some()
-            };
-            let fits = |named_too: bool| cands.iter().filter(|c| free(c, named_too) && !third(c.item, &shots)).collect::<Vec<&Candidate>>();
-            let mut later = fits(false);
-            if later.is_empty() && k == 0 {
-                let next = list.iter().find(|s| s["slot"].as_u64() == Some(2)).or_else(|| list.get(1)).and_then(|s| s["clip"].as_str());
-                later = fits(true).into_iter().filter(|c| next == Some(c.id.as_str())).collect();
-            }
+            let free = |c: &&Candidate| !used_ids.contains(&c.id) && window_from(c, need(Camera::Hold)).is_some();
+            let mut later: Vec<&Candidate> = cands.iter().filter(|c| free(c) && !third(c.item, &shots)).collect();
             later.sort_by(|a, b| {
                 let ka = ((a.order, a.start) < after, Some(a.kind) == last_kind, a.order, a.start.to_bits());
                 let kb = ((b.order, b.start) < after, Some(b.kind) == last_kind, b.order, b.start.to_bits());
@@ -1804,7 +1788,7 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
             pick = later.first().map(|c| (*c, None, Value::Null));
             if pick.is_none() {
                 // only one file's moments left: a third of it in a row rather than a short edit
-                let mut rest: Vec<&Candidate> = cands.iter().filter(|c| free(c, false)).collect();
+                let mut rest: Vec<&Candidate> = cands.iter().filter(free).collect();
                 rest.sort_by_key(|c| (c.order, c.start.to_bits()));
                 if let Some(c) = rest.first() {
                     notes.push(format!("slot {} ({}): only one file's moments left: a third of it in a row", k + 1, c.id));
@@ -1938,10 +1922,13 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
 
 /// A caller's plan checked against this run before it is built (it was written from a host dry
 /// run of the same media and options): one shot per slot, its `slot` numbers (on every shot or
-/// on none) each one of them and only once, every shot's clip one of this run's moments and used once, and a `file` it
+/// on none) each one of them and only once, every shot's clip one of this run's moments and used
+/// once, its file as long as its slot (the prompt gives each file's seconds), and a `file` it
 /// names that clip's (as the prompt shows it, or whole). A clip's id can change with the
-/// footage, so a mismatch is an error rather than a different moment built quietly.
-fn check_given(v: &Value, cands: &[Candidate], slots: usize) -> Result<(), String> {
+/// footage, so a mismatch is an error rather than a different moment built quietly; a plan that
+/// passes keeps every clip it names (the rules never fill one of its slots).
+fn check_given(v: &Value, cands: &[Candidate], run: &[Slot], beat: f64) -> Result<(), String> {
+    let slots = run.len();
     let list = shots_in(plan_body(v)).ok_or("the plan has no shots")?;
     if list.len() != slots {
         return Err(format!(
@@ -1958,9 +1945,11 @@ fn check_given(v: &Value, cands: &[Candidate], slots: usize) -> Result<(), Strin
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut numbered: BTreeSet<u64> = BTreeSet::new();
     for (k, s) in list.iter().enumerate() {
+        // its slot: the number it gives, else its place in the list
+        let mut at = k;
         if !s["slot"].is_null() {
             match s["slot"].as_u64().filter(|n| (1..=slots as u64).contains(n)) {
-                Some(n) if numbered.insert(n) => {}
+                Some(n) if numbered.insert(n) => at = usize::try_from(n - 1).unwrap_or(k),
                 Some(n) => return Err(format!("shot {}: slot {n} again (one shot per slot)", k + 1)),
                 None => return Err(format!("shot {}: slot {} is not one of 1..{slots}", k + 1, chars(&s["slot"].to_string(), 20))),
             }
@@ -1977,6 +1966,20 @@ fn check_given(v: &Value, cands: &[Candidate], slots: usize) -> Result<(), Strin
             && f != file_line(&c.name).trim()
         {
             return Err(format!("shot {}: clip {} is {} in this run, not {}", k + 1, c.id, chars(&c.name, 80), chars(f, 80)));
+        }
+        if let Some(slot) = run.get(at) {
+            let need = f64::from(slot.beats) * beat;
+            if window_from(c, need).is_none() {
+                return Err(format!(
+                    "shot {}: clip {}'s file is {:.1} s, slot {} is {:.1} s ({} beats): pick a clip whose file is as long as its slot",
+                    k + 1,
+                    c.id,
+                    c.media_seconds,
+                    at + 1,
+                    need,
+                    slot.beats
+                ));
+            }
         }
     }
     Ok(())
@@ -2885,7 +2888,7 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
     let mut given = false;
     if let Some(v) = p.get("plan").filter(|v| v.is_object() && plan.is_none()) {
         lines("directing from the plan given");
-        check_given(v, &cands, slots.len()).map_err(|why| invalid(format!("plan: {why}")))?;
+        check_given(v, &cands, &slots, beat).map_err(|why| invalid(format!("plan: {why}")))?;
         let mut pl = validate(v, &cands, &o, beat, bpm, &slots).map_err(|why| invalid(format!("plan: {why}")))?;
         pl.by = "host".into();
         plan = Some(pl);

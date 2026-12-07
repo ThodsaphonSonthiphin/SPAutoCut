@@ -984,14 +984,14 @@ pub struct DirectParams {
     pub director: Option<String>,
     /// Your plan, written from a "host" dry run's prompt on the same media and options (pass its
     /// `bpm` back too): `{"title", "mood", "shots": [{"slot", "clip", "file", "camera", "look",
-    /// "to", "text"}]}`, one shot per slot. It is built as given (never re-ordered; only what
-    /// cannot be built is repaired, each repair listed in `plan.notes`: a camera the clip cannot
-    /// use or that does not exist, a clip whose file is shorter than its slot (the prompt gives
-    /// each file's seconds; the rules fill that slot with a clip no other shot names when one is left), a look or whip turn
-    /// the clip has not, a title or text over 40 characters), its text in any
-    /// language. An unknown or repeated clip, a `file` that is not the clip's, a shot count that
-    /// is not the slot count, or `slot` numbers that are not each slot once (number every shot
-    /// or none) is an error. Implies director "host".
+    /// "to", "text"}]}`, one shot per slot. It is built as given (every clip it names, never
+    /// re-ordered; only what cannot be built is repaired, each repair listed in `plan.notes`: a
+    /// camera the clip cannot use or that does not exist, a look or whip turn the clip has not, a
+    /// title or text over 40 characters), its text in any language. An unknown or repeated
+    /// clip, a clip whose file is shorter than its slot (the prompt gives each file's seconds), a
+    /// `file` that is not the clip's, a shot count that is not the slot count, or `slot` numbers
+    /// that are not each slot once (number every shot or none) is an error. Implies director
+    /// "host".
     #[serde(default)]
     pub plan: Option<Value>,
 }

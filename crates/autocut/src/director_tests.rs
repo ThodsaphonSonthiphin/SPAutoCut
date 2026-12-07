@@ -525,62 +525,45 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
         "shots": (0..n).map(|k| json!({"slot": k + 1, "clip": ids[k]})).collect::<Vec<_>>()
     });
     plan["shots"][0]["file"] = json!(long);
-    assert_eq!(check_given(&plan, &lib, n), Ok(()));
+    assert_eq!(check_given(&plan, &lib, &slots, beat), Ok(()));
     // its slots: each one of this run's, once
     for bad in [json!(0), json!(n + 1), json!("one")] {
         let mut p = plan.clone();
         p["shots"][1]["slot"] = bad.clone();
-        assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("is not one of")), "{bad}");
+        assert!(check_given(&p, &lib, &slots, beat).is_err_and(|e| e.contains("is not one of")), "{bad}");
     }
     let mut p = plan.clone();
     p["shots"][1]["slot"] = json!(1);
-    assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("slot 1 again")));
+    assert!(check_given(&p, &lib, &slots, beat).is_err_and(|e| e.contains("slot 1 again")));
     // numbered on every shot or on none: a mix is refused, none is taken in list order
     let mut p = plan.clone();
     p["shots"][1].as_object_mut().unwrap().remove("slot");
-    assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("number every shot's slot")));
+    assert!(check_given(&p, &lib, &slots, beat).is_err_and(|e| e.contains("number every shot's slot")));
     for k in 0..n {
         p["shots"][k].as_object_mut().unwrap().remove("slot");
     }
-    assert_eq!(check_given(&p, &lib, n), Ok(()));
+    assert_eq!(check_given(&p, &lib, &slots, beat), Ok(()));
     // a whip pan that cannot turn from the look asked is said once, look and turn together
     let mut w = plan.clone();
     w["shots"][0]["camera"] = json!("whipPan");
     w["shots"][0]["look"] = json!("c1z");
     let whip = validate(&w, &lib, &host, beat, 120.0, &slots).unwrap();
     assert!(whip.notes.iter().any(|t| t.contains("cannot turn from `c1z`")), "{:?}", whip.notes);
-    // a clip too short for its slot: the rules fill that slot with a clip no other shot names, so
-    // every other shot keeps its clip
+    // a clip whose file is shorter than its slot is an error, at the slot the shot numbers (the
+    // rules never fill a caller's slot: a plan that passes keeps every clip it names)
     let mut short = lib.clone();
     short[0].media_seconds = 0.1;
+    let e = check_given(&plan, &short, &slots, beat).unwrap_err();
+    assert!(e.starts_with("shot 1: clip c1's file is 0.1 s, slot 1 is"), "{e}");
+    let mut swapped = plan.clone();
+    swapped["shots"].as_array_mut().unwrap().swap(0, 1);
+    let e = check_given(&swapped, &short, &slots, beat).unwrap_err();
+    assert!(e.starts_with("shot 2: clip c1's file is 0.1 s, slot 1 is"), "{e}");
+    // (the local model's too-short pick is still filled by rules, its text said to be left out)
     let mut texted = plan.clone();
-    texted["shots"][0]["text"] = json!("ลูกเล่นน้ำ");
-    let kept = validate(&texted, &short, &host, beat, 120.0, &slots).unwrap();
-    assert!(kept.notes.iter().any(|t| t.contains("too short for the slot: filled by rules (its text left out)")), "{:?}", kept.notes);
-    let order: Vec<&str> = kept.shots.iter().map(|s| s.clip.as_str()).collect();
-    assert_eq!(order.len(), n, "every slot filled: {:?}", kept.notes);
-    assert!(!ids[..n].contains(&order[0]), "slot 1 got a clip no shot names: {order:?}");
-    assert_eq!(order[1..].to_vec(), ids[1..n].to_vec(), "{:?}", kept.notes);
-    assert!(!kept.notes.iter().any(|t| t.contains("the same moment again")), "{:?}", kept.notes);
-    // ... and with no such clip left, slot 1 (no shot before it to play on) takes a later shot's
-    // clip rather than leaving the edit without its opening
-    let only: Vec<Candidate> = short.iter().filter(|c| ids[..n].contains(&c.id.as_str())).cloned().collect();
-    let tight = validate(&plan, &only, &host, beat, 120.0, &slots).unwrap();
-    let first = tight.shots.first().map(|s| s.clip.as_str());
-    assert!(first.is_some_and(|c| ids[1..n].contains(&c)), "{:?} {:?}", first, tight.notes);
-    assert!(tight.notes.iter().any(|t| t.contains("the same moment again")), "{:?}", tight.notes);
-    // slot 1 too short with no spare clip: slot 2's clip comes forward and slot 2 takes the clip
-    // slot 1 gave up (shorter than slot 1, long enough for slot 2); the planned ending stays
-    let hand = [(6, Role::Hook), (4, Role::Body), (5, Role::Body), (6, Role::Ending)].map(|(beats, role)| Slot { beats, role }).to_vec();
-    let mut four: Vec<Candidate> = lib.iter().filter(|c| ["c1", "c2", "c3", "c4"].contains(&c.id.as_str())).cloned().collect();
-    four[0].media_seconds = 2.5;
-    four[0].end = 2.5;
-    let ending = json!({"title": "t", "shots": [{"clip": "c1"}, {"clip": "c2", "text": "สอง"}, {"clip": "c4"}, {"clip": "c3", "camera": "planetOut"}]});
-    let swapped = validate(&ending, &four, &host, beat, 120.0, &hand).unwrap();
-    let got: Vec<(&str, &str)> = swapped.shots.iter().map(|s| (s.clip.as_str(), s.camera.id())).collect();
-    assert_eq!(got.iter().map(|g| g.0).collect::<Vec<_>>(), ["c2", "c1", "c4", "c3"], "{:?}", swapped.notes);
-    assert_eq!(got.last().map(|g| g.1), Some("planetOut"), "{:?}", swapped.notes);
-    assert!(swapped.notes.iter().any(|t| t.contains("slot 2 (c2): the same moment again: filled by rules (its text left out)")), "{:?}", swapped.notes);
+    texted["shots"][0]["text"] = json!("kids play");
+    let local = validate(&texted, &short, &opts(json!({})), beat, 120.0, &slots).unwrap();
+    assert!(local.notes.iter().any(|t| t.contains("too short for the slot: filled by rules (its text left out)")), "{:?}", local.notes);
     // a mood that is not one of the moods is said
     let mut moody = plan.clone();
     moody["mood"] = json!("สนุก");
