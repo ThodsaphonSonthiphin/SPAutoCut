@@ -437,7 +437,13 @@ async fn the_caller_plans_from_a_host_dry_run_and_its_plan_is_built_as_given() {
     };
     let mut given = base.clone();
     given["plan"] = json!({"title": "เที่ยวน้ำตก", "mood": "calm", "shots": shots(&picks)});
+    // an orbit on the 360° clip: a travel video's rules would make it a drift (it sweeps past the
+    // camera's holder); the caller's plan keeps it
+    let vr: Vec<&str> = r["candidates"].as_array().unwrap().iter().filter(|c| c["kind"] == "360").filter_map(|c| c["clip"].as_str()).collect();
+    let orbit = picks.iter().position(|(id, _)| vr.contains(&id.as_str())).expect("the demo's 360° clip is picked");
+    given["plan"]["shots"][orbit]["camera"] = json!("orbit");
     let r = make(&ex, &given, Some(&model), &mut lines).await.unwrap();
+    assert_eq!(r["plan"]["shots"][orbit]["camera"], "orbit", "{r}");
     assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 0, "the local model was asked");
     assert_eq!((r["director"].as_str(), r["plan"]["title"].as_str()), (Some("host"), Some("เที่ยวน้ำตก")), "{r}");
     let built: Vec<&str> = r["plan"]["shots"].as_array().unwrap().iter().filter_map(|s| s["clip"].as_str()).collect();
@@ -539,12 +545,12 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     // repairs are said: a camera it does not have, a look the clip has not, text cut
     plan["shots"][0]["camera"] = json!("hold");
     plan["shots"][0]["look"] = json!("c1z");
-    plan["shots"][1]["camera"] = json!("whip");
+    plan["shots"][1]["camera"] = json!("dolly");
     plan["shots"][1]["text"] = json!("ลูกๆ เล่นน้ำตกกันอย่างสนุกสนานทั้งวันจนเย็นเลยนะ");
     let built = validate(&plan, &lib, &host, beat, 120.0, &slots).unwrap();
     let said = |what: &str| built.notes.iter().any(|t| t.contains(what));
     assert!(said("no look `c1z`"), "{:?}", built.notes);
-    assert!(said("no camera `whip`"), "{:?}", built.notes);
+    assert!(said("no camera `dolly`"), "{:?}", built.notes);
     assert!(said("its text: cut to"), "{:?}", built.notes);
     assert!(said("the title: cut to"), "{:?}", built.notes);
     assert!(built.title.chars().count() <= MAX_TITLE_CHARS && built.title.starts_with("เที่ยวน้ำตก"), "{}", built.title);
