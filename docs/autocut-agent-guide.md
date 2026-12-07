@@ -446,7 +446,9 @@ filmcraft-cli direct ~/Movies/trip --brief "a 60 s vlog of our day, Thai text" -
   Only what cannot be built is repaired, and `plan.notes` lists each repair:
   - a camera the clip cannot use, or a camera name that does not exist;
   - a clip whose file is shorter than its slot (the prompt's clip lines give each file's
-    seconds): that slot alone is filled by the rules, with a clip no other shot names;
+    seconds): the rules fill that slot with a clip no other shot names (its text, written for
+    the clip, is left out). With none left, the shot before plays on through it; slot 1, having
+    no shot before, takes a clip a later shot names, and that shot is repaired in turn;
   - a `look` the clip does not have, or a whip pan's `to` it cannot turn to;
   - a title or text longer than 40 characters (cut between whole letters).
 - Its text may be in any language. The prompt asks for the brief's language.

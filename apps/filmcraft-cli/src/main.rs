@@ -651,7 +651,10 @@ SUBCOMMANDS
                                 parts given in-between frames when RIFE is (--no-smooth), captions of English
                                 speech and the mix at −14 LUFS; --revise NOTES --from <out>.report.json changes a
                                 finished edit's saved plan from notes (1:10 too long, warmer at
-                                the end, fewer barrel rolls) and rebuilds it; --dry-run prints the plan
+                                the end, fewer barrel rolls) and rebuilds it; --director host
+                                --dry-run gives the candidates, slots and prompt for you to plan
+                                (no local model), and --plan plan.json builds that plan as given,
+                                its text in any language; --dry-run prints the plan
                                 and its engine commands and builds nothing; with --export the
                                 video, <out>.sheet.jpg, <out>.report.json and QA. Privacy is off
                                 unless --redact asks for it

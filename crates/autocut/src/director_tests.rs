@@ -553,11 +553,27 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     // every other shot keeps its clip
     let mut short = lib.clone();
     short[0].media_seconds = 0.1;
-    let kept = validate(&plan, &short, &host, beat, 120.0, &slots).unwrap();
-    assert!(kept.notes.iter().any(|t| t.contains("too short for the slot")), "{:?}", kept.notes);
+    let mut texted = plan.clone();
+    texted["shots"][0]["text"] = json!("ลูกเล่นน้ำ");
+    let kept = validate(&texted, &short, &host, beat, 120.0, &slots).unwrap();
+    assert!(kept.notes.iter().any(|t| t.contains("too short for the slot: filled by rules (its text left out)")), "{:?}", kept.notes);
     let order: Vec<&str> = kept.shots.iter().map(|s| s.clip.as_str()).collect();
-    assert_eq!(order.iter().filter(|c| ids[1..n].contains(c)).copied().collect::<Vec<_>>(), ids[1..n].to_vec(), "{:?}", kept.notes);
+    assert_eq!(order.len(), n, "every slot filled: {:?}", kept.notes);
+    assert!(!ids[..n].contains(&order[0]), "slot 1 got a clip no shot names: {order:?}");
+    assert_eq!(order[1..].to_vec(), ids[1..n].to_vec(), "{:?}", kept.notes);
     assert!(!kept.notes.iter().any(|t| t.contains("the same moment again")), "{:?}", kept.notes);
+    // ... and with no such clip left, slot 1 (no shot before it to play on) takes a later shot's
+    // clip rather than leaving the edit without its opening
+    let only: Vec<Candidate> = short.iter().filter(|c| ids[..n].contains(&c.id.as_str())).cloned().collect();
+    let tight = validate(&plan, &only, &host, beat, 120.0, &slots).unwrap();
+    let first = tight.shots.first().map(|s| s.clip.as_str());
+    assert!(first.is_some_and(|c| ids[1..n].contains(&c)), "{:?} {:?}", first, tight.notes);
+    assert!(tight.notes.iter().any(|t| t.contains("the same moment again")), "{:?}", tight.notes);
+    // a mood that is not one of the moods is said
+    let mut moody = plan.clone();
+    moody["mood"] = json!("สนุก");
+    let m = validate(&moody, &lib, &host, beat, 120.0, &slots).unwrap();
+    assert!(m.notes.iter().any(|t| t.contains("the plan's mood `สนุก` is not one of")), "{:?}", m.notes);
     // repairs are said: a camera it does not have, a look the clip has not, text cut
     plan["shots"][0]["camera"] = json!("hold");
     plan["shots"][0]["look"] = json!("c1z");

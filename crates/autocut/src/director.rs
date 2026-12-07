@@ -1767,7 +1767,9 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
                     notes.push(format!("slot {} ({}): a third shot of one file in a row: filled by rules", k + 1, c.id))
                 }
                 Some(c) if window_from(c, need(Camera::Hold)).is_none() => {
-                    notes.push(format!("slot {} ({}): the clip is too short for the slot: filled by rules", k + 1, c.id))
+                    // (the text was written for that clip: it goes with it)
+                    let text = if s["text"].as_str().is_some_and(|t| !t.trim().is_empty()) { " (its text left out)" } else { "" };
+                    notes.push(format!("slot {} ({}): the clip is too short for the slot: filled by rules{text}", k + 1, c.id))
                 }
                 Some(c) => pick = Some((c, s["camera"].as_str().and_then(Camera::from_id), s.clone())),
             }
@@ -1776,10 +1778,16 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         if pick.is_none() {
             let after = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map_or((0, 0.0), |c| (c.order, c.start));
             let last_kind = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map(|c| c.kind);
-            let fits = |c: &&Candidate| {
-                !used_ids.contains(&c.id) && !named.contains(c.id.as_str()) && !third(c.item, &shots) && window_from(c, need(Camera::Hold)).is_some()
+            // (slot 1 has no shot before it to play on through it: with nothing else left, it takes a
+            // clip a later shot names, and that shot is repaired in turn)
+            let free = |c: &Candidate, named_too: bool| {
+                !used_ids.contains(&c.id) && (named_too || !named.contains(c.id.as_str())) && window_from(c, need(Camera::Hold)).is_some()
             };
-            let mut later: Vec<&Candidate> = cands.iter().filter(fits).collect();
+            let fits = |named_too: bool| cands.iter().filter(|c| free(c, named_too) && !third(c.item, &shots)).collect::<Vec<&Candidate>>();
+            let mut later = fits(false);
+            if later.is_empty() && k == 0 {
+                later = fits(true);
+            }
             later.sort_by(|a, b| {
                 let ka = ((a.order, a.start) < after, Some(a.kind) == last_kind, a.order, a.start.to_bits());
                 let kb = ((b.order, b.start) < after, Some(b.kind) == last_kind, b.order, b.start.to_bits());
@@ -1791,10 +1799,7 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
             pick = later.first().map(|c| (*c, None, Value::Null));
             if pick.is_none() {
                 // only one file's moments left: a third of it in a row rather than a short edit
-                let mut rest: Vec<&Candidate> = cands
-                    .iter()
-                    .filter(|c| !used_ids.contains(&c.id) && !named.contains(c.id.as_str()) && window_from(c, need(Camera::Hold)).is_some())
-                    .collect();
+                let mut rest: Vec<&Candidate> = cands.iter().filter(|c| free(c, false)).collect();
                 rest.sort_by_key(|c| (c.order, c.start.to_bits()));
                 if let Some(c) = rest.first() {
                     notes.push(format!("slot {} ({}): only one file's moments left: a third of it in a row", k + 1, c.id));
@@ -1914,11 +1919,15 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         // the hook's text is the title, set as a title
         first.text = Some(first.text.as_deref().map_or_else(|| title.clone(), title_case));
     }
+    let asked_mood = v["mood"].as_str().map(str::trim).filter(|m| !m.is_empty());
     let mood = o
         .mood
         .clone()
-        .or_else(|| v["mood"].as_str().map(str::to_ascii_lowercase).filter(|m| MOODS.contains(&m.as_str())))
+        .or_else(|| asked_mood.map(str::to_ascii_lowercase).filter(|m| MOODS.contains(&m.as_str())))
         .unwrap_or_else(|| mood_from_brief(&o.brief).to_string());
+    if let Some(m) = asked_mood.filter(|m| o.mood.is_none() && !MOODS.contains(&m.to_ascii_lowercase().as_str())) {
+        notes.push(format!("the plan's mood `{}` is not one of {}: {mood}", chars(m, 20), MOODS.join(", ")));
+    }
     Ok(Plan { title, mood, bpm, shots, by: String::new(), notes, style: None })
 }
 

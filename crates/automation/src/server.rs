@@ -987,7 +987,7 @@ pub struct DirectParams {
     /// "to", "text"}]}`, one shot per slot. It is built as given (never re-ordered; only what
     /// cannot be built is repaired, each repair listed in `plan.notes`: a camera the clip cannot
     /// use or that does not exist, a clip whose file is shorter than its slot (the prompt gives
-    /// each file's seconds; that slot alone gets a clip no other shot names), a look or whip turn
+    /// each file's seconds; the rules fill that slot with a clip no other shot names when one is left), a look or whip turn
     /// the clip has not, a title or text over 40 characters), its text in any
     /// language. An unknown or repeated clip, a `file` that is not the clip's, a shot count that
     /// is not the slot count, or `slot` numbers that are not each slot once (number every shot
