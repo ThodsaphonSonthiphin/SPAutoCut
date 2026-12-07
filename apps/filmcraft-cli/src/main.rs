@@ -654,7 +654,9 @@ SUBCOMMANDS
                                 the end, fewer barrel rolls) and rebuilds it; --director host
                                 --dry-run gives the candidates, slots and prompt for you to plan
                                 (no local model), and --plan plan.json builds that plan as given,
-                                its text in any language; --dry-run prints the plan
+                                its text in any language; --input-luts luts.json gives files
+                                filmed in log their .cube as an input LUT before the colour
+                                pass; --dry-run prints the plan
                                 and its engine commands and builds nothing; with --export the
                                 video, <out>.sheet.jpg, <out>.report.json and QA. Privacy is off
                                 unless --redact asks for it

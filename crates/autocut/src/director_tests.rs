@@ -1588,3 +1588,97 @@ async fn a_built_edit_is_measured_against_its_reference() {
     assert!((0.0..=1.0).contains(&d), "{:#}", reference["distance"]);
     assert!(reference["distance"]["parts"]["energy"].is_number(), "a render has an energy curve to compare");
 }
+
+#[test]
+fn input_luts_name_files_and_their_cube() {
+    let luts = |v: Value| input_luts(&v).map_err(|e| e.to_string());
+    assert_eq!(luts(Value::Null), Ok(BTreeMap::new()));
+    // a path's file name is the key; the .cube is kept as given (`~` is expanded when it is used)
+    let got = luts(json!({"/Volumes/SD/DCIM/DJI_0030_D.MP4": " ~/luts/a.cube ", "DJI_0031_D.MP4": "/l/b.cube"})).unwrap();
+    assert_eq!(got.get("DJI_0030_D.MP4").map(String::as_str), Some("~/luts/a.cube"));
+    assert_eq!(got.get("DJI_0031_D.MP4").map(String::as_str), Some("/l/b.cube"));
+    for (bad, says) in [
+        (json!(["DJI_0030_D.MP4"]), "an object of file name to .cube path"),
+        (json!({"DJI_0030_D.MP4": ""}), "needs a .cube path"),
+        (json!({"DJI_0030_D.MP4": 3}), "needs a .cube path"),
+        (json!({"": "/l/a.cube"}), "names no file"),
+        (json!({"/": "/l/a.cube"}), "names no file"),
+    ] {
+        let e = luts(bad.clone()).unwrap_err();
+        assert!(e.contains(says), "{bad}: {e}");
+    }
+    let many: serde_json::Map<String, Value> = (0..=MAX_INPUT_LUTS).map(|k| (format!("f{k}.mp4"), json!("/l/a.cube"))).collect();
+    assert!(luts(Value::Object(many)).unwrap_err().contains("at most"));
+    // a bad option stops the job before anything is built
+    assert!(Options::from_params(&json!({"inputLuts": "luts.json"})).is_err());
+}
+
+#[tokio::test]
+async fn files_filmed_in_log_get_their_input_lut_before_the_colour_pass() {
+    let ex = demo_session();
+    let mut lines = |_: &str| {};
+    let base = json!({"seconds": 12, "captions": false});
+    // the rules' plan (no model): which files it places, and how often
+    let mut dry = base.clone();
+    dry["dryRun"] = json!(true);
+    let r = make(&ex, &dry, None, &mut lines).await.unwrap();
+    let file_of = |r: &Value, clip: &str| -> String {
+        r["candidates"].as_array().unwrap().iter().find(|c| c["clip"] == clip).and_then(|c| c["name"].as_str()).unwrap_or_default().to_string()
+    };
+    let files: Vec<String> = r["plan"]["shots"].as_array().unwrap().iter().map(|s| file_of(&r, s["clip"].as_str().unwrap())).collect();
+    let mut distinct: Vec<&String> = files.iter().collect();
+    distinct.dedup();
+    distinct.sort();
+    distinct.dedup();
+    assert!(distinct.len() >= 2, "{files:?}");
+    let (log, lost) = (distinct[0].clone(), distinct[1].clone());
+    // an identity .cube, and one that is not there
+    let dir = std::env::temp_dir().join(format!("filmcraft-input-luts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cube = dir.join("D-Log M to Rec.709.cube");
+    let mut text = String::from("LUT_3D_SIZE 2\n");
+    for b in 0..2 {
+        for g in 0..2 {
+            for r in 0..2 {
+                text.push_str(&format!("{r} {g} {b}\n"));
+            }
+        }
+    }
+    std::fs::write(&cube, text).unwrap();
+    let mut p = base.clone();
+    p["inputLuts"] = json!({format!("/Volumes/SD/{log}"): cube.display().to_string(), lost.clone(): dir.join("missing.cube").display().to_string()});
+    let r = make(&ex, &p, None, &mut lines).await.unwrap();
+    let built: Vec<String> = r["plan"]["shots"].as_array().unwrap().iter().map(|s| file_of(&r, s["clip"].as_str().unwrap())).collect();
+    assert_eq!(built, files, "the same plan as the dry run");
+    let want = files.iter().filter(|f| **f == log).count();
+    assert_eq!(r["inputLuts"].as_u64(), Some(want as u64), "{r}");
+    let lost_n = files.iter().filter(|f| **f == lost).count();
+    let left: Vec<&str> = r["fallbacks"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|f| f.contains("left in log")).collect();
+    assert_eq!(left.len(), lost_n, "{r}");
+    // every clip of the log file, and only those, has the imported .cube as its input LUT
+    let seq = r["sequence"].as_u64().expect("a sequence");
+    let s = ex.0.lock().unwrap();
+    let lib: Vec<String> =
+        s.project.luts.iter().filter(|l| l.source_path.as_deref() == Some(cube.to_str().unwrap())).map(|l| format!("lib:{}", l.id)).collect();
+    assert_eq!(lib.len(), 1, "imported once: {:?}", s.project.luts.iter().map(|l| &l.source_path).collect::<Vec<_>>());
+    let q = s.project.sequence(filmcraft_engine::project::ItemId(seq)).unwrap();
+    let input_lut = |it: &filmcraft_project::TrackItem| -> Option<String> {
+        it.effects.iter().filter(|e| e.effect == "lumetri").find_map(|e| match e.param("input_lut").map(|v| &v.value) {
+            Some(filmcraft_project::keyframe::ParamValue::Text(t)) if !t.is_empty() => Some(t.clone()),
+            _ => None,
+        })
+    };
+    let mut with = 0;
+    for it in &q.video_tracks[0].items {
+        let name = s.project.item(it.item).map(|i| i.name.clone()).unwrap_or_default();
+        let lut = input_lut(it);
+        assert_eq!(lut.is_some(), name == log, "{name}: {lut:?}");
+        if let Some(l) = lut {
+            assert_eq!(l, lib[0]);
+            with += 1;
+        }
+    }
+    assert_eq!(with, want);
+    drop(s);
+    std::fs::remove_dir_all(&dir).ok();
+}

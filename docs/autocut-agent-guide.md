@@ -464,6 +464,26 @@ filmcraft-cli direct ~/Movies/trip --brief "a 60 s vlog of our day, Thai text" -
 - Over MCP: `autocut_direct {paths, director: "host", dry_run: true}`, then
   `autocut_direct {paths, bpm, plan: {...}, export}`.
 
+### Footage filmed in log (`--input-luts`)
+
+Log footage (DJI D-Log M, for example) looks grey and washed out until a LUT converts it to
+normal colour. The file's colour tags do not say it is log: DJI tags D-Log M as BT.709. So the
+caller says which files are log, and gives the `.cube` for each:
+
+```bash
+# {"DJI_20261108145457_0030_D.MP4": "~/luts/DJI OSMO Action 5 Pro D-Log M to Rec.709 V1.cube", …}
+filmcraft-cli direct ~/Movies/trip … --input-luts luts.json --export trip.mp4
+```
+
+- A key is a file's name, or a path (its file name is used). Every placed clip of that file gets
+  the `.cube` as its input LUT (`lumetri.setInputLut`) before the colour pass balances it. The
+  report's `inputLuts` counts those clips.
+- A `.cube` that cannot be read leaves that clip in log, and `fallbacks` says so. The edit is
+  still built.
+- Over MCP: `autocut_direct {…, input_luts: {"DJI_0030_D.MP4": "~/luts/….cube"}}`.
+- SPAutoCut's `spautocut/scripts/log_colour.py luts <folder> --out luts.json` writes this file
+  for DJI footage. It reads DJI's colour mode with exiftool (ADR spautocut-0012).
+
 ### Topic to explainer
 
 When the user asks for an explainer ("explain why the sky is blue", "a two-minute video on how

@@ -41,7 +41,7 @@
 //!
 //! Everything works without the models; the report's `fallbacks` say what ran instead.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use filmcraft_engine::project::scenes::{CameraMove, Energy, ShotType, ShotUse};
@@ -74,6 +74,8 @@ pub const MAX_BRIEF_CHARS: usize = 600;
 pub const MAX_TITLE_CHARS: usize = 40;
 /// Shots one edit holds, at most.
 const MAX_SHOTS: usize = 120;
+/// The most files `inputLuts` may name (as the engine's check allows).
+const MAX_INPUT_LUTS: usize = filmcraft_engine::autocut::MAX_INPUT_LUTS;
 /// The tempo generated music plays at by default, and the range a brief or the model may ask.
 pub const DEFAULT_BPM: f64 = 110.0;
 const BPM_RANGE: (f64, f64) = (70.0, 150.0);
@@ -253,6 +255,10 @@ pub struct Options {
     /// that point of the video, moments of a clip used again when it asks for more shots than
     /// there are; none: the director's own rhythm.
     pub pace: Option<crate::reference::Targets>,
+    /// Footage filmed in log brought to normal colour (`inputLuts`): a file's name, and the `.cube`
+    /// its clips get as their input LUT (`lumetri.setInputLut`) before the colour pass. The caller
+    /// knows which files are log and which LUT their camera needs (ADR spautocut-0012).
+    pub input_luts: BTreeMap<String, String>,
 }
 
 /// The layout a brief asks for, from its words ("16:9 recap", "vertical reel").
@@ -423,6 +429,44 @@ fn one_of(p: &Value, key: &str, ids: &[&str]) -> Result<Option<String>, AutoCutE
     }
 }
 
+/// The `inputLuts` option: each file (its name, or a path whose file name is used) and the `.cube`
+/// its clips get as their input LUT; at most [`MAX_INPUT_LUTS`] files.
+fn input_luts(v: &Value) -> Result<BTreeMap<String, String>, AutoCutError> {
+    let Some(m) = v.as_object() else {
+        return if v.is_null() { Ok(BTreeMap::new()) } else { Err(invalid("inputLuts: an object of file name to .cube path")) };
+    };
+    if m.len() > MAX_INPUT_LUTS {
+        return Err(invalid(format!("inputLuts: at most {MAX_INPUT_LUTS} files")));
+    }
+    let mut out = BTreeMap::new();
+    for (file, lut) in m {
+        let name = Path::new(file.trim()).file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        if name.is_empty() {
+            return Err(invalid(format!("inputLuts: `{}` names no file", chars(file, 80))));
+        }
+        let lut =
+            lut.as_str().map(str::trim).filter(|l| !l.is_empty()).ok_or_else(|| invalid(format!("inputLuts: `{}` needs a .cube path", chars(&name, 80))))?;
+        out.insert(name, lut.to_string());
+    }
+    Ok(out)
+}
+
+/// The placed clips whose file the caller gave an input LUT (`inputLuts`), each with its `.cube`.
+fn lut_clips(plan: &Plan, cands: &[Candidate], pictures: &[Option<u64>], luts: &BTreeMap<String, String>) -> Vec<(u64, String)> {
+    if luts.is_empty() {
+        return Vec::new();
+    }
+    plan.shots
+        .iter()
+        .zip(pictures)
+        .filter_map(|(s, pic)| {
+            let clip = (*pic)?;
+            let c = cands.iter().find(|c| c.id == s.clip)?;
+            Some((clip, luts.get(&c.name)?.clone()))
+        })
+        .collect()
+}
+
 /// Whether a brief names the music's mood ("a calm recap"), as [`mood_from_brief`] reads it.
 fn names_mood(brief: &str) -> bool {
     mood_from_brief(brief) != "happy" || brief.to_ascii_lowercase().contains("happy")
@@ -525,6 +569,7 @@ impl Options {
             family: one_of(p, "transitionFamily", FAMILIES)?,
             end_card: one_of(p, "endCard", END_CARDS)?,
             pace: None,
+            input_luts: input_luts(&p["inputLuts"])?,
         })
     }
 
@@ -2398,6 +2443,9 @@ pub struct Report {
     /// The colour pass: each shot's correction and any backing off, and the before/after sheet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<Value>,
+    /// The clips given their file's input LUT (`inputLuts`): log footage in normal colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_luts: Option<usize>,
     /// The options it was made with (a revision starts from them), and, revised, from which
     /// report and what changed.
     pub options: Value,
@@ -3053,6 +3101,21 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
     // ---- the shots
     lines(&format!("building {} shot(s), {} command(s)", plan.shots.len(), steps.len()));
     let built = execute(ex, &steps, &mut notes, lines).await;
+    // ---- log footage in normal colour: the caller's input LUT on each clip of a log file, before
+    // the colour pass balances it (ADR spautocut-0012)
+    let logs = lut_clips(&plan, &cands, &built.pictures, &o.input_luts);
+    if !logs.is_empty() {
+        lines(&format!("normal colour for {} clip(s) filmed in log", logs.len()));
+        let mut set = 0usize;
+        for (clip, lut) in &logs {
+            let path = filmcraft_engine::export_tools::expand_home(lut);
+            match run(ex, "lumetri.setInputLut", json!({"clip": clip, "path": path})).await {
+                Ok(_) => set += 1,
+                Err(e) => report.fallbacks.push(format!("input LUT: clip {clip} left in log ({})", chars(&e.to_string(), 160))),
+            }
+        }
+        report.input_luts = Some(set);
+    }
     // ---- the colour pass: each shot measured and gently balanced, the cameras brought together
     let grades: serde_json::Map<String, Value> = plan
         .shots

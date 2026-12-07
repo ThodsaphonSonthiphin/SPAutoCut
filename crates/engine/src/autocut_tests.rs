@@ -693,6 +693,23 @@ fn the_callers_director_and_plan_are_handed_on() {
     }
 }
 
+/// The caller's `inputLuts` (files filmed in log, each with its `.cube`) reach the director; a
+/// shape it cannot be is refused before a job starts.
+#[test]
+fn the_callers_input_luts_are_handed_on() {
+    let (mut s, _fake) = session(Fake::default());
+    let luts = json!({"DJI_0030_D.MP4": "~/luts/osmo.cube"});
+    let r = s.execute("autocut.direct", json!({"inputLuts": luts, "wait": true})).unwrap();
+    assert_eq!(r["showcase"]["params"]["inputLuts"], luts, "{r}");
+    let r = s.execute("autocut.direct", json!({"wait": true})).unwrap();
+    assert!(r["showcase"]["params"].get("inputLuts").is_none());
+    let many: serde_json::Map<String, Value> = (0..=crate::autocut::MAX_INPUT_LUTS).map(|k| (format!("f{k}.mp4"), json!("/l/a.cube"))).collect();
+    for bad in [json!({"inputLuts": "luts.json"}), json!({"inputLuts": ["a.mp4"]}), json!({"inputLuts": Value::Object(many)})] {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.execute("autocut.direct", bad.clone())));
+        assert!(r.is_ok_and(|r| r.is_err()), "{bad} was accepted");
+    }
+}
+
 /// `reference` (PX6.2): an item id, a file or a fingerprint, checked before a job starts; a Quick
 /// Short with a reference and no length leaves the length to it, without one it is 30 s as before.
 #[test]

@@ -17,7 +17,7 @@ direct [folder | files… | project.fcproj] [--brief \"a 30 s reel of our trip\"
        [--look none|punchy|soft|warm|cool|golden|teal] [--look-strength 25]
        [--revise \"1:10 is too long; warmer at the end\" --from out.report.json]
        [--reference liked.mp4|ITEM]
-       [--director local|host] [--plan plan.json]
+       [--director local|host] [--plan plan.json] [--input-luts luts.json]
        [--dry-run] [--no-qa] [--export out.mp4] [--download]
        [--save | --save-as p.fcproj]";
 
@@ -26,19 +26,30 @@ const MAX_PLAN_BYTES: u64 = 256 << 10;
 
 /// `--plan`: a JSON file holding the plan the caller wrote (an object with `shots`).
 pub fn plan_file(f: &str) -> Result<Value, String> {
+    json_object("--plan", f, "an object with title and shots")
+}
+
+/// `--input-luts`: a JSON file naming each file filmed in log and the `.cube` its clips get
+/// (`{"DJI_0030_D.MP4": "~/SPAutoCut-luts/….cube"}`).
+pub fn luts_file(f: &str) -> Result<Value, String> {
+    json_object("--input-luts", f, "an object of file name to .cube path")
+}
+
+/// The JSON object in file `f` given to `opt`, at most [`MAX_PLAN_BYTES`].
+fn json_object(opt: &str, f: &str, wants: &str) -> Result<Value, String> {
     use std::io::Read;
     let path = absolute(f);
-    let file = std::fs::File::open(&path).map_err(|e| format!("--plan {path}: {e}"))?;
+    let file = std::fs::File::open(&path).map_err(|e| format!("{opt} {path}: {e}"))?;
     // (read at most one byte past the limit: a file that grows while it is read is still refused)
     let mut bytes = Vec::new();
-    file.take(MAX_PLAN_BYTES + 1).read_to_end(&mut bytes).map_err(|e| format!("--plan {path}: {e}"))?;
+    file.take(MAX_PLAN_BYTES + 1).read_to_end(&mut bytes).map_err(|e| format!("{opt} {path}: {e}"))?;
     if bytes.len() as u64 > MAX_PLAN_BYTES {
-        return Err(format!("--plan {path}: a plan is at most {MAX_PLAN_BYTES} bytes"));
+        return Err(format!("{opt} {path}: at most {MAX_PLAN_BYTES} bytes"));
     }
-    let text = String::from_utf8(bytes).map_err(|_| format!("--plan {path}: not UTF-8 text"))?;
-    let v: Value = serde_json::from_str(&text).map_err(|e| format!("--plan {path}: not JSON ({e})"))?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("{opt} {path}: not UTF-8 text"))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{opt} {path}: not JSON ({e})"))?;
     if !v.is_object() {
-        return Err(format!("--plan {path}: wants an object with title and shots"));
+        return Err(format!("{opt} {path}: wants {wants}"));
     }
     Ok(v)
 }
@@ -127,6 +138,9 @@ pub fn params(a: &Args) -> Result<Value, String> {
     if let Some(f) = a.opt("--plan") {
         p["plan"] = plan_file(f)?;
     }
+    if let Some(f) = a.opt("--input-luts") {
+        p["inputLuts"] = luts_file(f)?;
+    }
     if p.get("revise").is_some() != p.get("previous").is_some() {
         return Err("--revise takes the notes and --from the report of the edit they are about".into());
     }
@@ -191,6 +205,7 @@ pub async fn run(a: &Args) {
         "--reference",
         "--director",
         "--plan",
+        "--input-luts",
         "--dry-run",
         "--no-qa",
         "--export",
@@ -382,5 +397,22 @@ mod tests {
         ] {
             assert!(params(&args(bad)).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn input_luts_come_from_a_json_file() {
+        let dir = std::env::temp_dir().join(format!("filmcraft-cli-input-luts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let luts = dir.join("luts.json");
+        std::fs::write(&luts, r#"{"DJI_0030_D.MP4": "/l/osmo.cube"}"#).unwrap();
+        // the value is not taken for a file to direct
+        let a = args(&["direct", "clip.mp4", "--input-luts", luts.to_str().unwrap()]);
+        assert_eq!(a.positionals, vec!["direct".to_string(), "clip.mp4".to_string()]);
+        assert_eq!(params(&a).unwrap()["inputLuts"], json!({"DJI_0030_D.MP4": "/l/osmo.cube"}));
+        std::fs::write(&luts, r#"["DJI_0030_D.MP4"]"#).unwrap();
+        let e = params(&a).unwrap_err();
+        assert!(e.starts_with("--input-luts") && e.contains("file name to .cube"), "{e}");
+        assert!(params(&args(&["direct", "x", "--input-luts", dir.join("missing.json").to_str().unwrap()])).unwrap_err().starts_with("--input-luts"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

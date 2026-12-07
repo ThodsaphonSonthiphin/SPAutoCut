@@ -994,6 +994,12 @@ pub struct DirectParams {
     /// "host".
     #[serde(default)]
     pub plan: Option<Value>,
+    /// Files filmed in log and the `.cube` that brings each to normal colour:
+    /// `{"DJI_0030_D.MP4": "~/luts/D-Log M to Rec.709.cube"}` (a path's file name is used). Each
+    /// placed clip of such a file gets it as its input LUT (`lumetri.setInputLut`) before the
+    /// colour pass; the report counts them in `inputLuts`.
+    #[serde(default)]
+    pub input_luts: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -1118,6 +1124,7 @@ fn direct_params(p: DirectParams) -> Value {
     put("reference", p.reference.filter(|v| !v.is_null()));
     put("director", p.director.map(Value::String));
     put("plan", p.plan.filter(|v| !v.is_null()));
+    put("inputLuts", p.input_luts.filter(|v| !v.is_null()));
     params
 }
 
@@ -3480,6 +3487,14 @@ fn render_scale(max_side: u32, w: u32, h: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_passes_the_callers_input_luts() {
+        let p: DirectParams = serde_json::from_value(json!({"paths": ["/m/DJI_0030_D.MP4"], "input_luts": {"DJI_0030_D.MP4": "/l/osmo.cube"}})).unwrap();
+        assert_eq!(direct_params(p)["inputLuts"], json!({"DJI_0030_D.MP4": "/l/osmo.cube"}));
+        let p: DirectParams = serde_json::from_value(json!({"paths": ["/m/a.mp4"]})).unwrap();
+        assert!(direct_params(p).get("inputLuts").is_none());
+    }
 
     #[test]
     fn render_scale_zero_means_no_limit() {

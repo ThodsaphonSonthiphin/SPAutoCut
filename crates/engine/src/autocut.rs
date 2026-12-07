@@ -692,7 +692,7 @@ pub const QUICK_PARAMS: &str = r#"{"items":[id]?,"paths":[file|folder]?,"templat
 pub const MAX_QUICK_MEDIA: usize = 500;
 
 /// `autocut.direct`'s parameters.
-pub const DIRECT_PARAMS: &str = r#"{"brief":str?,"items":[id]?,"paths":[file|folder]?,"insta360":[name]?,"album":str?,"aspect":"9:16"|"16:9"|"1:1"|"4:5"?,"seconds":6..300?,"platform":"reels"|"shorts"|"tiktok"|"vertical"="reels","mood":"epic|tense|uplifting|calm|happy|dark|dreamy|energetic|sad"?,"bpm":70..150?,"music":"generate"|file="generate","title":str?,"captions":bool=true,"captionStyle":"bold|clean|glow|box|karaoke|twoLine|plain"="clean","redact":"faces,plates"|"faces"|"plates"|false=false,"name":str?,"export":file?,"dryRun":bool=false,"qa":bool?,"fullDetail":0..64=8,"download":bool=false,"seed":u64=7,"style":"auto"|"subtle"|"energetic"|"cinematic"="auto","focus":"auto"|"places"|"people"="auto","lightEffects":bool?,"sounds":["swish"|"chime"|"whoosh"|"impact"|"riser"|"shutter"|"pop"|"thump"]?,"soundLevel":0..1=0.4,"color":bool=true,"colorStrength":0..1=0.7,"look":"none"|"punchy"|"soft"|"warm"|"cool"|"golden"|"teal"? (default dealt, else none),"lookStrength":0..100=25,"titleStyle":"fade"|"pop"|"slideUp"|"blurIn"|"scaleUp"|"typewriter"? (how the title enters; default dealt, else fade),"transitionFamily":"dissolve"|"zoom"|"whip"|"light"|"cut"? (the join into the ending and across jumps in time; default dealt, else the style's own),"endCard":"cut"|"fadeOut"? (default dealt, else cut),"guidance":bool=true (taste memory: deal what the video and the taste profile leave open against the taste history, and record the finished video's fingerprint; false: the pipeline's own defaults, nothing recorded),"director":"local"|"host"="local" (host: the caller plans and the local model is asked nothing; a dry run then gives the candidates, the slots and the prompt to plan from),"plan":obj? (the caller's plan, shaped as the prompt asks: title, mood and shots of slot, clip, camera, look, to, text; checked and repaired as a model's is; its text may be in any script; implies director host),"revise":str?,"previous":file|{report}?,"reference":id|file|{fingerprint}? (cut like this video: a media item or sequence, a video file, or a fingerprint media.measureStyle gave; its shot lengths, cut rate, bursts and energy become targets, its length and a fitting tempo unless given; the report's reference says how close it came),"wait":bool=false}"#;
+pub const DIRECT_PARAMS: &str = r#"{"brief":str?,"items":[id]?,"paths":[file|folder]?,"insta360":[name]?,"album":str?,"aspect":"9:16"|"16:9"|"1:1"|"4:5"?,"seconds":6..300?,"platform":"reels"|"shorts"|"tiktok"|"vertical"="reels","mood":"epic|tense|uplifting|calm|happy|dark|dreamy|energetic|sad"?,"bpm":70..150?,"music":"generate"|file="generate","title":str?,"captions":bool=true,"captionStyle":"bold|clean|glow|box|karaoke|twoLine|plain"="clean","redact":"faces,plates"|"faces"|"plates"|false=false,"name":str?,"export":file?,"dryRun":bool=false,"qa":bool?,"fullDetail":0..64=8,"download":bool=false,"seed":u64=7,"style":"auto"|"subtle"|"energetic"|"cinematic"="auto","focus":"auto"|"places"|"people"="auto","lightEffects":bool?,"sounds":["swish"|"chime"|"whoosh"|"impact"|"riser"|"shutter"|"pop"|"thump"]?,"soundLevel":0..1=0.4,"color":bool=true,"colorStrength":0..1=0.7,"look":"none"|"punchy"|"soft"|"warm"|"cool"|"golden"|"teal"? (default dealt, else none),"lookStrength":0..100=25,"titleStyle":"fade"|"pop"|"slideUp"|"blurIn"|"scaleUp"|"typewriter"? (how the title enters; default dealt, else fade),"transitionFamily":"dissolve"|"zoom"|"whip"|"light"|"cut"? (the join into the ending and across jumps in time; default dealt, else the style's own),"endCard":"cut"|"fadeOut"? (default dealt, else cut),"guidance":bool=true (taste memory: deal what the video and the taste profile leave open against the taste history, and record the finished video's fingerprint; false: the pipeline's own defaults, nothing recorded),"director":"local"|"host"="local" (host: the caller plans and the local model is asked nothing; a dry run then gives the candidates, the slots and the prompt to plan from),"inputLuts":{"<file name>":"<.cube path>"}? (files filmed in log: each placed clip of one gets its .cube as its input LUT before the colour pass),"plan":obj? (the caller's plan, shaped as the prompt asks: title, mood and shots of slot, clip, camera, look, to, text; checked and repaired as a model's is; its text may be in any script; implies director host),"revise":str?,"previous":file|{report}?,"reference":id|file|{fingerprint}? (cut like this video: a media item or sequence, a video file, or a fingerprint media.measureStyle gave; its shot lengths, cut rate, bursts and energy become targets, its length and a fitting tempo unless given; the report's reference says how close it came),"wait":bool=false}"#;
 /// Longest brief, characters.
 pub const MAX_BRIEF_CHARS: usize = 600;
 /// Most Insta360 recordings one edit names.
@@ -822,6 +822,15 @@ fn direct_params(cmd: &str, p: &Value, out: &mut serde_json::Map<String, Value>)
         }
         Some(_) => return Err(bad(cmd, format!("`plan` is an object (title, mood, shots) of at most {MAX_PLAN_BYTES} bytes of JSON"))),
     }
+    // files filmed in log, each with the `.cube` its clips get as their input LUT (the director
+    // reads the names and paths)
+    match p.get("inputLuts").filter(|v| !v.is_null()) {
+        None => {}
+        Some(v @ Value::Object(m)) if m.len() <= MAX_INPUT_LUTS && serde_json::to_vec(v).is_ok_and(|b| b.len() <= MAX_PLAN_BYTES) => {
+            out.insert("inputLuts".into(), v.clone());
+        }
+        Some(_) => return Err(bad(cmd, format!("`inputLuts` is an object of file name to .cube path, at most {MAX_INPUT_LUTS} files"))),
+    }
     // a revision: notes, and the report of the edit they are about
     if let Some(n) = text_p(cmd, p, "revise", 2000)? {
         out.insert("revise".into(), json!(n));
@@ -840,6 +849,8 @@ fn direct_params(cmd: &str, p: &Value, out: &mut serde_json::Map<String, Value>)
 
 /// Largest plan `autocut.direct` takes from its caller, bytes of JSON.
 const MAX_PLAN_BYTES: usize = 256 << 10;
+/// Most files `autocut.direct`'s `inputLuts` may name.
+pub const MAX_INPUT_LUTS: usize = 2048;
 
 /// Largest fingerprint `reference` takes, bytes of JSON.
 const MAX_REFERENCE_BYTES: usize = 16 << 10;
