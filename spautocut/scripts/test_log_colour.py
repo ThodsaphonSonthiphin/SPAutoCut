@@ -62,5 +62,16 @@ class EditFile(unittest.TestCase):
         self.assertNotIn("lut", lc.edit_file(Path("/m/x.OSV"), 5, None)["cuts"][0])
 
 
+class QuicktimeUtc(unittest.TestCase):
+    def test_rosmo360s_recorded_time_as_exiftools_utc(self):
+        self.assertEqual(lc.quicktime_utc("2026-11-29T03:18:36.000000Z"), "2026:11:29 03:18:36+00:00")
+        self.assertEqual(lc.quicktime_utc("2026-11-29T03:18:36Z"), "2026:11:29 03:18:36+00:00")
+        self.assertEqual(lc.quicktime_utc(" 2026-11-29T03:18:36+00:00 "), "2026:11:29 03:18:36+00:00")
+
+    def test_a_time_that_is_not_utc_is_not_written(self):
+        for bad in ["", "2026-11-29 03:18:36", "2026-11-29T10:18:36+07:00", "yesterday"]:
+            self.assertIsNone(lc.quicktime_utc(bad), bad)
+
+
 if __name__ == "__main__":
     unittest.main()

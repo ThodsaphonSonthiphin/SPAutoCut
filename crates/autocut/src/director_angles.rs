@@ -2,6 +2,8 @@
 //! phone and a 360° camera, lined up by their sound), a shot is cut half-way to the other camera's
 //! picture of the same instants, so the action carries on across the cut.
 
+use std::collections::HashMap;
+
 use serde_json::Value;
 
 use super::{Camera, Candidate, Enter, Kind, Plan, PlannedShot};
@@ -27,6 +29,26 @@ pub fn pairs(v: &Value) -> Vec<Pair> {
         .unwrap_or_default()
         .iter()
         .filter_map(|p| Some(Pair { a: p["a"].as_u64()?, b: p["b"].as_u64()?, offset: p["offset"].as_f64().filter(|o| o.is_finite())? }))
+        .collect()
+}
+
+/// Two cameras' clocks this far apart (seconds) are reported: more than a recording's start and
+/// whole-second dates explain.
+pub const CLOCK_GAP: f64 = 30.0;
+
+/// The pairs whose cameras' clocks disagree by more than [`CLOCK_GAP`], each as `(a, b, gap)`:
+/// `b` started `apart` seconds after `a` by their clocks (`filmed`, Unix seconds) and `offset`
+/// seconds after by their sound, so `b`'s clock is `gap = apart − offset` seconds ahead of `a`'s.
+/// Nothing is shifted: the order of the day stays its clocks' (decision log 2026-12-07,
+/// clock-sync).
+pub fn clock_gaps(pairs: &[Pair], filmed: &HashMap<u64, i64>) -> Vec<(u64, u64, f64)> {
+    pairs
+        .iter()
+        .filter_map(|p| {
+            let apart = filmed.get(&p.b)?.checked_sub(*filmed.get(&p.a)?)? as f64;
+            let gap = apart - p.offset;
+            (gap.is_finite() && gap.abs() > CLOCK_GAP).then_some((p.a, p.b, gap))
+        })
         .collect()
 }
 

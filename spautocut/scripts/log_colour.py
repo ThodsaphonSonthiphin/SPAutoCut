@@ -10,8 +10,10 @@
   log_colour.py stitch OSV... --out-dir DIR [--luts DIR] [--rosmo360 PATH] [--force]
       Stitch each Osmo 360 .OSV into a 5760x2880 equirect MP4 with rOsmo360, horizon levelled
       (ADR spautocut-0005). A clip filmed in D-Log M gets the Osmo 360 .cube while it is
-      stitched, at 10 bits, before the MP4 is cut down to 8. A clip already stitched is skipped
-      unless --force.
+      stitched, at 10 bits, before the MP4 is cut down to 8. rOsmo360's MP4 has no date, so the
+      clip's recording time (rosmo360 info, UTC) is written into it with exiftool: AutoCut then
+      sorts it by when it was filmed (decision log 2026-12-07, clock-sync). A clip already
+      stitched is skipped unless --force.
 
 How a clip is known to be log: DJI tags D-Log M video BT.709 like any other. DJI's own metadata
 says it: the first `djmd` sample's stream colour mode (protobuf field 2 -> 4 -> 1), which
@@ -149,6 +151,24 @@ def edit_file(osv: Path, seconds: float, cube: Path | None) -> dict:
     return {"aspect": "2:1", "cuts": [cut]}
 
 
+def quicktime_utc(recorded: str) -> str | None:
+    """rosmo360 info's `recorded` ("2026-11-29T03:18:36.000000Z") as exiftool's QuickTime date in
+    UTC ("2026:11:29 03:18:36+00:00"); None when it is not a UTC time."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|\+00:00)", recorded.strip())
+    if not m:
+        return None
+    y, mo, d, h, mi, se = m.groups()
+    return f"{y}:{mo}:{d} {h}:{mi}:{se}+00:00"
+
+
+def write_date(mp4: Path, when: str) -> bool:
+    """Write `when` (exiftool's QuickTime form, UTC) as the MP4's creation time: the movie header
+    AutoCut reads, and the tracks' and media's dates."""
+    tags = [f"-{t}={when}" for t in ("QuickTime:CreateDate", "QuickTime:ModifyDate", "Track*Date", "Media*Date")]
+    r = subprocess.run(["exiftool", "-q", "-overwrite_original", "-api", "QuickTimeUTC", *tags, str(mp4)], capture_output=True, text=True, check=False)
+    return r.returncode == 0
+
+
 def rosmo360_path(given: str | None) -> str:
     if given:
         return given
@@ -190,9 +210,13 @@ def cmd_stitch(a: argparse.Namespace) -> int:
             print(f"{osv}: rosmo360 export failed ({r.returncode})", file=sys.stderr)
             failed += 1
             continue
+        when = quicktime_utc(str(info.get("recorded", "")))
+        dated = when is not None and write_date(part, when)
+        if not dated:
+            print(f"{osv}: its recording time ({info.get('recorded')}) was not written: AutoCut will see it undated", file=sys.stderr)
         os.replace(part, out)
         edit.unlink(missing_ok=True)
-        print(json.dumps({"osv": str(osv), "out": str(out), "colour": info.get("colour"), "lut": str(use) if use else None, "seconds": seconds}))
+        print(json.dumps({"osv": str(osv), "out": str(out), "colour": info.get("colour"), "lut": str(use) if use else None, "seconds": seconds, "recorded": info.get("recorded"), "dated": dated}))
     return 1 if failed else 0
 
 

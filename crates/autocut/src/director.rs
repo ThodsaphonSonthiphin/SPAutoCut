@@ -451,6 +451,22 @@ fn input_luts(v: &Value) -> Result<BTreeMap<String, String>, AutoCutError> {
     Ok(out)
 }
 
+/// What the report says of two cameras whose clocks disagree (`angles::clock_gaps`).
+fn clock_notes(gaps: &[(u64, u64, f64)], media: &[MediaItem]) -> Vec<String> {
+    let name = |item: u64| media.iter().find(|m| m.item == item).map_or_else(|| format!("item {item}"), |m| m.name.clone());
+    gaps.iter()
+        .map(|(a, b, gap)| {
+            let (ahead, behind) = if *gap > 0.0 { (*b, *a) } else { (*a, *b) };
+            format!(
+                "clocks: {}'s camera reads {:.0} s later than {}'s for the same moment (matched by their sound); the order of their clips may be off — check those cameras' clocks",
+                name(ahead),
+                gap.abs(),
+                name(behind)
+            )
+        })
+        .collect()
+}
+
 /// The placed clips whose file the caller gave an input LUT (`inputLuts`), each with its `.cube`.
 fn lut_clips(plan: &Plan, cands: &[Candidate], pictures: &[Option<u64>], luts: &BTreeMap<String, String>) -> Vec<(u64, String)> {
     if luts.is_empty() {
@@ -3013,6 +3029,11 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
                 let pairs = angles::pairs(&v);
                 if !pairs.is_empty() {
                     lines(&format!("{} pair(s) of recordings of the same moments", pairs.len()));
+                }
+                // two cameras' clocks that disagree: said, not shifted (the day keeps its clocks')
+                for line in clock_notes(&angles::clock_gaps(&pairs, &filmed), &media) {
+                    lines(&line);
+                    notes.push(line);
                 }
                 for change in angles::split(&mut plan, &cands, &pairs, beat) {
                     lines(&format!("two angles: {change}"));

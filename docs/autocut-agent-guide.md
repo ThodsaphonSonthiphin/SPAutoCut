@@ -484,6 +484,14 @@ filmcraft-cli direct ~/Movies/trip … --input-luts luts.json --export trip.mp4
 - SPAutoCut's `spautocut/scripts/log_colour.py luts <folder> --out luts.json` writes this file
   for DJI footage. It reads DJI's colour mode with exiftool (ADR spautocut-0012).
 
+### Cameras whose clocks disagree
+
+The edit keeps each camera's own clock: nothing is shifted. When two cameras filmed the same
+moment, `media.sameMoments` lines them up by sound. If their clocks then disagree by more than
+30 s, the report's `warnings` (and a host dry run's) say which camera reads later, and by how
+much, so the order of their clips can be checked. Correct the camera's clock (the DJI and Insta360
+apps set it from the phone when connected) and run it again.
+
 ### Topic to explainer
 
 When the user asks for an explainer ("explain why the sky is blue", "a two-minute video on how

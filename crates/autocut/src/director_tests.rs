@@ -1682,3 +1682,30 @@ async fn files_filmed_in_log_get_their_input_lut_before_the_colour_pass() {
     drop(s);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn two_cameras_clocks_that_disagree_are_said_never_shifted() {
+    use angles::{CLOCK_GAP, Pair, clock_gaps};
+    // b started 100 s after a by its clock, 100.4 s by their sound: the clocks agree
+    let filmed: HashMap<u64, i64> = [(1, 1_000), (2, 1_100), (3, 1_000), (4, 1_300), (5, 2_000)].into_iter().collect();
+    let agree = Pair { a: 1, b: 2, offset: 100.4 };
+    assert!(clock_gaps(&[agree], &filmed).is_empty());
+    // b (4) started 300 s after a (3) by its clock, 60 s by their sound: 4's clock is 240 s ahead
+    let ahead = Pair { a: 3, b: 4, offset: 60.0 };
+    // a (5) is the later one by its clock: 1's camera is behind, the gap negative
+    let behind = Pair { a: 5, b: 1, offset: 0.0 };
+    // no date for one of them: nothing to compare
+    let undated = Pair { a: 1, b: 9, offset: 0.0 };
+    let gaps = clock_gaps(&[agree, ahead, behind, undated], &filmed);
+    assert_eq!(gaps, vec![(3, 4, 240.0), (5, 1, -1000.0)]);
+    // just inside the slack is not said
+    assert!(clock_gaps(&[Pair { a: 3, b: 4, offset: 300.0 - CLOCK_GAP }], &filmed).is_empty());
+    let media: Vec<MediaItem> = [(3, "DJI_0030_D.MP4"), (4, "VID_20261108_143300_793.mp4"), (5, "CAM_0044_D.mp4"), (1, "a.mp4")]
+        .into_iter()
+        .map(|(item, name)| MediaItem { item, name: name.into(), still: false, seconds: 10.0, order: 0 })
+        .collect();
+    let notes = clock_notes(&gaps, &media);
+    assert_eq!(notes.len(), 2);
+    assert!(notes[0].starts_with("clocks: VID_20261108_143300_793.mp4's camera reads 240 s later than DJI_0030_D.MP4's"), "{}", notes[0]);
+    assert!(notes[1].starts_with("clocks: CAM_0044_D.mp4's camera reads 1000 s later than a.mp4's"), "{}", notes[1]);
+}
