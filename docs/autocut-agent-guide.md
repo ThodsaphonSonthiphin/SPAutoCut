@@ -226,6 +226,7 @@ class FC:
 | The user asks for… | Reach for | Notes |
 |---|---|---|
 | "a reel / short of my trip, these clips, this album" | `direct` (normal and 360° clips, local model directs on the beat) | `--dry-run` shows the plan first; `--revise NOTES --from <out>.report.json` for the next round |
+| "you plan the edit" / text in another language (Thai) | `direct --director host --dry-run`, then `direct --plan plan.json` | you write the plan from the dry run's prompt; it is built as given (§5, "You direct") |
 | "a quick Short from this folder" (template feel) | `quick` | a template chosen and filled by the shots' AI hints |
 | "every robot / car / X I've filmed" | `showcase` (`--album` or `--report`) | the robot-showcase runbook, [showcase-runbook.md](showcase-runbook.md); a full narrated 16:9 show |
 | a trailer of a finished showcase | `trailer` | vertical, cut on the beat, end card |
@@ -426,6 +427,32 @@ filmcraft-cli --project p.fcproj --save quick ~/Movies/expo --reference 12
 
 Over MCP: `autocut_direct {brief, reference: "/path/to/liked.mp4"}` or `quick_short {paths,
 reference: {"fingerprint": {...}}}`; `command_run media.measureStyle` for the measure alone.
+
+### You direct (`director host`)
+
+When you, the agent, should plan the edit yourself — the story, the order, the text in the
+user's language — the local model is not asked:
+
+```bash
+# 1. the candidates, the slots and the prompt; no local model, nothing built
+filmcraft-cli direct ~/Movies/trip --brief "a 60 s vlog of our day, Thai text" --seconds 60 --director host --dry-run > dry.json
+# 2. write plan.json from dry.json's prompt.user: one shot per slot (`slots` lists their beats),
+#    {"title", "mood", "shots": [{"slot", "clip", "file", "camera", "look", "to", "text"}]}
+# 3. build it, with the same media and options and the dry run's bpm (dry.json's plan.bpm)
+filmcraft-cli direct ~/Movies/trip --brief "a 60 s vlog of our day, Thai text" --seconds 60 --bpm 110 --plan plan.json --export trip.mp4
+```
+
+- The plan is built as given: never re-sorted into filming order, split across two cameras, or
+  given another clip. The only repairs are a camera the clip cannot use, or a clip too short for
+  its slot. `plan.notes` lists every repair.
+- Its text may be in any language. The prompt asks for the brief's language.
+- It must fit this run: one shot per slot, each `clip` once and one of this run's, and each
+  `file` that clip's file. Anything else is an error, because a clip's id can change when the
+  footage or its analysis changes.
+- `--director host` without `--plan` builds nothing: it needs `--dry-run`. `--plan` and
+  `--revise` do not go together.
+- Over MCP: `autocut_direct {paths, director: "host", dry_run: true}`, then
+  `autocut_direct {paths, bpm, plan: {...}, export}`.
 
 ### Topic to explainer
 

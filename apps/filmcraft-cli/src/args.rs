@@ -224,6 +224,8 @@ const VALUED_IN: &[(&str, &[&str])] = &[
             "--revise",
             "--from",
             "--reference",
+            "--director",
+            "--plan",
         ],
     ),
 ];

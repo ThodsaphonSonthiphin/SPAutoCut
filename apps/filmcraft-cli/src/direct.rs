@@ -21,17 +21,21 @@ direct [folder | files… | project.fcproj] [--brief \"a 30 s reel of our trip\"
        [--dry-run] [--no-qa] [--export out.mp4] [--download]
        [--save | --save-as p.fcproj]";
 
-/// Most bytes a `--plan` file may hold.
-const MAX_PLAN_BYTES: u64 = 1 << 20;
+/// Most bytes a `--plan` file may hold (as `autocut.direct` takes).
+const MAX_PLAN_BYTES: u64 = 256 << 10;
 
 /// `--plan`: a JSON file holding the plan the caller wrote (an object with `shots`).
 pub fn plan_file(f: &str) -> Result<Value, String> {
+    use std::io::Read;
     let path = absolute(f);
-    let size = std::fs::metadata(&path).map_err(|e| format!("--plan {path}: {e}"))?.len();
-    if size > MAX_PLAN_BYTES {
-        return Err(format!("--plan {path}: {size} bytes; a plan is at most {MAX_PLAN_BYTES}"));
+    let file = std::fs::File::open(&path).map_err(|e| format!("--plan {path}: {e}"))?;
+    // (read at most one byte past the limit: a file that grows while it is read is still refused)
+    let mut bytes = Vec::new();
+    file.take(MAX_PLAN_BYTES + 1).read_to_end(&mut bytes).map_err(|e| format!("--plan {path}: {e}"))?;
+    if bytes.len() as u64 > MAX_PLAN_BYTES {
+        return Err(format!("--plan {path}: a plan is at most {MAX_PLAN_BYTES} bytes"));
     }
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("--plan {path}: {e}"))?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("--plan {path}: not UTF-8 text"))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("--plan {path}: not JSON ({e})"))?;
     if !v.is_object() {
         return Err(format!("--plan {path}: wants an object with title and shots"));
@@ -344,6 +348,20 @@ mod tests {
         let p = params(&args(&["direct", "x", "--reference", "/tmp/liked.mp4"])).unwrap();
         assert_eq!(p["reference"], json!("/tmp/liked.mp4"));
         assert!(params(&args(&["direct", "x", "--reference", " "])).is_err());
+        // the caller directs: --director takes its value, --plan reads a JSON object from a file
+        let a = args(&["direct", "clip.mp4", "--director", "host", "--dry-run"]);
+        assert_eq!(a.positionals, vec!["direct".to_string(), "clip.mp4".to_string()]);
+        assert_eq!(params(&a).unwrap()["director"], json!("host"));
+        let dir = std::env::temp_dir().join(format!("filmcraft-cli-direct-plan-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let plan = dir.join("plan.json");
+        std::fs::write(&plan, r#"{"title": "เที่ยวน้ำตก", "shots": [{"clip": "c1"}]}"#).unwrap();
+        let p = params(&args(&["direct", "clip.mp4", "--plan", plan.to_str().unwrap()])).unwrap();
+        assert_eq!(p["plan"]["title"], json!("เที่ยวน้ำตก"));
+        std::fs::write(&plan, "[1, 2]").unwrap();
+        assert!(params(&args(&["direct", "clip.mp4", "--plan", plan.to_str().unwrap()])).is_err());
+        assert!(params(&args(&["direct", "clip.mp4", "--plan", dir.join("missing.json").to_str().unwrap()])).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
         // the colour pass
         let p = params(&args(&["direct", "x", "--no-color", "--look", "warm", "--look-strength", "20", "--color-strength", "0.5"])).unwrap();
         assert_eq!(

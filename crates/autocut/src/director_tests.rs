@@ -391,41 +391,156 @@ async fn a_dry_run_plans_and_lists_the_commands() {
     assert!(r["sequence"].is_null(), "nothing built");
 }
 
-/// The caller directs: a host dry run gives the prompt and the candidates and asks no model; a
-/// plan written from them (Thai text included) is the one built, checked as a model's is.
+/// The caller directs (ADR spautocut-0009): a host dry run gives the prompt, the slots and the
+/// candidates and never asks the local model; the caller's plan is built as given — Thai text
+/// kept, its order not re-sorted for a travel video — and a plan that does not fit this run is
+/// an error, not a different edit built quietly.
 #[tokio::test]
-async fn the_caller_plans_from_a_host_dry_run() {
+async fn the_caller_plans_from_a_host_dry_run_and_its_plan_is_built_as_given() {
     let ex = demo_session();
     let mut lines = |_: &str| {};
-    let base = json!({"brief": "a 12 s reel of the demo", "seconds": 12, "dryRun": true, "captions": false});
+    // a local model that would answer: it must never be asked
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let model = crate::llm::FnModel::new("local", {
+        let asked = asked.clone();
+        move |_, _, _| {
+            asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(json!({"title": "Local Pick", "shots": [{"clip": "c1"}]}))
+        }
+    });
+    // a travel video: its rules would sort the shots into filming order
+    let base = json!({"brief": "a 12 s reel of the demo", "seconds": 12, "bpm": 110, "focus": "places", "dryRun": true, "captions": false});
     let mut ask = base.clone();
     ask["director"] = json!("host");
-    let r = make(&ex, &ask, None, &mut lines).await.unwrap();
-    assert!(r["prompt"]["user"].as_str().is_some_and(|u| u.contains("Slots")), "{r}");
+    let r = make(&ex, &ask, Some(&model), &mut lines).await.unwrap();
+    let user = r["prompt"]["user"].as_str().unwrap_or_default();
+    assert!(user.contains("Slots") && user.contains("the language the brief asks for") && user.contains("\"file\""), "{user}");
+    assert!(!r["prompt"]["system"].as_str().unwrap_or_default().contains("short English"), "{r}");
     assert!(r["fallbacks"].as_array().unwrap().iter().any(|f| f.as_str().unwrap().contains("the caller plans")), "{r}");
-    let ids: Vec<String> = r["candidates"].as_array().unwrap().iter().filter_map(|c| c["clip"].as_str().map(str::to_string)).collect();
-    assert!(!ids.is_empty(), "{r}");
+    let n = r["slots"].as_array().map_or(0, Vec::len);
+    assert!(n >= 2, "{r}");
+    // one moment of each file, latest first: against filming order, as a story may want
+    let mut picks: Vec<(String, String)> = Vec::new();
+    for c in r["candidates"].as_array().unwrap().iter().rev() {
+        let (id, name) = (c["clip"].as_str().unwrap().to_string(), c["name"].as_str().unwrap().to_string());
+        if picks.len() < n && !picks.iter().any(|(_, f)| *f == name) {
+            picks.push((id, name));
+        }
+    }
+    assert_eq!(picks.len(), n, "the demo has a file per slot: {r}");
+    let shots = |picks: &[(String, String)]| -> Vec<Value> {
+        picks
+            .iter()
+            .enumerate()
+            .map(|(k, (id, file))| json!({"slot": k + 1, "clip": id, "file": file, "text": if k == 1 { Some("ลูกเล่นน้ำ") } else { None }}))
+            .collect()
+    };
     let mut given = base.clone();
-    given["plan"] = json!({"title": "เที่ยวน้ำตก", "mood": "calm", "shots": ids.iter().enumerate().map(|(k, id)| json!({"slot": k + 1, "clip": id, "text": if k == 1 { Some("ลูกเล่นน้ำ") } else { None }})).collect::<Vec<_>>()});
-    let r = make(&ex, &given, None, &mut lines).await.unwrap();
-    assert_eq!(r["director"], "host", "{r}");
-    assert_eq!(r["plan"]["title"], "เที่ยวน้ำตก", "{r}");
-    assert_eq!(r["plan"]["shots"][0]["clip"], ids[0].as_str(), "{r}");
+    given["plan"] = json!({"title": "เที่ยวน้ำตก", "mood": "calm", "shots": shots(&picks)});
+    let r = make(&ex, &given, Some(&model), &mut lines).await.unwrap();
+    assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 0, "the local model was asked");
+    assert_eq!((r["director"].as_str(), r["plan"]["title"].as_str()), (Some("host"), Some("เที่ยวน้ำตก")), "{r}");
+    let built: Vec<&str> = r["plan"]["shots"].as_array().unwrap().iter().filter_map(|s| s["clip"].as_str()).collect();
+    let wanted: Vec<&str> = picks.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(built, wanted, "the caller's order, not filming order: {r}");
     assert!(r["plan"]["shots"].as_array().unwrap().iter().any(|s| s["text"] == "ลูกเล่นน้ำ"), "{r}");
-    // a plan none of whose shots exist is an error to the caller, not a quiet rules edit
-    let mut wrong = base.clone();
-    wrong["plan"] = json!({"title": "x", "shots": [{"clip": "nope"}]});
-    assert!(make(&ex, &wrong, None, &mut lines).await.is_err());
+    // what does not fit this run is refused
+    let mut fewer = given.clone();
+    fewer["plan"]["shots"] = json!(shots(&picks[..n - 1]));
+    let mut unknown = given.clone();
+    unknown["plan"]["shots"][0]["clip"] = json!("c999");
+    let mut other_file = given.clone();
+    other_file["plan"]["shots"][0]["file"] = json!(picks[1].1.clone());
+    let mut twice = given.clone();
+    twice["plan"]["shots"][1]["clip"] = json!(picks[0].0.clone());
+    twice["plan"]["shots"][1]["file"] = json!(picks[0].1.clone());
+    for bad in [fewer, unknown, other_file, twice] {
+        let e = make(&ex, &bad, Some(&model), &mut lines).await.unwrap_err().to_string();
+        assert!(e.contains("plan:"), "{e}");
+    }
+    // director host builds only from a plan, and a plan is not revised by notes in the same call
+    let e = make(&ex, &json!({"director": "host", "seconds": 12, "captions": false}), Some(&model), &mut lines).await.unwrap_err().to_string();
+    assert!(e.contains("director host"), "{e}");
+    let e = Options::from_params(&json!({"plan": {"shots": []}, "revise": "warmer"})).unwrap_err().to_string();
+    assert!(e.contains("plan and revise"), "{e}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 0, "the local model was asked");
 }
 
 #[test]
 fn director_host_allows_any_script_and_local_keeps_english() {
     assert!(Options::from_params(&json!({"title": "เที่ยวน้ำตก"})).is_err());
-    assert!(opts(json!({"title": "เที่ยวน้ำตก", "director": "host"})).host);
+    assert!(opts(json!({"title": "เที่ยวน้ำตก", "director": "host", "dryRun": true})).host);
     assert!(opts(json!({"plan": {"shots": []}})).host);
     assert!(!opts(json!({})).host);
     assert!(Options::from_params(&json!({"director": "claude"})).is_err());
     assert!(Options::from_params(&json!({"plan": "a plan"})).is_err());
+    // the local model's prompt is as it was: English
+    let beat = beat_of(120.0);
+    let slots = rhythm(24, beat, 4);
+    let local = director_prompt(&[], &opts(json!({})), beat, &slots);
+    assert!(local.contains("text is short English") && local.contains("at most 5 English words") && !local.contains("\"file\""), "{local}");
+    assert!(director_system(false).contains("short English") && !director_system(true).contains("short English"));
+}
+
+#[test]
+fn text_is_cut_between_whole_letters() {
+    assert_eq!(chars_whole("Weekend Away", 4), "Week");
+    // เที่ยวน้ำตก: a tone mark and a vowel above ท, a tone mark above น
+    assert_eq!(chars_whole("เที่ยวน้ำตก", 6), "เที่ยว");
+    assert_eq!(chars_whole("เที่ยวน้ำตก", 7), "เที่ยว", "น is not left without its tone mark");
+    assert_eq!(chars_whole("เที่ยวน้ำตก", 3), "", "neither ท without its marks nor เ without ท");
+    assert_eq!(chars_whole("เที่ยวน้ำตก", 8), "เที่ยว", "น้ำ keeps its สระอำ");
+    assert_eq!(chars_whole("เที่ยวน้ำตก", 9), "เที่ยวน้ำ");
+    assert_eq!(chars_whole("เที่ยว", 40), "เที่ยว");
+    // any script: a Malayalam letter keeps its vowel sign
+    assert_eq!(chars_whole("കുട്ടികൾ", 1), "");
+    assert_eq!(chars_whole("കുട്ടികൾ", 2), "കു");
+}
+
+/// A caller's plan (director host): the prompt names each clip's whole file, the plan is held
+/// to this run's slots, and every repair made to it is said in the notes.
+#[test]
+fn a_callers_plan_is_checked_and_every_repair_is_said() {
+    let beat = beat_of(120.0);
+    let slots = rhythm(24, beat, 4);
+    let n = slots.len();
+    let mut lib = library();
+    assert!(n >= 3 && n <= lib.len(), "{n} slots");
+    let long = "CAM_20261108105650_0001_D_stitched_by_rosmo360.mp4";
+    lib[0].name = long.into();
+    let host = opts(json!({"director": "host", "dryRun": true}));
+    let refs: Vec<&Candidate> = lib.iter().collect();
+    assert!(director_prompt(&refs, &host, beat, &slots).contains(long), "the host prompt names the whole file");
+    assert!(!director_prompt(&refs, &opts(json!({})), beat, &slots).contains(long), "the local prompt is as it was");
+    let ids = ["c1", "c3", "c2", "c4", "c5", "c6"];
+    let mut plan = json!({
+        "title": "เที่ยวน้ำตกพลิ้วกับลูกๆ วันอาทิตย์ที่สนุกที่สุดของปีนี้เลย",
+        "shots": (0..n).map(|k| json!({"slot": k + 1, "clip": ids[k]})).collect::<Vec<_>>()
+    });
+    plan["shots"][0]["file"] = json!(long);
+    assert_eq!(check_given(&plan, &lib, n), Ok(()));
+    // its slots: each one of this run's, once
+    for bad in [json!(0), json!(n + 1), json!("one")] {
+        let mut p = plan.clone();
+        p["shots"][1]["slot"] = bad.clone();
+        assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("is not one of")), "{bad}");
+    }
+    let mut p = plan.clone();
+    p["shots"][1]["slot"] = json!(1);
+    assert!(check_given(&p, &lib, n).is_err_and(|e| e.contains("slot 1 again")));
+    // repairs are said: a camera it does not have, a look the clip has not, text cut
+    plan["shots"][0]["look"] = json!("c1z");
+    plan["shots"][1]["camera"] = json!("whip");
+    plan["shots"][1]["text"] = json!("ลูกๆ เล่นน้ำตกกันอย่างสนุกสนานทั้งวันจนเย็นเลยนะ");
+    let built = validate(&plan, &lib, &host, beat, 120.0, &slots).unwrap();
+    let said = |what: &str| built.notes.iter().any(|t| t.contains(what));
+    assert!(said("look `c1z`"), "{:?}", built.notes);
+    assert!(said("no camera `whip`"), "{:?}", built.notes);
+    assert!(said("its text: cut to"), "{:?}", built.notes);
+    assert!(said("the title: cut to"), "{:?}", built.notes);
+    assert!(built.title.chars().count() <= MAX_TITLE_CHARS && built.title.starts_with("เที่ยวน้ำตก"), "{}", built.title);
+    let order: Vec<&str> = built.shots.iter().map(|s| s.clip.as_str()).collect();
+    assert_eq!(order, ids[..n].to_vec(), "{:?}", built.notes);
 }
 
 /// The whoosh lesson kept in the profile: a sound the person's feedback retired is not heard in

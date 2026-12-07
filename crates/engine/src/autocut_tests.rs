@@ -674,6 +674,25 @@ fn taste_memory_parameters_are_checked() {
     }
 }
 
+/// The caller directs (ADR spautocut-0009): `director` and `plan` are checked before a job
+/// starts and handed on, so the local model is not asked.
+#[test]
+fn the_callers_director_and_plan_are_handed_on() {
+    let (mut s, _fake) = session(Fake::default());
+    let plan = json!({"title": "เที่ยวน้ำตก", "shots": [{"slot": 1, "clip": "c1", "text": "ลูกเล่นน้ำ"}]});
+    let r = s.execute("autocut.direct", json!({"director": "Host", "plan": plan, "wait": true})).unwrap();
+    let p = &r["showcase"]["params"];
+    assert_eq!((p["director"].as_str(), &p["plan"]), (Some("host"), &plan), "{p}");
+    let r = s.execute("autocut.direct", json!({"wait": true})).unwrap();
+    assert!(r["showcase"]["params"].get("director").is_none() && r["showcase"]["params"].get("plan").is_none());
+    for bad in
+        [json!({"director": "claude"}), json!({"director": 1}), json!({"plan": "a plan"}), json!({"plan": [1]}), json!({"plan": {"pad": "x".repeat(300_000)}})]
+    {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.execute("autocut.direct", bad.clone())));
+        assert!(r.is_ok_and(|r| r.is_err()), "{bad} was accepted");
+    }
+}
+
 /// `reference` (PX6.2): an item id, a file or a fingerprint, checked before a job starts; a Quick
 /// Short with a reference and no length leaves the length to it, without one it is 30 s as before.
 #[test]

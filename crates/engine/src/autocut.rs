@@ -807,6 +807,21 @@ fn direct_params(cmd: &str, p: &Value, out: &mut serde_json::Map<String, Value>)
     }
     guidance_p(cmd, p, out)?;
     reference_p(cmd, p, out)?;
+    // the caller directs: `director` host, or its own `plan` (the director checks its shots)
+    if let Some(d) = text_p(cmd, p, "director", 16)? {
+        let d = d.to_ascii_lowercase();
+        if !matches!(d.as_str(), "local" | "host") {
+            return Err(bad(cmd, "`director` is \"local\" or \"host\""));
+        }
+        out.insert("director".into(), json!(d));
+    }
+    match p.get("plan").filter(|v| !v.is_null()) {
+        None => {}
+        Some(v @ Value::Object(_)) if serde_json::to_vec(v).is_ok_and(|b| b.len() <= MAX_PLAN_BYTES) => {
+            out.insert("plan".into(), v.clone());
+        }
+        Some(_) => return Err(bad(cmd, format!("`plan` is an object (title, mood, shots) of at most {MAX_PLAN_BYTES} bytes of JSON"))),
+    }
     // a revision: notes, and the report of the edit they are about
     if let Some(n) = text_p(cmd, p, "revise", 2000)? {
         out.insert("revise".into(), json!(n));
@@ -822,6 +837,9 @@ fn direct_params(cmd: &str, p: &Value, out: &mut serde_json::Map<String, Value>)
     }
     Ok(())
 }
+
+/// Largest plan `autocut.direct` takes from its caller, bytes of JSON.
+const MAX_PLAN_BYTES: usize = 256 << 10;
 
 /// Largest fingerprint `reference` takes, bytes of JSON.
 const MAX_REFERENCE_BYTES: usize = 16 << 10;

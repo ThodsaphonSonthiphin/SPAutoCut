@@ -125,6 +125,41 @@ fn chars(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// At most `n` characters of `s`, cut between whole letters (Unicode grapheme clusters: a
+/// letter keeps its marks, in any script, Thai's สระอำ included), and never ending on a Thai
+/// vowel written before its consonant (เ แ โ ใ ไ, a cluster of its own).
+fn chars_whole(s: &str, n: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let letters: Vec<&str> = s.graphemes(true).collect();
+    let (mut end, mut count) = (0usize, 0usize);
+    for g in &letters {
+        count = count.saturating_add(g.chars().count());
+        if count > n {
+            break;
+        }
+        end += 1;
+    }
+    let leading = |g: &&str| g.chars().all(|c| ('\u{0E40}'..='\u{0E44}').contains(&c));
+    while end > 0 && end < letters.len() && letters.get(end - 1).is_some_and(leading) {
+        end -= 1;
+    }
+    letters.get(..end).map(|l| l.concat()).unwrap_or_default()
+}
+
+/// A file's name as one cell of the prompt's clip lines (no line break, no column bar).
+fn file_line(name: &str) -> String {
+    name.replace(['\n', '\r', '|'], " ")
+}
+
+/// `t` cut to `n` characters between whole letters, and a note when it was cut.
+fn cut_noted(t: &str, n: usize, what: &str, notes: &mut Vec<String>) -> String {
+    let cut = chars_whole(t, n);
+    if cut.len() < t.len() {
+        notes.push(format!("{what}: cut to \"{cut}\" (at most {n} characters)"));
+    }
+    cut
+}
+
 fn round2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0
 }
@@ -410,6 +445,14 @@ impl Options {
         };
         if !p["plan"].is_null() && !p["plan"].is_object() {
             return Err(invalid("plan: an object with title and shots, as a dry run's plan"));
+        }
+        let given = p["plan"].is_object();
+        let revising = p["revise"].as_str().is_some_and(|r| !r.trim().is_empty());
+        if given && revising {
+            return Err(invalid("plan and revise: give one or the other (a plan is built as given; notes revise a saved edit)"));
+        }
+        if host && !given && !revising && !p["dryRun"].as_bool().unwrap_or(false) {
+            return Err(invalid("director host builds from the caller's plan: give plan, or dryRun for the prompt to plan from"));
         }
         let title = text("title").map(|t| chars(&t, MAX_TITLE_CHARS));
         if !host && title.as_deref().is_some_and(|t| !english(t)) {
@@ -1396,6 +1439,19 @@ fn whips(shots: &[PlannedShot]) -> usize {
 
 const DIRECTOR_SYSTEM: &str = "You are a film director cutting a short, catchy social video from the user's own clips: normal clips and 360° clips (a 360° clip films every direction at once; you choose where its virtual camera looks and how it moves). The edit's rhythm is set: a list of slots, each a number of beats of the music. Fill every slot with one clip and a camera. Open with a hook — a 360° clip's tiny planet intro (planetIn) when there is a good one — tell the story in filming order, alternate 360° and normal clips, and close the last slot (a 360° planetOut, or a calm wide shot). Keep it tasteful: each move at most twice, a barrel roll at most once. Use only the clip ids, look ids and camera names you are given. The title and any text are short English. Answer with JSON only.";
 
+/// What the director is told it is: the local model writes English text; a caller (director
+/// host) writes it in the language the brief asks for.
+fn director_system(host: bool) -> String {
+    if host {
+        DIRECTOR_SYSTEM.replace(
+            "The title and any text are short English.",
+            "The title and any text are short, in the language the brief asks for (the brief's own language unless it names another).",
+        )
+    } else {
+        DIRECTOR_SYSTEM.to_string()
+    }
+}
+
 /// What a slot of the rhythm is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1557,7 +1613,8 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
             "{} | {} | {} | {:.1} | {:.1} | {} | {}{} | {} | {}\n",
             c.id,
             kind_word(c.kind),
-            chars(&c.name, 32),
+            // (a caller copies the file into its plan, checked against the clip's: whole)
+            if o.host { file_line(&c.name) } else { chars(&file_line(&c.name), 32) },
             c.energy,
             c.rank,
             if notes.is_empty() { "-".to_string() } else { notes.join(",") },
@@ -1567,9 +1624,16 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
             cams.join(",")
         ));
     }
-    out.push_str("Rules: one shot per slot, in slot order; a clip id at most once; never the same file in two slots in a row; a slot's camera is one its clip may use, and its minimum beats fit the slot; planetIn only in slot 1, planetOut only in the last slot; a whipPan names `look` and `to`, two different looks of its clip; text is short English, usually only in slot 1.\n");
+    // (a caller writes in the brief's language and names each clip's file, so a plan built on
+    // other footage is caught)
+    let (lang, words, file) = if o.host {
+        ("short, in the language the brief asks for", "at most 5 words", "\"file\": \"the clip's file\", ")
+    } else {
+        ("short English", "at most 5 English words", "")
+    };
+    out.push_str(&format!("Rules: one shot per slot, in slot order; a clip id at most once; never the same file in two slots in a row; a slot's camera is one its clip may use, and its minimum beats fit the slot; planetIn only in slot 1, planetOut only in the last slot; a whipPan names `look` and `to`, two different looks of its clip; text is {lang}, usually only in slot 1.\n"));
     out.push_str(&format!(
-        "Reply with only this JSON, one entry per slot:\n{{\"title\": \"at most 5 English words\", \"mood\": \"{}\", \"shots\": [{{\"slot\": 1, \"clip\": \"c1\", \"camera\": \"planetIn\", \"look\": \"c1a\", \"to\": null, \"text\": \"the title\"}}]}}\n",
+        "Reply with only this JSON, one entry per slot:\n{{{{\"title\": \"{words}\", \"mood\": \"{}\", \"shots\": [{{{{\"slot\": 1, \"clip\": \"c1\", {file}\"camera\": \"planetIn\", \"look\": \"c1a\", \"to\": null, \"text\": \"the title\"}}}}]}}}}\n",
         MOODS.join("|")
     ));
     out
@@ -1652,11 +1716,12 @@ fn fit_camera(
 
 /// The model's answer made into a plan on `slots`: each slot's pick (by its `slot`, else its
 /// place in the list) kept when its clip exists, has the footage and is not the same moment
-/// again or a third shot of one file in a row — its camera fitted ([`fit_camera`]) and its looks
-/// checked — else the slot is filled by rules (the next unused clip in filming order, the kinds
-/// taking turns; a third moment of one file in a row when nothing else is left; with no moment
-/// left at all, the shot before plays on through it). The text must be English. The notes say
-/// every repair. `Err` when the answer has no shots at all.
+/// again or (the local model's) a third shot of one file in a row — its camera fitted
+/// ([`fit_camera`]) and its looks checked — else the slot is filled by rules (the next unused
+/// clip in filming order, the kinds taking turns; a third moment of one file in a row when
+/// nothing else is left; with no moment left at all, the shot before plays on through it). The
+/// local model's text must be English; a caller's (director host) may be any language. The notes
+/// say every repair. `Err` when the answer has no shots at all.
 pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64, slots: &[Slot]) -> Result<Plan, String> {
     let v = plan_body(v);
     let list = shots_in(v).ok_or_else(|| {
@@ -1688,7 +1753,9 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
             match s["clip"].as_str().and_then(|id| cands.iter().find(|c| c.id == id)) {
                 None => notes.push(format!("slot {}: no clip `{}`: filled by rules", k + 1, chars(s["clip"].as_str().unwrap_or("?"), 20))),
                 Some(c) if used_ids.contains(&c.id) => notes.push(format!("slot {} ({}): the same moment again: filled by rules", k + 1, c.id)),
-                Some(c) if third(c.item, &shots) => notes.push(format!("slot {} ({}): a third shot of one file in a row: filled by rules", k + 1, c.id)),
+                Some(c) if !o.host && third(c.item, &shots) => {
+                    notes.push(format!("slot {} ({}): a third shot of one file in a row: filled by rules", k + 1, c.id))
+                }
                 Some(c) if window_from(c, need(Camera::Hold)).is_none() => {
                     notes.push(format!("slot {} ({}): the clip is too short for the slot: filled by rules", k + 1, c.id))
                 }
@@ -1741,6 +1808,11 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
             from_model += 1;
         }
         let cam = fit_camera(asked_cam, c, slot.beats, beat, k, last, &cams, frame_aspect, &mut notes);
+        if let Some(name) = s["camera"].as_str().filter(|m| !m.trim().is_empty())
+            && Camera::from_id(name).is_none()
+        {
+            notes.push(format!("slot {} ({}): no camera `{}`: {}", k + 1, c.id, chars(name, 20), cam.id()));
+        }
         let Some(from) = window_from(c, need(cam)) else { continue };
         let mut look = s["look"].as_str().filter(|l| c.look(l).is_some()).map(str::to_string).or_else(|| c.looks.first().map(|l| l.id.clone()));
         let mut to = None;
@@ -1755,13 +1827,28 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
                 to = c.second_look().map(|l| l.id.clone());
             }
         }
-        let text = s["text"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(|t| chars(t, MAX_TITLE_CHARS));
-        let text = match text {
-            Some(t) if !o.host && !english(&t) => {
+        // (a look or a whip pan's turn that could not be kept is said, as a camera's is)
+        if c.kind == Kind::Vr {
+            let asked = |key: &str| s[key].as_str().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string);
+            if let Some(a) = asked("look")
+                && look.as_deref() != Some(a.as_str())
+            {
+                notes.push(format!("slot {} ({}): look `{}` is not one to use here: {}", k + 1, c.id, chars(&a, 20), look.as_deref().unwrap_or("-")));
+            }
+            if let Some(a) = asked("to")
+                && cam == Camera::WhipPan
+                && to.as_deref() != Some(a.as_str())
+            {
+                notes.push(format!("slot {} ({}): the whip pan cannot turn to `{}`: {}", k + 1, c.id, chars(&a, 20), to.as_deref().unwrap_or("-")));
+            }
+        }
+        let text = match s["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+            Some(t) if !o.host && !english(t) => {
                 notes.push(format!("slot {} ({}): its text is not English: left out", k + 1, c.id));
                 None
             }
-            t => t,
+            Some(t) => Some(cut_noted(t, MAX_TITLE_CHARS, &format!("slot {} ({}): its text", k + 1, c.id), &mut notes)),
+            None => None,
         };
         *cams.entry(cam).or_insert(0) += 1;
         used_ids.insert(c.id.clone());
@@ -1789,10 +1876,10 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
     if from_model == 0 {
         return Err("none of the plan's shots could be used".into());
     }
-    let title = v["title"].as_str().map(str::trim).filter(|t| !t.is_empty() && (o.host || english(t))).map(|t| title_case(&chars(t, MAX_TITLE_CHARS)));
+    let title = v["title"].as_str().map(str::trim).filter(|t| !t.is_empty() && (o.host || english(t)));
     let title = match (&o.title, title) {
         (Some(t), _) => t.clone(),
-        (None, Some(t)) => t,
+        (None, Some(t)) => title_case(&cut_noted(t, MAX_TITLE_CHARS, "the title", &mut notes)),
         (None, None) => {
             notes.push("the plan's title was missing or not English: one from the brief".into());
             title_from_brief(&o.brief).unwrap_or_else(|| "Highlights".into())
@@ -1808,6 +1895,46 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         .or_else(|| v["mood"].as_str().map(str::to_ascii_lowercase).filter(|m| MOODS.contains(&m.as_str())))
         .unwrap_or_else(|| mood_from_brief(&o.brief).to_string());
     Ok(Plan { title, mood, bpm, shots, by: String::new(), notes, style: None })
+}
+
+/// A caller's plan checked against this run before it is built (it was written from a host dry
+/// run of the same media and options): one shot per slot, each `slot` it numbers one of them
+/// and only once, every shot's clip one of this run's moments and used once, and a `file` it
+/// names that clip's (as the prompt shows it, or whole). A clip's id can change with the
+/// footage, so a mismatch is an error rather than a different moment built quietly.
+fn check_given(v: &Value, cands: &[Candidate], slots: usize) -> Result<(), String> {
+    let list = shots_in(plan_body(v)).ok_or("the plan has no shots")?;
+    if list.len() != slots {
+        return Err(format!(
+            "{} shot(s) for {slots} slot(s): plan on this run's slots (a host dry run with the same media and options, and its bpm)",
+            list.len()
+        ));
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut numbered: BTreeSet<u64> = BTreeSet::new();
+    for (k, s) in list.iter().enumerate() {
+        if !s["slot"].is_null() {
+            match s["slot"].as_u64().filter(|n| (1..=slots as u64).contains(n)) {
+                Some(n) if numbered.insert(n) => {}
+                Some(n) => return Err(format!("shot {}: slot {n} again (one shot per slot)", k + 1)),
+                None => return Err(format!("shot {}: slot {} is not one of 1..{slots}", k + 1, chars(&s["slot"].to_string(), 20))),
+            }
+        }
+        let id = s["clip"].as_str().unwrap_or_default();
+        if !seen.insert(id) {
+            return Err(format!("shot {}: clip `{}` again (each moment once)", k + 1, chars(id, 20)));
+        }
+        let Some(c) = cands.iter().find(|c| c.id == id) else {
+            return Err(format!("shot {}: no clip `{}` in this run (did the footage or its analysis change since the dry run?)", k + 1, chars(id, 20)));
+        };
+        if let Some(f) = s["file"].as_str().map(str::trim).filter(|f| !f.is_empty())
+            && f != c.name.trim()
+            && f != file_line(&c.name).trim()
+        {
+            return Err(format!("shot {}: clip {} is {} in this run, not {}", k + 1, c.id, chars(&c.name, 80), chars(f, 80)));
+        }
+    }
+    Ok(())
 }
 
 /// The plan in a model's answer: the answer itself, or what it wrapped it in (`answer`, `plan`,
@@ -2247,6 +2374,9 @@ pub struct Report {
     /// A dry run's: what the directing model was asked (system and user).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<Value>,
+    /// A host dry run's: each slot's beats, in order (a caller's plan has one shot per slot).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<u64>,
     pub director: String,
@@ -2707,11 +2837,14 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
         plan = Some(revised);
     }
     // ---- the caller's own plan, on this run's slots (checked and repaired as a model's is)
+    let mut given = false;
     if let Some(v) = p.get("plan").filter(|v| v.is_object() && plan.is_none()) {
         lines("directing from the plan given");
+        check_given(v, &cands, slots.len()).map_err(|why| invalid(format!("plan: {why}")))?;
         let mut pl = validate(v, &cands, &o, beat, bpm, &slots).map_err(|why| invalid(format!("plan: {why}")))?;
         pl.by = "host".into();
         plan = Some(pl);
+        given = true;
     }
     match model {
         _ if plan.is_some() => {}
@@ -2745,9 +2878,10 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
         return Err(invalid("no shot could be planned from these clips"));
     }
     // ---- a travel video: the person holding the camera in a third of the shots at most (a
-    // revision's plan was made so: its notes change it, not these rules again)
+    // revision's plan was made so: its notes change it, not these rules again; a caller's plan
+    // is built as given: the prompt told it these rules)
     let mut plan = plan;
-    if o.focus == Some(focus::Focus::Places) && previous.is_none() {
+    if o.focus == Some(focus::Focus::Places) && previous.is_none() && !given {
         let mut changes = focus::cover_parts(&mut plan, &cands, beat);
         changes.extend(focus::in_time_order(&mut plan, &cands, beat));
         changes.extend(focus::limit_people(&mut plan, &cands));
@@ -2757,8 +2891,9 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
         }
     }
     // ---- two angles of one moment: where two cameras filmed at once (lined up by their sound), a
-    // shot cut half-way to the other's picture (a revision's plan keeps its own cuts)
-    if o.angles && previous.is_none() && media.len() >= 2 {
+    // shot cut half-way to the other's picture (a revision's plan, and a caller's, keep their own
+    // cuts)
+    if o.angles && previous.is_none() && !given && media.len() >= 2 {
         let items: Vec<u64> = media.iter().filter(|m| !m.still).map(|m| m.item).collect();
         match run(ex, "media.sameMoments", json!({"items": items})).await {
             Ok(v) => {
@@ -2824,7 +2959,10 @@ pub async fn make(ex: &dyn Executor, p: &Value, model: Option<&dyn ChatModel>, l
     // ---- dry run: the plan and its commands on the beat grid
     if o.dry_run {
         if model.is_some() || o.host {
-            report.prompt = Some(json!({"system": DIRECTOR_SYSTEM, "user": director_prompt(&short, &o, beat, &slots)}));
+            report.prompt = Some(json!({"system": director_system(o.host), "user": director_prompt(&short, &o, beat, &slots)}));
+        }
+        if o.host {
+            report.slots = slots.iter().map(|s| s.beats).collect();
         }
         let wins = windows(&plan, &Beats::grid(bpm));
         report.steps = compile(&plan, &cands, &wins, &o, frame, beat);

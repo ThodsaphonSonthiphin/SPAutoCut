@@ -977,6 +977,19 @@ pub struct DirectParams {
     /// report's `reference` gives the targets, what came out and how far apart (`distance`).
     #[serde(default)]
     pub reference: Option<Value>,
+    /// Who plans the edit: "local" (the local model, the default) or "host" (you, the caller: the
+    /// local model is asked nothing). With `dry_run`, "host" returns the candidates, the slots
+    /// and the prompt to plan from.
+    #[serde(default)]
+    pub director: Option<String>,
+    /// Your plan, written from a "host" dry run's prompt on the same media and options (pass its
+    /// `bpm` back too): `{"title", "mood", "shots": [{"slot", "clip", "file", "camera", "look",
+    /// "to", "text"}]}`, one shot per slot. It is built as given (never re-ordered or given
+    /// another clip; only a camera the clip cannot use or a clip too short for its slot is
+    /// repaired, listed in `plan.notes`), its text in any language; an unknown or repeated clip,
+    /// a `file` that is not the clip's, or a shot count that is not the slot count is an error. Implies director "host".
+    #[serde(default)]
+    pub plan: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -1099,6 +1112,8 @@ fn direct_params(p: DirectParams) -> Value {
     put("revise", p.revise.map(Value::String));
     put("previous", p.previous.map(Value::String));
     put("reference", p.reference.filter(|v| !v.is_null()));
+    put("director", p.director.map(Value::String));
+    put("plan", p.plan.filter(|v| !v.is_null()));
     params
 }
 
@@ -2766,7 +2781,7 @@ impl FilmcraftMcp {
 
     #[tool(
         title = "Director: normal and 360° clips directed into one catchy edit",
-        description = "Normal and 360° clips → one catchy edit on the beat (the `autocut.direct` engine job: progress, cancellable). The media (`items`, `paths`, Insta360 recordings by name in `insta360` — imported from Insta360 Studio's download folder, else fetched from the user's Insta360 cloud by driving Studio, so tell the user first — a Google Photos `album`, or the project's) is indexed shot by shot (cuts, quality, the local Qwen3-VL's subjects; 360° media as its stitched panorama, so a subject's box is a direction), its speech understood, and each 360° shot looked round for where the action is (`media.salience360`). The local model (Ollama) directs from `brief`: a hook (a 360° clip's tiny-planet intro when there is a good one), the shots in filming order alternating 360° and normal, an ending; each shot's length in beats and its camera — 360°: planetIn, planetOut, orbit, barrelRoll (once at most), whipPan between two things the shot saw, reveal from the sky, drift, pushIn, follow (`clip.follow360`), hyperlapse (`clip.hyperlapse360`); normal: hold, pushIn (Ken Burns on its subject), follow (Auto Reframe), speedRamp. The plan is checked and repaired (unknown clips, cameras on the wrong kind, lengths, the total, English text) and rules direct without a model; the report's `director` says which and `plan.notes` every repair. `dry_run`: the plan and the engine commands it compiles to, nothing built. Built on generated music's beats (or `music`, its beats measured), with a soft swish on each whip and roll and a chime under the English title — never a whoosh or riser, no light leaks or colour tints — a cross dissolve into the ending, captions of English speech, each sound levelled and −14 LUFS. 360° shots render through the GPU's virtual camera. With `export`: the video, `<out>.sheet.jpg`, `<out>.report.json` and QA. Faces stay sharp unless `redact` asks. Missing models are never downloaded unless `download` (ask the user first).",
+        description = "Normal and 360° clips → one catchy edit on the beat (the `autocut.direct` engine job: progress, cancellable). The media (`items`, `paths`, Insta360 recordings by name in `insta360` — imported from Insta360 Studio's download folder, else fetched from the user's Insta360 cloud by driving Studio, so tell the user first — a Google Photos `album`, or the project's) is indexed shot by shot (cuts, quality, the local Qwen3-VL's subjects; 360° media as its stitched panorama, so a subject's box is a direction), its speech understood, and each 360° shot looked round for where the action is (`media.salience360`). The local model (Ollama) directs from `brief`: a hook (a 360° clip's tiny-planet intro when there is a good one), the shots in filming order alternating 360° and normal, an ending; each shot's length in beats and its camera — 360°: planetIn, planetOut, orbit, barrelRoll (once at most), whipPan between two things the shot saw, reveal from the sky, drift, pushIn, follow (`clip.follow360`), hyperlapse (`clip.hyperlapse360`); normal: hold, pushIn (Ken Burns on its subject), follow (Auto Reframe), speedRamp. The plan is checked and repaired (unknown clips, cameras on the wrong kind, lengths, the total, English text) and rules direct without a model; the report's `director` says which and `plan.notes` every repair. You can direct instead: `director` `host` with `dry_run` gives the candidates, the slots and the prompt and asks no local model; then `plan` (your answer, in any language, with the dry run's `bpm`) is built as given. `dry_run`: the plan and the engine commands it compiles to, nothing built. Built on generated music's beats (or `music`, its beats measured), with a soft swish on each whip and roll and a chime under the English title — never a whoosh or riser, no light leaks or colour tints — a cross dissolve into the ending, captions of English speech, each sound levelled and −14 LUFS. 360° shots render through the GPU's virtual camera. With `export`: the video, `<out>.sheet.jpg`, `<out>.report.json` and QA. Faces stay sharp unless `redact` asks. Missing models are never downloaded unless `download` (ask the user first).",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
     )]
     async fn autocut_direct(

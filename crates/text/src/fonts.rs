@@ -560,7 +560,8 @@ const SCRIPT_HINTS: &[(u32, u32, &[&str])] = &[
     (0x0C00, 0x0C7F, &["Telugu"]),
     (0x0C80, 0x0CFF, &["Kannada"]),
     (0x0D80, 0x0DFF, &["Sinhala"]),
-    (0x0E00, 0x0E7F, &["Thai"]),
+    // (macOS names its Thai faces Sukhumvit Set and Thonburi, never "Thai")
+    (0x0E00, 0x0E7F, &["Thai", "Sukhumvit", "Thonburi"]),
     (0x0E80, 0x0EFF, &["Lao"]),
     (0x0F00, 0x0FFF, &["Tibetan", "Kailasa"]),
     (0x1000, 0x109F, &["Myanmar"]),
