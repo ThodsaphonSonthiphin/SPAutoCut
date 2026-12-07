@@ -1746,9 +1746,9 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
     let mut from_model = 0usize;
     let n = slots.len();
     let item_of = |id: &str| cands.iter().find(|c| c.id == id).map(|c| c.item);
-    // (a caller's plan: a slot the rules fill never takes a clip one of its shots names, so one
-    // repair does not move another shot's clip)
-    let named: BTreeSet<&str> = if o.host { list.iter().filter_map(|s| s["clip"].as_str()).collect() } else { BTreeSet::new() };
+    // (a caller's plan: a slot the rules fill never takes a clip a shot still to come names, so one
+    // repair does not move another shot's clip; a clip is named once, and its slot gives it up)
+    let mut named: BTreeSet<&str> = if o.host { list.iter().filter_map(|s| s["clip"].as_str()).collect() } else { BTreeSet::new() };
     for (k, slot) in slots.iter().enumerate() {
         let last = k + 1 == n;
         let asked = list.iter().find(|s| s["slot"].as_u64() == Some(k as u64 + 1)).or_else(|| list.get(k)).filter(|s| s.is_object());
@@ -1760,33 +1760,38 @@ pub fn validate(v: &Value, cands: &[Candidate], o: &Options, beat: f64, bpm: f64
         // the model's pick
         let mut pick: Option<(&Candidate, Option<Camera>, Value)> = None;
         if let Some(s) = asked {
+            // (a shot the rules replace loses its text too: it was written for that clip)
+            let text = if s["text"].as_str().is_some_and(|t| !t.trim().is_empty()) { " (its text left out)" } else { "" };
             match s["clip"].as_str().and_then(|id| cands.iter().find(|c| c.id == id)) {
-                None => notes.push(format!("slot {}: no clip `{}`: filled by rules", k + 1, chars(s["clip"].as_str().unwrap_or("?"), 20))),
-                Some(c) if used_ids.contains(&c.id) => notes.push(format!("slot {} ({}): the same moment again: filled by rules", k + 1, c.id)),
+                None => notes.push(format!("slot {}: no clip `{}`: filled by rules{text}", k + 1, chars(s["clip"].as_str().unwrap_or("?"), 20))),
+                Some(c) if used_ids.contains(&c.id) => notes.push(format!("slot {} ({}): the same moment again: filled by rules{text}", k + 1, c.id)),
                 Some(c) if !o.host && third(c.item, &shots) => {
-                    notes.push(format!("slot {} ({}): a third shot of one file in a row: filled by rules", k + 1, c.id))
+                    notes.push(format!("slot {} ({}): a third shot of one file in a row: filled by rules{text}", k + 1, c.id))
                 }
                 Some(c) if window_from(c, need(Camera::Hold)).is_none() => {
-                    // (the text was written for that clip: it goes with it)
-                    let text = if s["text"].as_str().is_some_and(|t| !t.trim().is_empty()) { " (its text left out)" } else { "" };
                     notes.push(format!("slot {} ({}): the clip is too short for the slot: filled by rules{text}", k + 1, c.id))
                 }
                 Some(c) => pick = Some((c, s["camera"].as_str().and_then(Camera::from_id), s.clone())),
+            }
+            if let Some(id) = s["clip"].as_str() {
+                named.remove(id);
             }
         }
         // else rules: the next unused clip in filming order, the kinds taking turns
         if pick.is_none() {
             let after = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map_or((0, 0.0), |c| (c.order, c.start));
             let last_kind = shots.last().and_then(|s| cands.iter().find(|c| c.id == s.clip)).map(|c| c.kind);
-            // (slot 1 has no shot before it to play on through it: with nothing else left, it takes a
-            // clip a later shot names, and that shot is repaired in turn)
+            // (slot 1 has no shot before it to play on through it: with nothing else left, the next
+            // shot's clip comes forward and that slot is repaired in turn, never a later one's: the
+            // ending the caller planned stays)
             let free = |c: &Candidate, named_too: bool| {
                 !used_ids.contains(&c.id) && (named_too || !named.contains(c.id.as_str())) && window_from(c, need(Camera::Hold)).is_some()
             };
             let fits = |named_too: bool| cands.iter().filter(|c| free(c, named_too) && !third(c.item, &shots)).collect::<Vec<&Candidate>>();
             let mut later = fits(false);
             if later.is_empty() && k == 0 {
-                later = fits(true);
+                let next = list.iter().find(|s| s["slot"].as_u64() == Some(2)).or_else(|| list.get(1)).and_then(|s| s["clip"].as_str());
+                later = fits(true).into_iter().filter(|c| next == Some(c.id.as_str())).collect();
             }
             later.sort_by(|a, b| {
                 let ka = ((a.order, a.start) < after, Some(a.kind) == last_kind, a.order, a.start.to_bits());

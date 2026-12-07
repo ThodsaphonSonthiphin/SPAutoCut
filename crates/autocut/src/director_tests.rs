@@ -569,6 +569,18 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     let first = tight.shots.first().map(|s| s.clip.as_str());
     assert!(first.is_some_and(|c| ids[1..n].contains(&c)), "{:?} {:?}", first, tight.notes);
     assert!(tight.notes.iter().any(|t| t.contains("the same moment again")), "{:?}", tight.notes);
+    // slot 1 too short with no spare clip: slot 2's clip comes forward and slot 2 takes the clip
+    // slot 1 gave up (shorter than slot 1, long enough for slot 2); the planned ending stays
+    let hand = [(6, Role::Hook), (4, Role::Body), (5, Role::Body), (6, Role::Ending)].map(|(beats, role)| Slot { beats, role }).to_vec();
+    let mut four: Vec<Candidate> = lib.iter().filter(|c| ["c1", "c2", "c3", "c4"].contains(&c.id.as_str())).cloned().collect();
+    four[0].media_seconds = 2.5;
+    four[0].end = 2.5;
+    let ending = json!({"title": "t", "shots": [{"clip": "c1"}, {"clip": "c2", "text": "สอง"}, {"clip": "c4"}, {"clip": "c3", "camera": "planetOut"}]});
+    let swapped = validate(&ending, &four, &host, beat, 120.0, &hand).unwrap();
+    let got: Vec<(&str, &str)> = swapped.shots.iter().map(|s| (s.clip.as_str(), s.camera.id())).collect();
+    assert_eq!(got.iter().map(|g| g.0).collect::<Vec<_>>(), ["c2", "c1", "c4", "c3"], "{:?}", swapped.notes);
+    assert_eq!(got.last().map(|g| g.1), Some("planetOut"), "{:?}", swapped.notes);
+    assert!(swapped.notes.iter().any(|t| t.contains("slot 2 (c2): the same moment again: filled by rules (its text left out)")), "{:?}", swapped.notes);
     // a mood that is not one of the moods is said
     let mut moody = plan.clone();
     moody["mood"] = json!("สนุก");
