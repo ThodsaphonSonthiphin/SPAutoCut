@@ -62,6 +62,21 @@ class EditFile(unittest.TestCase):
         self.assertNotIn("lut", lc.edit_file(Path("/m/x.OSV"), 5, None)["cuts"][0])
 
 
+class TripFolder(unittest.TestCase):
+    def test_stitch_reads_the_trip_but_not_its_made_folders(self):
+        with tempfile.TemporaryDirectory() as d:
+            trip = Path(d, "trip")
+            for rel in ["dji 360/a.OSV", "_vlog/b.OSV", ".Trashes/c.OSV", "d.OSV"]:
+                Path(trip, rel).parent.mkdir(parents=True, exist_ok=True)
+                Path(trip, rel).write_text("")
+            self.assertEqual(sorted(f.name for f in lc.files_under([str(trip)], lc.OSV)), ["a.OSV", "d.OSV"])
+            self.assertEqual(lc.trip_folder([str(trip)]), trip)
+            self.assertIsNone(lc.trip_folder([str(trip / "dji 360"), str(trip / "d.OSV")]))
+            self.assertIsNone(lc.trip_folder([str(trip / "d.OSV")]))
+            # two places and no --out-dir: stitch refuses before it runs anything
+            self.assertEqual(lc.main(["stitch", str(trip / "dji 360"), str(trip / "d.OSV"), "--rosmo360", "/nonexistent"]), 2)
+
+
 class QuicktimeUtc(unittest.TestCase):
     def test_rosmo360s_recorded_time_as_exiftools_utc(self):
         self.assertEqual(lc.quicktime_utc("2026-11-29T03:18:36.000000Z"), "2026:11:29 03:18:36+00:00")

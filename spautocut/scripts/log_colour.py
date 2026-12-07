@@ -7,13 +7,16 @@
       `filmcraft-cli direct --input-luts luts.json`. A log file whose camera has no .cube in
       the LUT folder is left as shot and named on stderr.
 
-  log_colour.py stitch OSV... --out-dir DIR [--luts DIR] [--rosmo360 PATH] [--force]
+  log_colour.py stitch TRIP|OSV... [--out-dir DIR] [--luts DIR] [--rosmo360 PATH] [--force]
       Stitch each Osmo 360 .OSV into a 5760x2880 equirect MP4 with rOsmo360, horizon levelled
       (ADR spautocut-0005). A clip filmed in D-Log M gets the Osmo 360 .cube while it is
       stitched, at 10 bits, before the MP4 is cut down to 8. rOsmo360's MP4 has no date, so the
       clip's recording time (rosmo360 info, UTC) is written into it with exiftool: AutoCut then
       sorts it by when it was filmed (decision log 2026-12-07, clock-sync). A clip already
-      stitched is skipped unless --force.
+      stitched is skipped unless --force. Given one trip folder, the MP4s go in its
+      `dji 360 stitched` folder (decision log 2026-12-07, ingest-path); else --out-dir is needed.
+
+A folder whose name starts with _ or . (the trip's _vlog, a drive's hidden folders) is never read.
 
 How a clip is known to be log: DJI tags D-Log M video BT.709 like any other. DJI's own metadata
 says it: the first `djmd` sample's stream colour mode (protobuf field 2 -> 4 -> 1), which
@@ -44,6 +47,8 @@ EQUIRECT_SIZE = "5760x2880"
 OSMO_360 = "Osmo 360"
 # exiftool reads every metadata sample of a clip: a few seconds each, so a few at once
 WORKERS = 4
+# the trip folder (decision log 2026-12-07, ingest-path): the stitched 360 clips, read as footage
+STITCHED = "dji 360 stitched"
 
 
 def camera_key(name: str) -> str:
@@ -98,12 +103,36 @@ def read_tags(file: Path) -> dict:
     return got[0] if got and isinstance(got[0], dict) else {}
 
 
+def made_here(f: Path, root: Path) -> bool:
+    """True when `f` is in a folder under `root` whose name starts with _ or .: the videos the
+    pipeline made (`<trip>/_vlog`) and a drive's hidden folders are never read as footage."""
+    try:
+        folders = f.relative_to(root).parts[:-1]
+    except ValueError:
+        return False
+    return any(p.startswith(("_", ".")) for p in folders)
+
+
+def trip_folder(paths: list[str]) -> Path | None:
+    """The trip folder: the one path given, when it is a folder."""
+    if len(paths) != 1:
+        return None
+    path = Path(paths[0]).expanduser()
+    return path if path.is_dir() else None
+
+
 def files_under(paths: list[str], exts: set[str]) -> list[Path]:
     out: list[Path] = []
     for p in paths:
         path = Path(p).expanduser()
         if path.is_dir():
-            out.extend(sorted(f for f in path.rglob("*") if f.is_file() and f.suffix.lower() in exts and not f.name.startswith("._")))
+            out.extend(
+                sorted(
+                    f
+                    for f in path.rglob("*")
+                    if f.is_file() and f.suffix.lower() in exts and not f.name.startswith("._") and not made_here(f, path)
+                )
+            )
         elif path.is_file() and path.suffix.lower() in exts:
             out.append(path)
     return out
@@ -182,7 +211,11 @@ def cmd_stitch(a: argparse.Namespace) -> int:
     tool = rosmo360_path(a.rosmo360)
     luts = cubes(Path(a.luts).expanduser())
     cube = luts.get(camera_key(OSMO_360))
-    out_dir = Path(a.out_dir).expanduser()
+    trip = trip_folder(a.paths)
+    if a.out_dir is None and trip is None:
+        print("--out-dir is needed unless one trip folder is given", file=sys.stderr)
+        return 2
+    out_dir = Path(a.out_dir).expanduser() if a.out_dir else trip / STITCHED
     out_dir.mkdir(parents=True, exist_ok=True)
     failed = 0
     for osv in files_under(a.paths, OSV):
@@ -229,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     lu.add_argument("--out")
     st = sub.add_parser("stitch", help=".OSV -> equirect MP4, D-Log M with the Osmo 360 LUT")
     st.add_argument("paths", nargs="+")
-    st.add_argument("--out-dir", required=True)
+    st.add_argument("--out-dir", help=f"default: <trip>/{STITCHED}")
     st.add_argument("--luts", default=str(LUTS))
     st.add_argument("--rosmo360")
     st.add_argument("--force", action="store_true")

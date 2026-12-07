@@ -58,6 +58,46 @@ class Files(unittest.TestCase):
             self.assertEqual([f.name for f in raw], ["c.OSV"])
 
 
+class TripFolder(unittest.TestCase):
+    def tree(self, d: str) -> Path:
+        trip = Path(d, "เชียงใหม่ 2569")
+        for rel in [
+            "dji 360/CAM_20261128194857_0037_D.OSV",
+            "dji 360/CAM_20261128194857_0037_D.LRF",
+            "dji 360/CAM_20261129101835_0044_D.OSV",
+            "dji 360 stitched/CAM_20261128194857_0037_D.mp4",
+            "dji 360 stitched/.CAM_20261129101835_0044_D.part.mp4",
+            "s24 ultra/20261128_101010.jpg",
+            "s24 ultra/raw.mp4",
+            "_vlog/2026-11-28-9x16.mp4",
+            "_vlog/old/2026-11-28-16x9.mp4",
+            ".Trashes/501/x.mp4",
+        ]:
+            Path(trip, rel).parent.mkdir(parents=True, exist_ok=True)
+            Path(trip, rel).write_text("12345")
+        return trip
+
+    def test_made_videos_and_hidden_folders_are_never_footage(self):
+        with tempfile.TemporaryDirectory() as d:
+            trip = self.tree(d)
+            media, raw = ds.files_under([str(trip)])
+            self.assertEqual(
+                [f.relative_to(trip).as_posix() for f in media],
+                ["dji 360 stitched/CAM_20261128194857_0037_D.mp4", "s24 ultra/20261128_101010.jpg", "s24 ultra/raw.mp4"],
+            )
+            # an .OSV with its stitched MP4 is not "not stitched"
+            self.assertEqual([Path(f).name for f in ds.not_stitched(media, raw)], ["CAM_20261129101835_0044_D.OSV"])
+
+    def test_one_folder_is_the_trip_and_its_name_the_trips(self):
+        with tempfile.TemporaryDirectory() as d:
+            trip = self.tree(d)
+            got = ds.split([str(trip)], "/nonexistent/filmcraft-cli")
+            self.assertEqual(got["name"], "เชียงใหม่ 2569")
+            self.assertEqual(ds.split([str(trip / "dji 360"), str(trip / "s24 ultra")], "/nonexistent/filmcraft-cli")["name"], None)
+            # several folders and no --out-dir: no place for the videos
+            self.assertEqual(ds.main(["direct", str(trip / "dji 360"), str(trip / "s24 ultra")]), 2)
+
+
 class Brief(unittest.TestCase):
     def test_filming_order_unless_a_free_order(self):
         self.assertEqual(ds.brief_of("a 30 s reel of the day", False), f"a 30 s reel of the day {ds.ORDER}")

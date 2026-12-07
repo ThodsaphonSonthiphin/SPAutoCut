@@ -494,21 +494,28 @@ apps set it from the phone when connected) and run it again.
 
 ### A trip of several days: one video per day
 
-`direct` makes one video of whatever it is given. For footage of several days, run
-`spautocut/scripts/day_split.py direct <folder> --out-dir <dir> --aspects 9:16,16:9
-[--brief "…"] [--free-order] [-- <more direct options>]`: it groups the files by Thai calendar day
-(UTC+7, cut at midnight), by each file's capture time (`media.captureDate`), else the date and time
-in its name, and runs `direct` once per day, in 9:16 (`<dir>/<day>-9x16.mp4`, the edit saved as
-`<dir>/<day>.fcproj`). Each other shape is that same edit reframed with `sequence.autoReframe`
-(`<dir>/<day>-16x9.mp4`): the same shots and length, a 360 shot's camera turned to the new frame,
-`--fallback center|blur|letterbox` where no subject is found (default `center`: `blur` leaves a band
-on a 360 shot).
-A file with neither date goes in no video: `<dir>/days.json` lists it under `undated`, and an `.OSV`
-under `notStitched` (stitch it first with `log_colour.py stitch`, which dates it). The brief asks
-for the places in filming order with one hook shot first; `--free-order` leaves the order to the
-director. `day_split.py days <folder>` shows the grouping alone. With `--director host`, dry-run
-each day, write its plan, and build that day with `--day <day> -- --director host --plan plan.json
---bpm N`.
+A trip is one folder named after the trip, on the Mac or an external drive, with one subfolder per
+device (`dji 360`, `dji action 5 pro`, `s24 ultra`) holding the files as recorded: copied from the
+cards and the phone, never an app's export (it loses the colour mode, the `.OSV` and the GPS). A
+folder whose name starts with `_` or `.` is never read as footage. For one trip:
+
+1. `spautocut/scripts/log_colour.py stitch <trip>` stitches each `.OSV` into
+   `<trip>/dji 360 stitched/` (dated, and levelled; a clip already stitched is skipped).
+   `log_colour.py luts <trip> --out luts.json` finds the D-Log M clips and their `.cube`.
+2. `spautocut/scripts/day_split.py direct <trip> --aspects 9:16,16:9 [--brief "…"] [--free-order]
+   [-- --input-luts luts.json <more direct options>]` groups the files by Thai calendar day (UTC+7,
+   cut at midnight), by each file's capture time (`media.captureDate`), else the date and time in
+   its name, and runs `direct` once per day, in 9:16, into `<trip>/_vlog/` (`<day>-9x16.mp4`, the
+   edit saved as `<day>.fcproj`; `--out-dir` puts them elsewhere, and is needed when several folders
+   are given). Each other shape is that same edit reframed with `sequence.autoReframe`
+   (`<day>-16x9.mp4`): the same shots and length, a 360 shot's camera turned to the new frame,
+   `--fallback center|blur|letterbox` where no subject is found (default `center`: `blur` leaves a
+   band on a 360 shot). `_vlog/days.json` holds the grouping and the trip's name (the folder's).
+   A file with neither date goes in no video: it is listed under `undated`, and an `.OSV` with no
+   stitched MP4 of the same name under `notStitched`. The brief asks for the places in filming order
+   with one hook shot first; `--free-order` leaves the order to the director. `day_split.py days
+   <trip>` shows the grouping alone. With `--director host`, dry-run each day, write its plan, and
+   build that day with `--day <day> -- --director host --plan plan.json --bpm N`.
 
 ### Topic to explainer
 

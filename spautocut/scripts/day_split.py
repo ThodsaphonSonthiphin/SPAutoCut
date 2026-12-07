@@ -6,10 +6,10 @@
       they were filmed on, each day's files in filming order. A file's time is AutoCut's
       `media.captureDate` (what `direct` itself reads), else the date and time in its file name
       (DJI_20261108145457_…, VID_20261108_105650_…, Samsung's 20261108_105650…), read as Thai
-      time. A file with neither goes in no day: it is listed under "undated". An .OSV is listed
-      under "not stitched" (stitch it first: log_colour.py stitch).
+      time. A file with neither goes in no day: it is listed under "undated". An .OSV without its
+      stitched MP4 (same name) is listed under "not stitched" (stitch it first: log_colour.py stitch).
 
-  day_split.py direct PATH... --out-dir DIR [--day 2026-11-28] [--aspects 9:16,16:9]
+  day_split.py direct PATH... [--out-dir DIR] [--day 2026-11-28] [--aspects 9:16,16:9]
                      [--fallback center|blur|letterbox] [--brief "…"] [--free-order]
                      [-- <more filmcraft-cli direct options>]
       Run `filmcraft-cli direct` once per day on that day's files, in the main shape (9:16 for
@@ -23,6 +23,10 @@
       in filming order with one hook shot first, unless --free-order (the owner's "let Claude
       work"). With --director host, plan each day once from its dry run (in the main shape), then
       build that day alone with --day DAY -- --director host --plan plan.json --bpm N.
+
+The trip folder (decision log 2026-12-07, ingest-path): give PATH as one folder, named after the
+trip, with a subfolder per device; its name is the trip's name (days.json "name"). The videos go
+in <trip>/_vlog/ unless --out-dir. A folder whose name starts with _ or . is never read as footage.
 
 The trip video made beside the daily ones when there are two days or more is ticket trip-vlog.
 """
@@ -38,6 +42,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from log_colour import made_here, trip_folder
+
 THAI = timezone(timedelta(hours=7))
 MEDIA = {".mp4", ".mov", ".m4v", ".insv", ".jpg", ".jpeg", ".heic", ".heif", ".png"}
 UNSTITCHED = {".osv"}
@@ -47,6 +53,8 @@ SKIP = {".lrf", ".lrv", ".json", ".srt", ".xmp", ".aae", ".thm"}
 MAIN_SHAPE = "9:16"
 # what `direct` exports each shape with (crates/autocut/src/director.rs, export)
 PRESETS = {"9:16": "Social Vertical 1080×1920", "16:9": "YouTube 1080p Full HD"}
+# where the finished videos of a trip go: <trip>/_vlog, never read as footage
+VLOG = "_vlog"
 # options of `direct` the script sets itself
 OWN = {"--aspect", "--export", "--save", "--save-as", "--project"}
 ORDER = (
@@ -82,7 +90,7 @@ def files_under(paths: list[str]) -> tuple[list[Path], list[Path]]:
         found = sorted(f for f in path.rglob("*") if f.is_file()) if path.is_dir() else [path] if path.is_file() else []
         for f in found:
             ext = f.suffix.lower()
-            if f.name.startswith(".") or ext in SKIP:
+            if f.name.startswith(".") or ext in SKIP or made_here(f, path):
                 continue
             if ext in UNSTITCHED:
                 raw.append(f)
@@ -105,7 +113,11 @@ def capture_times(cli: str, files: list[Path]) -> dict[Path, int]:
     script = "\n".join(
         json.dumps(c) for c in [{"id": "file.import", "params": {"paths": [str(f) for f in files]}}, {"id": "media.captureDate", "params": {}}]
     )
-    r = subprocess.run([cli, "run", "-"], input=script + "\n", capture_output=True, text=True, check=False)
+    try:
+        r = subprocess.run([cli, "run", "-"], input=script + "\n", capture_output=True, text=True, check=False)
+    except OSError as e:
+        print(f"{cli}: {e.strerror}: every file is dated by its name only", file=sys.stderr)
+        return {}
     imported: list[int] = []
     dates: dict[int, int] = {}
     for line in r.stdout.splitlines():
@@ -144,7 +156,20 @@ def group(files: list[Path], times: dict[Path, int]) -> tuple[dict[str, list[dic
 def split(paths: list[str], cli: str) -> dict:
     files, raw = files_under(paths)
     days, undated = group(files, capture_times(cli, files))
-    return {"days": days, "undated": undated, "notStitched": [str(f) for f in raw], "trip": len(days) >= 2}
+    trip = trip_folder(paths)
+    return {
+        "name": trip.resolve().name if trip else None,
+        "days": days,
+        "undated": undated,
+        "notStitched": not_stitched(files, raw),
+        "trip": len(days) >= 2,
+    }
+
+
+def not_stitched(media: list[Path], raw: list[Path]) -> list[str]:
+    """The .OSV files with no stitched MP4 of the same name among the footage."""
+    stitched = {f.stem.lower() for f in media if f.suffix.lower() == ".mp4"}
+    return [str(f) for f in raw if f.stem.lower() not in stitched]
 
 
 def brief_of(brief: str, free: bool) -> str:
@@ -224,7 +249,11 @@ def cmd_direct(a: argparse.Namespace, rest: list[str]) -> int:
         print(f"{', '.join(clash)}: set by day_split.py itself; leave them out", file=sys.stderr)
         return 2
     cli = cli_path(a.cli)
-    out = Path(a.out_dir).expanduser()
+    trip = trip_folder(a.paths)
+    if a.out_dir is None and trip is None:
+        print("--out-dir is needed unless one trip folder is given", file=sys.stderr)
+        return 2
+    out = Path(a.out_dir).expanduser() if a.out_dir else trip / VLOG
     out.mkdir(parents=True, exist_ok=True)
     got = split(a.paths, cli)
     (out / "days.json").write_text(json.dumps(got, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -283,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     dy.add_argument("--cli")
     dr = sub.add_parser("direct", help="direct one video per day")
     dr.add_argument("paths", nargs="+")
-    dr.add_argument("--out-dir", required=True)
+    dr.add_argument("--out-dir", help=f"default: <trip>/{VLOG}")
     dr.add_argument("--day")
     dr.add_argument("--aspects", default="9:16")
     dr.add_argument("--fallback", default="center", choices=["center", "blur", "letterbox"])
