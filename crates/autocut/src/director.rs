@@ -146,6 +146,16 @@ fn chars_whole(s: &str, n: usize) -> String {
     letters.get(..end).map(|l| l.concat()).unwrap_or_default()
 }
 
+/// `x` seconds rounded up to a tenth (a float's last bit of error is not a tenth more).
+fn tenths_up(x: f64) -> f64 {
+    (x * 10.0 - 1e-6).ceil() / 10.0
+}
+
+/// `x` seconds rounded down to a tenth.
+fn tenths_down(x: f64) -> f64 {
+    (x * 10.0 + 1e-6).floor() / 10.0
+}
+
 /// A file's name as one cell of the prompt's clip lines (no line break, no column bar).
 fn file_line(name: &str) -> String {
     name.replace(['\n', '\r', '|'], " ")
@@ -1572,8 +1582,15 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
         ));
     }
     out.push_str(&format!("The video: {:.0} s, {}, {} slots, a beat is {:.2} s.\n", o.seconds, o.aspect, slots.len(), beat));
-    let sl: Vec<String> = slots.iter().enumerate().map(|(k, s)| format!("{}:{}", k + 1, s.beats)).collect();
-    out.push_str(&format!("Slots (number:beats; slot 1 is the hook, slot {} the ending): {}\n", slots.len(), sl.join(" ")));
+    // (a caller is given each slot's seconds rounded up and each file's rounded down, so a file
+    // the prompt shows as long enough is: check_given refuses one that is not)
+    let sl: Vec<String> = slots
+        .iter()
+        .enumerate()
+        .map(|(k, s)| if o.host { format!("{}:{} ({:.1} s)", k + 1, s.beats, tenths_up(f64::from(s.beats) * beat)) } else { format!("{}:{}", k + 1, s.beats) })
+        .collect();
+    let what = if o.host { "number:beats (seconds)" } else { "number:beats" };
+    out.push_str(&format!("Slots ({what}; slot 1 is the hook, slot {} the ending): {}\n", slots.len(), sl.join(" ")));
     out.push_str("Cameras (name, minimum beats, what it does):\n");
     for c in Camera::ALL {
         out.push_str(&format!("- {} {} — {}\n", c.id(), beats_for(c.min_seconds(), beat), c.meaning()));
@@ -1617,7 +1634,7 @@ pub fn director_prompt(cands: &[&Candidate], o: &Options, beat: f64, slots: &[Sl
             kind_word(c.kind),
             // (a caller copies the file into its plan, checked against the clip's: whole)
             if o.host {
-                let secs = if c.photo { "photo".to_string() } else { format!("{:.1}", c.media_seconds) };
+                let secs = if c.photo { "photo".to_string() } else { format!("{:.1}", tenths_down(c.media_seconds)) };
                 format!("{} | {secs}", file_line(&c.name))
             } else {
                 chars(&file_line(&c.name), 32)
@@ -1971,7 +1988,7 @@ fn check_given(v: &Value, cands: &[Candidate], run: &[Slot], beat: f64) -> Resul
             let need = f64::from(slot.beats) * beat;
             if window_from(c, need).is_none() {
                 return Err(format!(
-                    "shot {}: clip {}'s file is {:.1} s, slot {} is {:.1} s ({} beats): pick a clip whose file is as long as its slot",
+                    "shot {}: clip {}'s file is {:.2} s, slot {} is {:.2} s ({} beats): pick a clip whose file is as long as its slot",
                     k + 1,
                     c.id,
                     c.media_seconds,

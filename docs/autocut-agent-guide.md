@@ -450,10 +450,10 @@ filmcraft-cli direct ~/Movies/trip --brief "a 60 s vlog of our day, Thai text" -
   - a title or text longer than 40 characters (cut between whole letters).
 - Its text may be in any language. The prompt asks for the brief's language.
 - It must fit this run: one shot per slot, each `clip` once and one of this run's, each clip's
-  file at least as long as its slot (the prompt's clip lines give each file's seconds; a slot
-  is its beats times the beat), and each `file` that clip's file (whole, or as the prompt shows
+  file at least as long as its slot (the prompt gives each slot's seconds, rounded up, and each
+  file's, rounded down: compare the two), and each `file` that clip's file (whole, or as the prompt shows
   it). Number every shot's `slot`, each once, or number none (the list's order is then the
-  slots'). Anything else is an error that names the shot, because a clip's id can change when
+  slots'). Anything else is an error that says what to correct, because a clip's id can change when
   the footage or its analysis changes; correct the plan and run it again.
 - To change the title of an edit you directed, in any language, revise with `--director host`
   again: `direct … --director host --revise 'title: น้ำตกพลิ้ว' --from trip.report.json`. With

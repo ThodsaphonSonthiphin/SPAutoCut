@@ -554,11 +554,18 @@ fn a_callers_plan_is_checked_and_every_repair_is_said() {
     let mut short = lib.clone();
     short[0].media_seconds = 0.1;
     let e = check_given(&plan, &short, &slots, beat).unwrap_err();
-    assert!(e.starts_with("shot 1: clip c1's file is 0.1 s, slot 1 is"), "{e}");
+    assert!(e.starts_with("shot 1: clip c1's file is 0.10 s, slot 1 is 3.00 s (6 beats)"), "{e}");
     let mut swapped = plan.clone();
     swapped["shots"].as_array_mut().unwrap().swap(0, 1);
     let e = check_given(&swapped, &short, &slots, beat).unwrap_err();
-    assert!(e.starts_with("shot 2: clip c1's file is 0.1 s, slot 1 is"), "{e}");
+    assert!(e.starts_with("shot 2: clip c1's file is 0.10 s, slot 1 is"), "{e}");
+    // the prompt's numbers never say a file fits when it does not: slots rounded up, files down
+    let mut edge = lib.clone();
+    edge[1].media_seconds = 2.95;
+    let er: Vec<&Candidate> = edge.iter().collect();
+    let prompt = director_prompt(&er, &host, beat, &slots);
+    assert!(prompt.contains("1:6 (3.0 s)") && prompt.contains("| 2.9 |"), "{prompt}");
+    assert_eq!((tenths_up(3.0), tenths_up(3.01), tenths_down(2.95), tenths_down(3.0)), (3.0, 3.1, 2.9, 3.0));
     // (the local model's too-short pick is still filled by rules, its text said to be left out)
     let mut texted = plan.clone();
     texted["shots"][0]["text"] = json!("kids play");
