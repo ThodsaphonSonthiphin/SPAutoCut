@@ -57,6 +57,6 @@ The owner wants to drop the files and leave, and prefers a level horizon to spee
   - rOsmo360 needs Rust to build.
   - osv360 needs Python 3.12 or later and Homebrew ffmpeg.
 - **The stitcher choice is a pipeline input:** default slow, fast on request, and a "re-run slow" command.
-- **All 20 of the owner's clips are D-Log M.** Normal colour comes from DJI's Osmo 360 LUT, which is not applied by `export` here. Who applies it is open.
+- **All 20 of the owner's clips are D-Log M.** Normal colour comes from DJI's Osmo 360 LUT, which is not applied by `export` here. Who applies it is open. **Amended 2026-12-07:** ADR `spautocut-0012` decides it. rOsmo360 applies the LUT while it stitches, through an edit file with `"lut"` (the `--reframe` export has no LUT field), so the stitch command changes.
 - **Time zones differ.** rOsmo360's `info` gives the recording time in UTC; the file names use local time, UTC+7. No clip has GPS: the GPS remote was not used.
 - **Bugs to report.** osv360's broken timestamps on macOS with ffmpeg 9 and its tilted horizon on tilted clips are worth reporting to its author. Posting on their repository needs the owner's OK.
