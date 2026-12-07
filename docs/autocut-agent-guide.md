@@ -492,6 +492,20 @@ moment, `media.sameMoments` lines them up by sound. If their clocks then disagre
 much, so the order of their clips can be checked. Correct the camera's clock (the DJI and Insta360
 apps set it from the phone when connected) and run it again.
 
+### A trip of several days: one video per day
+
+`direct` makes one video of whatever it is given. For footage of several days, run
+`spautocut/scripts/day_split.py direct <folder> --out-dir <dir> --aspects 9:16,16:9
+[--brief "…"] [--free-order] [-- <more direct options>]`: it groups the files by Thai calendar day
+(UTC+7, cut at midnight), by each file's capture time (`media.captureDate`), else the date and time
+in its name, and runs `direct` once per day and aspect (`<dir>/<day>-9x16.mp4` and its JSON answer).
+A file with neither date goes in no video: `<dir>/days.json` lists it under `undated`, and an `.OSV`
+under `notStitched` (stitch it first with `log_colour.py stitch`, which dates it). The brief asks
+for the places in filming order with one hook shot first; `--free-order` leaves the order to the
+director. `day_split.py days <folder>` shows the grouping alone. With `--director host`, dry-run
+each day, write its plan, and build that day with `--day <day> -- --director host --plan plan.json
+--bpm N`.
+
 ### Topic to explainer
 
 When the user asks for an explainer ("explain why the sky is blue", "a two-minute video on how
