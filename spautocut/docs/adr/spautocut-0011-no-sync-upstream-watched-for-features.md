@@ -24,4 +24,4 @@ Nothing from upstream lands without being chosen.
 - **`spautocut` stays the default branch, and all work goes there.** `main` is no longer merged into it. Ticket `upstream-sync` (#14) decides two things: whether `main` keeps receiving Sync fork as a reading copy, and how often upstream is checked.
 - **Upstream's fixes do not arrive by themselves.** A security or crash fix in a crate we use has to be noticed and brought in. That is why upstream is read on a schedule, not ignored.
 - **Lint and toolchain drift is ours to fix.** One example: Rust 1.100's `needless_bool` lint in crates we never touched. Gate failures across the workspace are fixed in our code.
-- **Offering our changes upstream is still possible**, case by case. It is no longer a way to shrink our differences from upstream.
+- **Offering our changes upstream is still possible**, case by case. It is no longer a way to shrink our differences from upstream. *(Amended 2026-12-07, ticket `upstream-sync`: no pull requests go upstream; `main` stays at the fork point; upstream is checked once a month and before a new milestone, logged in `spautocut/docs/upstream-checked.md`. See the decision log.)*

@@ -18,7 +18,7 @@ A conflict can only appear in step 2. While it waits there, `main` keeps receivi
 
 ## Consequences
 
-- Never commit to `main`. Each pull request we offer upstream branches from `main`. Comparing `main...spautocut` shows everything that is ours.
+- Never commit to `main`. *(Amended 2026-12-07: `main` stays at the fork point and no pull requests go upstream; decision log, upstream-sync.)* Each pull request we offer upstream branches from `main`. Comparing `main...spautocut` shows everything that is ours.
 - One-time setup:
   1. Create `spautocut` from the current `main`.
   2. Make it the default branch on GitHub.
